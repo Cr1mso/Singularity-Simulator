@@ -248,6 +248,13 @@ Some techs are dual-use. Some unlock new products (chatbot, coding assistant, en
 6. **Game length:** a full 2017–2030 singleplayer run at normal speed should take roughly 4–8 hours (HOI4-like), or should it be shorter for mobile?
 7. **Do rival AIs ever cooperate with you** in singleplayer (alliances with Meridian, etc.)?
 
+### 8.3 Agreed for later (not built yet)
+- **Equity for elites:** each elite takes a percentage of the company's stock when hired. Stock can't go below zero, so the cap table limits who you can hire.
+- **IPO:** at some point you can go public and raise money that way.
+- **Ownership display:** show what percentage of the company you (the founder) own.
+- **Coup:** if you own less than 50%, elite staff have a chance to stage a coup and oust you (a way to lose).
+- **Post-training and quantization** for finished models.
+
 ---
 
 ## 9. Technical plan
