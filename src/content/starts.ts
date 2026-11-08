@@ -2,6 +2,7 @@
 // Briefing text can use {founder} and {company}, which are filled in from the setup screen.
 
 import type { BuildingType } from "./buildings";
+import type { TaskId } from "./tasks";
 
 export type Difficulty = "Easy" | "Normal" | "Hard" | "Very hard";
 
@@ -16,7 +17,9 @@ export interface StartCondition {
   cash: number; // dollars
   overhead: number; // fixed monthly costs (rent, legal, etc.) on top of salaries and upkeep
   land: number; // plots owned at HQ
-  buildings: { type: BuildingType; staff: number }[];
+  buildings: BuildingType[]; // the first is always "hq"
+  staff: number; // basic employees
+  assign?: Partial<Record<TaskId, number>>; // where basic employees start working
   elites: string[]; // elite employee ids you start with
   fundingStage?: number; // index into ROUNDS of the next round you can raise (default 0)
   gpus: number;
@@ -33,7 +36,7 @@ export const STARTS: StartCondition[] = [
   {
     id: "garage",
     name: "Garage Lab",
-    tagline: "Six researchers, a rack of GPUs and a hunch that this paper changes everything.",
+    tagline: "Five researchers, a rack of GPUs and a hunch that this paper changes everything.",
     difficulty: "Normal",
     startDate: "2017-06-12",
     hq: { city: "San Francisco", lon: -122.42, lat: 37.77 },
@@ -41,7 +44,9 @@ export const STARTS: StartCondition[] = [
     unlocked: true,
     overhead: 20_000,
     land: 2,
-    buildings: [{ type: "ml_lab", staff: 5 }],
+    buildings: ["hq"],
+    staff: 4,
+    assign: { ml: 1, data: 2, alignment: 1 },
     elites: ["ivan"],
     gpus: 16,
     publicTrust: 50,
@@ -50,7 +55,7 @@ export const STARTS: StartCondition[] = [
     briefingTitle: "A paper nobody is talking about",
     briefing: [
       "This morning Moodol, the search giant, quietly published a paper describing a new neural network design it calls the transformer. Most of the industry has filed it under 'interesting'. {founder} read it three times before breakfast.",
-      "{company} is a six-person research lab working out of a converted garage in San Francisco. You have a small seed round, sixteen GPUs and roughly two years of runway if nothing goes wrong.",
+      "{company} is a five-person research lab working out of a converted garage in San Francisco. You have a small seed round, sixteen GPUs and roughly two years of runway if nothing goes wrong.",
       "Your secret weapon is Ivan Sevinchi, the most gifted ML researcher {founder} has ever met. He has been sketching on the whiteboard since dawn and won't say what he's seen.",
       "Nobody in government knows your name. Nobody in the press does either. That will not last if you are right about what comes next.",
     ],
@@ -68,7 +73,8 @@ export const STARTS: StartCondition[] = [
     unlocked: false,
     overhead: 60_000,
     land: 3,
-    buildings: [{ type: "ml_lab", staff: 6 }, { type: "alignment_center", staff: 6 }],
+    buildings: ["hq", "alignment_center"],
+    staff: 12,
     elites: [],
     gpus: 48,
     publicTrust: 75,
@@ -94,7 +100,8 @@ export const STARTS: StartCondition[] = [
     unlocked: false,
     overhead: 15_000,
     land: 2,
-    buildings: [{ type: "ml_lab", staff: 4 }],
+    buildings: ["hq"],
+    staff: 4,
     elites: ["felix"],
     gpus: 8,
     publicTrust: 50,
@@ -120,7 +127,8 @@ export const STARTS: StartCondition[] = [
     unlocked: false,
     overhead: 1_500_000,
     land: 8,
-    buildings: [{ type: "ml_lab", staff: 8 }, { type: "marketing_pod", staff: 6 }, { type: "recruiting_office", staff: 3 }],
+    buildings: ["hq", "ml_lab", "marketing_pod", "recruiting_office"],
+    staff: 17,
     elites: [],
     gpus: 600,
     publicTrust: 55,
@@ -146,7 +154,8 @@ export const STARTS: StartCondition[] = [
     unlocked: false,
     overhead: 300_000,
     land: 4,
-    buildings: [{ type: "ml_lab", staff: 12 }, { type: "alignment_center", staff: 4 }, { type: "marketing_pod", staff: 4 }],
+    buildings: ["hq", "ml_lab", "alignment_center", "marketing_pod"],
+    staff: 20,
     elites: ["mara"],
     gpus: 1_000,
     publicTrust: 45,

@@ -1,8 +1,9 @@
 import type { BuildingType } from "../../content/buildings";
 
-export type ArtType = BuildingType | "datacenter" | "office";
+export type ArtType = BuildingType | "office";
 
 export const ART_COLORS: Record<ArtType, string> = {
+  hq: "#5fb8a9",
   ml_lab: "#3f7cc4",
   alignment_center: "#4caf86",
   marketing_pod: "#e06a4f",
@@ -48,6 +49,8 @@ export function Emblem({ type }: { type: ArtType }) {
           ))}
         </g>
       );
+    case "hq":
+      return <path d="M60 10 l2.9 6.2 6.6 0.8 -4.9 4.6 1.3 6.6 -5.9 -3.3 -5.9 3.3 1.3 -6.6 -4.9 -4.6 6.6 -0.8z" fill="#fff" />;
     case "office":
       return null;
   }

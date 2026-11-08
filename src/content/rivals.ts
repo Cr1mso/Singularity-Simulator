@@ -11,7 +11,7 @@ export interface Rival {
   hq: { city: string; lon: number; lat: number };
   color: string;
   model: { name: string; startScore: number; doublingYears: number }; // their best model over time
-  campus: { type: BuildingType | "datacenter" | "office"; count: number }[];
+  campus: { type: BuildingType | "office"; count: number }[];
 }
 
 export const RIVALS: Rival[] = [

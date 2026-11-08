@@ -83,7 +83,7 @@ export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
             </div>
             <p className="start-hq">
               <span className="muted">Headquarters: </span>
-              {selected.buildings.map((b) => BUILDINGS[b.type].name).join(", ")}
+              {selected.buildings.map((t) => BUILDINGS[t].name).join(", ")}
               {selected.elites.length > 0 && (
                 <>
                   <span className="muted"> · Elite staff: </span>

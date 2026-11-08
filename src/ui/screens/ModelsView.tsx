@@ -1,7 +1,11 @@
 import { useState } from "react";
+import { ALGORITHM_BY_ID, RARITY_COLORS } from "../../content/algorithms";
 import { TRAINING_DURATIONS } from "../../content/funding";
 import {
+  algorithmMult,
   buyGpus,
+  effort,
+  teamBonus,
   estimateScore,
   gpuPower,
   gpuPrice,
@@ -77,7 +81,10 @@ export function ModelsView({ game, update }: Props) {
               <div className="progress" role="progressbar" aria-valuenow={Math.round((1 - run.daysLeft / run.days) * 100)} aria-valuemin={0} aria-valuemax={100}>
                 <div style={{ width: `${(1 - run.daysLeft / run.days) * 100}%` }} />
               </div>
-              <p className="muted small">{run.daysLeft} days left. The final score also depends on your ML research when it finishes.</p>
+              <p className="muted small">
+                {run.daysLeft} days left. Expected score ~{(run.baseScore * teamBonus(effort(game).training)).toFixed(0)}.
+                {effort(game).training <= 0 && <span className="why"> Paused: nobody is on model training.</span>}
+              </p>
             </>
           ) : (
             <>
@@ -98,7 +105,33 @@ export function ModelsView({ game, update }: Props) {
               {why && <span className="why small">{why}</span>}
             </>
           )}
-          <p className="muted small">More GPUs, longer runs and more ML research all make a better model.</p>
+          <dl className="rate-list">
+            <div><dt>Training data</dt><dd>{game.data.toFixed(0)} TB</dd></div>
+            <div><dt>Algorithm boost</dt><dd>×{algorithmMult(game).toFixed(2)}</dd></div>
+            <div><dt>Training team bonus</dt><dd>×{teamBonus(effort(game).training).toFixed(2)}</dd></div>
+          </dl>
+          <p className="muted small">More GPUs, longer runs, more data, better algorithms and a skilled training team all make a better model.</p>
+        </section>
+
+        <section className="side-card pv-wide">
+          <h3>Algorithms</h3>
+          {game.algorithms.length === 0 ? (
+            <p className="muted small">None yet. Run ML research projects in Team &amp; Work to discover them. Rare ones are worth a lot more.</p>
+          ) : (
+            <ul className="algo-list">
+              {game.algorithms.map((id) => {
+                const a = ALGORITHM_BY_ID[id];
+                return (
+                  <li key={id} style={{ borderLeftColor: RARITY_COLORS[a.rarity] }}>
+                    <span className="board-name">{a.name}</span>
+                    <span className="small" style={{ color: RARITY_COLORS[a.rarity] }}>{a.rarity}</span>
+                    <span className="mono small">×{a.scoreMult}{a.alignBonus ? ` · ${a.alignBonus > 0 ? "+" : ""}${a.alignBonus} alignment` : ""}</span>
+                    <span className="muted small algo-desc">{a.description}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
 
         <section className="side-card pv-wide">
@@ -131,7 +164,7 @@ export function ModelsView({ game, update }: Props) {
               </tbody>
             </table>
           )}
-          <p className="muted small">Releasing a model raises hype, which raises what investors will pay. It also draws a little government attention.</p>
+          <p className="muted small">Releasing a model raises hype, which raises what investors will pay. A model with low alignment will misbehave in public and cost you trust.</p>
         </section>
 
         <section className="side-card pv-wide">

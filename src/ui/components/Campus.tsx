@@ -22,6 +22,7 @@ const TH = 16; // half tile height
 const CELLS = 4; // each plot is 3 cells plus a 1-cell road
 
 const HEIGHT: Record<ArtType, number> = {
+  hq: 62,
   ml_lab: 54,
   alignment_center: 46,
   marketing_pod: 32,

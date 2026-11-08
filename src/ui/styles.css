@@ -483,6 +483,38 @@ kbd {
 .rounds li.is-done { border-left-color: var(--good); }
 .rounds li.is-next { border-left-color: var(--brass); background: rgba(200, 164, 90, 0.08); }
 
+/* Team and work */
+.people-bar { max-width: 64rem; }
+.people-stats { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; }
+.people-stats strong { color: var(--brass); }
+.warn { color: var(--warn); } .good { color: var(--good); }
+.task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 12px; align-items: start; max-width: 64rem; }
+.task-card { gap: 8px; }
+.task-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.task-effort { color: var(--brass); font-size: 14px; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper .small { margin-right: auto; color: var(--muted); }
+.step-btn { width: 28px; height: 28px; background: var(--panel-2); border: 1px solid var(--edge); color: var(--text); font-weight: 700; font-size: 16px; line-height: 1; }
+.step-btn:hover:not(:disabled) { border-color: var(--brass); }
+.step-btn:disabled { opacity: 0.4; }
+.step-n { min-width: 2ch; text-align: center; }
+.elite-chips.left { justify-content: flex-start; }
+.chip-btn { cursor: pointer; background: transparent; color: var(--muted); border-color: var(--edge); font-size: 12px; padding: 3px 8px; }
+.chip-btn:hover { border-color: var(--brass); color: var(--text); }
+.chip-btn.is-on { background: rgba(200, 164, 90, 0.2); border-color: var(--brass); color: var(--brass); }
+.chip-note { opacity: 0.7; font-weight: 400; }
+.task-detail { margin: 0; border-top: 1px solid var(--edge); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.task-detail .btn-row .build-option { flex: 1 1 10rem; width: auto; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.ctag { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: rgba(95, 184, 169, 0.14); color: var(--signal); }
+.skill { font-size: 11px; padding: 1px 7px; border: 1px solid var(--edge); color: var(--muted); }
+.skill strong { color: var(--text); }
+.elite-task { margin-top: 6px; color: var(--muted); }
+.elite-task select { background: var(--panel); color: var(--text); border: 1px solid var(--edge); padding: 3px 6px; font: inherit; }
+.algo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.algo-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 12px; align-items: baseline; padding: 6px 10px; background: var(--panel-2); border-left: 3px solid; }
+.algo-desc { grid-column: 1 / -1; }
+
 /* Rival HQ */
 .rival { display: flex; flex-direction: column; gap: 16px; }
 .rival-head { display: flex; flex-direction: column; gap: 6px; max-width: 48rem; border-left: 3px solid var(--rival); padding-left: 14px; }

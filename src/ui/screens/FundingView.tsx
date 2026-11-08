@@ -1,5 +1,5 @@
 import { ROUNDS } from "../../content/funding";
-import { acceptOffer, bestModel, currentOffer, type GameState } from "../../engine/game";
+import { acceptOffer, bestModel, currentOffer, whyNotAcceptOffer, type GameState } from "../../engine/game";
 import { longDate, money } from "../format";
 
 interface Props {
@@ -33,7 +33,7 @@ export function FundingView({ game, update }: Props) {
               <div className="progress">
                 <div style={{ width: `${(1 - game.raising.daysLeft / ROUNDS[game.raising.round].closeDays) * 100}%` }} />
               </div>
-              <p className="muted small">Due diligence: {game.raising.daysLeft} days until the money arrives.</p>
+              <p className="muted small">Due diligence: {Math.ceil(game.raising.daysLeft)} days until the money arrives.</p>
             </>
           ) : "blocked" in offer ? (
             <p className="muted">{offer.blocked}</p>
@@ -43,10 +43,11 @@ export function FundingView({ game, update }: Props) {
                 Investors offer <strong>{money(offer.amount)}</strong> for {Math.round(offer.stake * 100)}% of {game.companyName}, valuing it at{" "}
                 {money(offer.valuation)}.
               </p>
-              <p className="muted small">The offer grows with your best model's score and with hype. You can wait for a better one.</p>
-              <button id="accept-offer" className="hq-btn" onClick={() => update(acceptOffer)}>
+              <p className="muted small">The offer grows with your best model's score, hype and your fundraisers' skill. You can wait for a better one.</p>
+              <button id="accept-offer" className="hq-btn" disabled={!!whyNotAcceptOffer(game)} onClick={() => update(acceptOffer)}>
                 Sign the term sheet
               </button>
+              {whyNotAcceptOffer(game) && <span className="why small">{whyNotAcceptOffer(game)}</span>}
             </>
           )}
         </section>
