@@ -21,7 +21,7 @@ export function HomeScreen({ saved, onContinue, onSingleplayer }: Props) {
       <OfficeScene animated={settings.visual.animatedBackground} />
       <div className="home-inner">
         <h1 className="plaque">
-          <span className="plaque-line1">Superintelligence</span>
+          <span className="plaque-line1">Singularity</span>
           <span className="plaque-line2">Simulator</span>
         </h1>
         <nav className={`menu ${saved ? "has-continue" : ""}`} aria-label="Main menu">

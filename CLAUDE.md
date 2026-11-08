@@ -1,4 +1,4 @@
-# Superintelligence Simulator
+# Singularity Simulator
 
 A real-time-with-pause strategy game (like Hearts of Iron 4): you run an AI lab from 2017 and try to build an aligned superintelligence. The full design is in `docs/game-design-and-dev-plan.md`, so read it only when a task needs it.
 

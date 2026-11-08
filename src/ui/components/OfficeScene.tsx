@@ -671,6 +671,56 @@ function sketchStrawberry(ctx: CanvasRenderingContext2D) {
   ctx.stroke();
 }
 
+/** A lumpy many-eyed blob with tentacles, drawn badly in marker, wearing a little smiley mask. */
+function sketchShoggoth(ctx: CanvasRenderingContext2D, t: number) {
+  const wob = (a: number) => Math.sin(a * 3) * 2.2 + Math.sin(a * 7 + 1) * 1.4;
+  ctx.strokeStyle = "#2f8f6b";
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  // body: a wonky blob that doesn't quite close
+  ctx.beginPath();
+  for (let a = 0; a <= Math.PI * 2 + 0.25; a += 0.2) {
+    const x = Math.cos(a) * (22 + wob(a));
+    const y = Math.sin(a) * (14 + wob(a + 2) * 0.8) - 4;
+    if (a === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  // tentacles, squiggling
+  for (const [x0, dir] of [[-18, -1], [-9, -0.4], [2, 0.1], [12, 0.5], [20, 1]] as [number, number][]) {
+    ctx.beginPath();
+    ctx.moveTo(x0, 6);
+    for (let i = 1; i <= 8; i++) ctx.lineTo(x0 + dir * i * 1.4 + Math.sin(i * 1.3 + t * 0.8 + x0) * 2, 6 + i * 2.3);
+    ctx.stroke();
+  }
+  // too many eyes
+  ctx.fillStyle = "#2a2f36";
+  for (const [x, y, r] of [[-12, -10, 3], [-3, -13, 2.2], [8, -9, 3.4], [16, -3, 2], [-16, 0, 2.4], [2, -2, 1.8], [11, 3, 1.6]]) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + 0.5, y + 0.4, r * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // the friendly mask
+  ctx.strokeStyle = "#2a2f36";
+  ctx.fillStyle = "#fff6c8";
+  ctx.beginPath();
+  ctx.arc(-26, -8, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#2a2f36";
+  ctx.beginPath();
+  ctx.arc(-28, -9.5, 0.8, 0, Math.PI * 2);
+  ctx.arc(-24, -9.5, 0.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(-26, -7.5, 2.6, 0.2, Math.PI - 0.2);
+  ctx.stroke();
+}
+
 function sketchDachshund(ctx: CanvasRenderingContext2D) {
   ctx.strokeStyle = "#2a2f36";
   ctx.lineWidth = 1.5;
@@ -747,8 +797,6 @@ function drawWhiteboard(ctx: CanvasRenderingContext2D, t: number) {
   scribble(ctx, 160, 50, 68, 41, "#2a62b8");
   scribble(ctx, 160, 60, 60, 53, "#2a2f36");
   scribble(ctx, 166, 70, 56, 67, "#2a62b8");
-  scribble(ctx, 158, 104, 70, 79, "#2f8f6b");
-  scribble(ctx, 164, 114, 52, 83, "#2a2f36");
   ctx.fillStyle = "#2a62b8";
   ctx.font = "600 11px 'IBM Plex Sans', system-ui, sans-serif";
   ctx.fillText("∂?/∂r ≈ 3", 168, 90);
@@ -765,9 +813,28 @@ function drawWhiteboard(ctx: CanvasRenderingContext2D, t: number) {
   ctx.moveTo(160, 82);
   ctx.quadraticCurveTo(148, 80, 142, 84);
   ctx.stroke();
+  // a badly drawn shoggoth, and someone's guess about it
+  ctx.save();
+  ctx.translate(200, 114);
+  sketchShoggoth(ctx, t);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(100, 133);
+  ctx.rotate(-0.05);
   ctx.fillStyle = "#d0463b";
-  ctx.font = "700 13px 'IBM Plex Sans', system-ui, sans-serif";
-  ctx.fillText("?!", 148, 126);
+  ctx.font = "italic 600 11px 'Comic Sans MS', 'Chalkboard SE', 'IBM Plex Sans', cursive";
+  ctx.fillText("Stan Allen?", 0, 0);
+  ctx.restore();
+  ctx.strokeStyle = "#d0463b";
+  ctx.lineWidth = 1.3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(158, 127);
+  ctx.quadraticCurveTo(170, 132, 176, 120);
+  ctx.moveTo(171, 122);
+  ctx.lineTo(176, 120);
+  ctx.lineTo(177, 126);
+  ctx.stroke();
 
   // the strawberry, front and centre
   ctx.save();

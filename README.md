@@ -1,4 +1,4 @@
-# Superintelligence Simulator
+# Singularity Simulator
 
 A strategy game about running an AI lab during the race to superintelligence. You win by building an aligned ASI before anyone else builds one at all.
 
