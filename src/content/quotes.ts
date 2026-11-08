@@ -28,4 +28,16 @@ export const QUOTES: Quote[] = [
     text: "We are assembling a lean, cracked team of the world's best engineers and researchers dedicated to focusing on SSI and nothing else.",
     author: "Ilya Sutskever",
   },
+  {
+    text: "AI will most likely lead to the end of the world, but in the meantime there will be great companies created with serious machine learning.",
+    author: "Sam Altman",
+  },
+  {
+    text: "Eventually the models are gonna get to the point where they look like a country of geniuses in a data center.",
+    author: "Dario Amodei",
+  },
+  {
+    text: "Our product is used, on occasion, to kill people.",
+    author: "Alex Karp",
+  },
 ];
