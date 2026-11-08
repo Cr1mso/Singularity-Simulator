@@ -21,7 +21,7 @@ export const QUOTES: Quote[] = [
     author: "Sam Altman",
   },
   {
-    text: "Blink and you'll miss it.",
+    text: "Blink, and you'll miss it.",
     author: "Lev Lee",
   },
   {

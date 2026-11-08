@@ -37,15 +37,11 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
     return () => cancelAnimationFrame(raf);
   }, []);
 
+  // Go straight on once loading reaches 100%, after a short beat so the full bar is seen.
   useEffect(() => {
     if (!ready) return;
-    const go = () => onDone();
-    window.addEventListener("keydown", go);
-    window.addEventListener("pointerdown", go);
-    return () => {
-      window.removeEventListener("keydown", go);
-      window.removeEventListener("pointerdown", go);
-    };
+    const id = window.setTimeout(onDone, 400);
+    return () => window.clearTimeout(id);
   }, [ready, onDone]);
 
   const shown = loaded ? progress : Math.min(progress, 0.9);
@@ -67,7 +63,7 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
             <div className="loadbar-fill" style={{ transform: `scaleX(${shown})` }} />
           </div>
           <div className="loadbar-label">
-            {ready ? <span className="press-any">Click or press any key to continue</span> : <span>{label}…</span>}
+            <span>{label}{ready ? "" : "…"}</span>
             <span className="mono">{Math.round(shown * 100)}%</span>
           </div>
         </div>
