@@ -17,7 +17,7 @@ When the work is done:
 ## Commands
 
 - `npm install`, then `npm run dev` to play locally.
-- `npm run build:artifact` builds one self-contained HTML file (`dist-artifact/artifact.html`) used for the shareable preview link.
+- `npm run build:artifact` builds one self-contained HTML file (`dist-artifact/artifact.html`). Republish it to the existing preview at https://claude.ai/artifact/ALqiB26TGT7u8eS6aU3tuQ rather than making a new link.
 
 ## Layout
 
