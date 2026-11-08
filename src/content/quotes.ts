@@ -13,7 +13,19 @@ export const QUOTES: Quote[] = [
     source: "as recalled by Stanislaw Ulam, 1958",
   },
   {
-    text: "AI will make you free. That's free as in 'free beer', not 'free speech'.",
+    text: "AI will make you free. That's free as in free beer, not free speech.",
     author: "Eliezer Yudkowsky",
+  },
+  {
+    text: "The Turing test went whooshing by and everyone mostly went about their lives.",
+    author: "Sam Altman",
+  },
+  {
+    text: "Blink and you'll miss it.",
+    author: "Lev Lee",
+  },
+  {
+    text: "We are assembling a lean, cracked team of the world's best engineers and researchers dedicated to focusing on SSI and nothing else.",
+    author: "Ilya Sutskever",
   },
 ];
