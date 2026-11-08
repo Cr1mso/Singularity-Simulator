@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useState } from "react";
+import type { StartCondition } from "../../content/starts";
+import { RIVAL_BY_ID } from "../../content/rivals";
+import { ELITE_BY_ID } from "../../content/elites";
+import { monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { WorldMap, type Marker } from "../components/WorldMap";
+import { SettingsModal } from "../components/SettingsModal";
+import { fill, longDate, money } from "../format";
+import { HqView } from "./HqView";
+import { RivalView } from "./RivalView";
+
+// Milliseconds of real time per game day at speeds 1–5.
+const SPEED_MS = [1000, 500, 250, 100, 33];
+
+type View = { kind: "map" } | { kind: "hq" } | { kind: "rival"; id: string };
+
+interface Props {
+  start: StartCondition;
+  initialGame: GameState;
+  onQuit: () => void;
+}
+
+export function GameScreen({ start, initialGame, onQuit }: Props) {
+  const [game, setGame] = useState(initialGame);
+  const [view, setView] = useState<View>({ kind: "map" });
+  const [speed, setSpeed] = useState(1); // 1–5
+  const [paused, setPaused] = useState(true);
+  const [briefingOpen, setBriefingOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const blocked = briefingOpen || menuOpen || settingsOpen;
+  const running = !paused && !blocked;
+
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setGame((g) => tick(g)), SPEED_MS[speed - 1]);
+    return () => window.clearInterval(id);
+  }, [running, speed]);
+
+  // Show each new news item briefly.
+  const latest = game.news[0];
+  useEffect(() => {
+    if (!latest) return;
+    setToast(latest.text);
+    const id = window.setTimeout(() => setToast(null), 5000);
+    return () => window.clearTimeout(id);
+  }, [latest]);
+
+  const onKey = useCallback(
+    (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (settingsOpen || briefingOpen) return;
+      if (e.key === "Escape") {
+        setMenuOpen((m) => !m);
+        return;
+      }
+      if (blocked) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        setPaused((p) => !p);
+      } else if (/^[1-5]$/.test(e.key)) setSpeed(Number(e.key));
+      else if (e.key === "+" || e.key === "=") setSpeed((s) => Math.min(5, s + 1));
+      else if (e.key === "-") setSpeed((s) => Math.max(1, s - 1));
+    },
+    [blocked, briefingOpen, settingsOpen],
+  );
+
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onKey]);
+
+  const runway = runwayMonths(game);
+  const vars = { founder: game.founderName, company: game.companyName };
+  const markers: Marker[] = [
+    { id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) },
+    ...visibleRivals(game).map(
+      (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),
+    ),
+  ];
+  const rival = view.kind === "rival" ? RIVAL_BY_ID[view.id] : null;
+
+  return (
+    <main className="game">
+      <header className="topbar">
+        <div className="tb-company">
+          <span className="tb-co">{game.companyName}</span>
+          <span className="tb-founder">{game.founderName}</span>
+        </div>
+        <dl className="tb-stats">
+          <div title="Cash on hand">
+            <dt>Cash</dt>
+            <dd className={game.cash < 0 ? "bad" : ""}>{money(game.cash)}</dd>
+          </div>
+          <div title={`Months until cash runs out. Monthly costs: ${money(monthlyCosts(game).total)}`}>
+            <dt>Runway</dt>
+            <dd className={runway < 6 ? "bad" : runway < 12 ? "warn" : ""}>
+              {runway === Infinity ? "∞" : `${Math.max(0, runway).toFixed(0)} mo`}
+            </dd>
+          </div>
+          <div title="Employees, including elite staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
+          <div title="Accumulated ML research"><dt>Capability</dt><dd>{game.capability.toFixed(1)}</dd></div>
+          <div title="Accumulated alignment research"><dt>Alignment</dt><dd>{game.alignment.toFixed(1)}</dd></div>
+          <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
+          <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
+          <div title="Government scrutiny, 0–100"><dt>Scrutiny</dt><dd>{game.scrutiny}</dd></div>
+        </dl>
+        <div className="clock">
+          <span className={`clock-date mono ${running ? "" : "is-paused"}`}>{longDate(game.date)}</span>
+          <button
+            id="clock-pause"
+            className="clock-btn"
+            onClick={() => setPaused((p) => !p)}
+            disabled={blocked}
+            aria-label={paused ? "Resume (Space)" : "Pause (Space)"}
+            title={paused ? "Resume (Space)" : "Pause (Space)"}
+          >
+            {paused ? "▶" : "❚❚"}
+          </button>
+          <button id="clock-slower" className="clock-btn" onClick={() => setSpeed((s) => Math.max(1, s - 1))} aria-label="Slower (−)" title="Slower (−)">−</button>
+          <span className="speed-pips" aria-label={`Speed ${speed} of 5`}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} className={`pip ${n <= speed ? "on" : ""}`} onClick={() => setSpeed(n)} aria-label={`Speed ${n}`} title={`Speed ${n} (${n})`} />
+            ))}
+          </span>
+          <button id="clock-faster" className="clock-btn" onClick={() => setSpeed((s) => Math.min(5, s + 1))} aria-label="Faster (+)" title="Faster (+)">+</button>
+          <button id="game-menu" className="clock-btn menu-btn" onClick={() => setMenuOpen(true)} disabled={briefingOpen}>
+            Menu
+          </button>
+        </div>
+      </header>
+
+      <nav className="viewtabs" aria-label="Views">
+        <button id="tab-map" className={`viewtab ${view.kind === "map" || view.kind === "rival" ? "is-active" : ""}`} onClick={() => setView({ kind: "map" })}>
+          World map
+        </button>
+        <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
+          Headquarters
+        </button>
+        {rival && <span className="viewtab-crumb">Visiting {rival.name}</span>}
+      </nav>
+
+      <div className="view">
+        {view.kind === "map" && <WorldMap markers={markers} />}
+        {view.kind === "hq" && <HqView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {rival && <RivalView rival={rival} onBack={() => setView({ kind: "map" })} />}
+        {paused && !blocked && <div className="paused-banner">Paused · press Space to resume</div>}
+        {toast && (
+          <div className="toast" role="status">
+            {toast}
+          </div>
+        )}
+      </div>
+
+      {briefingOpen && (
+        <div className="modal-scrim">
+          <section className="modal briefing" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+            <p className="eyebrow">
+              {longDate(start.startDate)} · {start.hq.city} · {start.name}
+            </p>
+            <h2 id="briefing-title">{start.briefingTitle}</h2>
+            {start.briefing.map((p, i) => (
+              <p key={i}>{fill(p, vars)}</p>
+            ))}
+            <dl className="stat-grid compact">
+              <div><dt>Cash</dt><dd>{money(game.cash)}</dd></div>
+              <div><dt>Monthly costs</dt><dd>{money(monthlyCosts(game).total)}</dd></div>
+              <div><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
+              <div><dt>Elite staff</dt><dd>{game.elites.map((id) => ELITE_BY_ID[id]?.name.split(" ")[0]).join(", ") || "None"}</dd></div>
+            </dl>
+            <p className="briefing-goal">
+              <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't
+              get seized, and don't build the misaligned kind. Click your company on the map to manage your headquarters.
+            </p>
+            <button id="briefing-begin" className="primary-btn" autoFocus onClick={() => setBriefingOpen(false)}>
+              Take charge
+            </button>
+          </section>
+        </div>
+      )}
+
+      {menuOpen && !settingsOpen && (
+        <div className="modal-scrim">
+          <section className="modal pause-menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+            <h2 id="menu-title">Game menu</h2>
+            <button id="menu-resume" className="primary-btn" autoFocus onClick={() => setMenuOpen(false)}>
+              Back to game
+            </button>
+            <button id="menu-settings-ingame" className="secondary-btn" onClick={() => setSettingsOpen(true)}>
+              Settings
+            </button>
+            <button id="menu-quit" className="secondary-btn" onClick={onQuit}>
+              Quit to main menu
+            </button>
+            <p className="muted small">Saving isn't built yet, so quitting ends this game.</p>
+          </section>
+        </div>
+      )}
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+    </main>
+  );
+}

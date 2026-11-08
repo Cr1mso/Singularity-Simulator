@@ -1,0 +1,91 @@
+import type { BuildingType } from "../../content/buildings";
+
+export type ArtType = BuildingType | "datacenter" | "office";
+
+export const ART_COLORS: Record<ArtType, string> = {
+  ml_lab: "#3f7cc4",
+  alignment_center: "#4caf86",
+  marketing_pod: "#e06a4f",
+  recruiting_office: "#c8a45a",
+  datacenter: "#5b6b7a",
+  office: "#8d9a95",
+};
+
+function Emblem({ type }: { type: ArtType }) {
+  switch (type) {
+    case "ml_lab":
+      return (
+        <g stroke="#fff" strokeWidth="1.6" fill="#fff">
+          <line x1="52" y1="20" x2="60" y2="13" />
+          <line x1="52" y1="20" x2="60" y2="27" />
+          <line x1="60" y1="13" x2="68" y2="20" />
+          <line x1="60" y1="27" x2="68" y2="20" />
+          <circle cx="52" cy="20" r="2.6" />
+          <circle cx="60" cy="13" r="2.6" />
+          <circle cx="60" cy="27" r="2.6" />
+          <circle cx="68" cy="20" r="2.6" />
+        </g>
+      );
+    case "alignment_center":
+      return <path d="M60 10 l9 3.5 v6 c0 6-4 9.5-9 11.5 c-5-2-9-5.5-9-11.5 v-6z M56 20 l3 3 l6-6" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />;
+    case "marketing_pod":
+      return <path d="M51 17 h5 l11-6 v18 l-11-6 h-5z M55 23 l2 6" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />;
+    case "recruiting_office":
+      return (
+        <g fill="none" stroke="#fff" strokeWidth="1.8">
+          <circle cx="60" cy="15" r="4" />
+          <path d="M52 29 c0-5 4-8 8-8 s8 3 8 8" />
+        </g>
+      );
+    case "datacenter":
+      return (
+        <g fill="#fff">
+          {[12, 18, 24].map((y) => (
+            <g key={y}>
+              <rect x="50" y={y} width="20" height="3.4" rx="1" opacity="0.85" />
+              <circle cx="66.5" cy={y + 1.7} r="1" fill="#5fe0a4" />
+            </g>
+          ))}
+        </g>
+      );
+    case "office":
+      return null;
+  }
+}
+
+/** A small front-on drawing of a building. `progress` < 1 draws it under construction. */
+export function BuildingArt({ type, progress = 1 }: { type: ArtType; progress?: number }) {
+  const color = ART_COLORS[type];
+  const building = progress >= 1;
+  const h = building ? 46 : Math.max(8, 46 * progress);
+  return (
+    <svg className="building-art" viewBox="0 0 120 72" aria-hidden="true">
+      <ellipse cx="60" cy="66" rx="48" ry="5" fill="rgba(0,0,0,0.25)" />
+      <g opacity={building ? 1 : 0.85}>
+        <rect x="22" y={64 - h} width="76" height={h} rx="2" fill={color} />
+        {building && (
+          <>
+            <rect x="18" y="14" width="84" height="6" rx="2" fill={color} style={{ filter: "brightness(0.8)" }} />
+            <rect x="44" y="6" width="32" height="30" rx="3" fill="rgba(0,0,0,0.18)" />
+            <Emblem type={type} />
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <rect key={i} x={28 + (i % 3) * 23 + (i % 3 === 1 ? 0 : 0)} y={i < 3 ? 40 : 50} width="14" height="6" rx="1" fill="rgba(255,255,255,0.55)" />
+            ))}
+            <rect x="54" y="52" width="12" height="12" rx="1" fill="rgba(0,0,0,0.3)" />
+          </>
+        )}
+      </g>
+      {!building && (
+        <g stroke="#c8a45a" strokeWidth="1.6" fill="none">
+          {/* scaffolding and a crane */}
+          <rect x="20" y={62 - h} width="80" height={h} strokeDasharray="4 3" />
+          <line x1="104" y1="64" x2="104" y2="6" />
+          <line x1="70" y1="8" x2="112" y2="8" />
+          <line x1="104" y1="8" x2="96" y2="16" />
+          <line x1="78" y1="8" x2="78" y2={Math.max(14, 60 - h)} strokeWidth="1" />
+          <rect x="74" y={Math.max(14, 60 - h)} width="8" height="6" fill="#c8a45a" />
+        </g>
+      )}
+    </svg>
+  );
+}

@@ -1,0 +1,175 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { resetSettings, updateSettings, useSettings, type Autosave, type DateFormat } from "../settings";
+
+const TABS = ["General", "Audio", "Visual", "Controls", "Mods"] as const;
+type Tab = (typeof TABS)[number];
+
+const KEYS: [string, string][] = [
+  ["Space", "Pause / resume time"],
+  ["1 – 5", "Set game speed"],
+  ["+  /  −", "Speed up / slow down"],
+  ["Esc", "Open or close the game menu"],
+  ["Drag", "Pan the map"],
+  ["Scroll / pinch", "Zoom the map"],
+];
+
+function Row({ label, hint, children, htmlFor }: { label: string; hint?: string; children: ReactNode; htmlFor?: string }) {
+  return (
+    <div className="set-row">
+      <div className="set-label">
+        <label htmlFor={htmlFor}>{label}</label>
+        {hint && <span className="set-hint">{hint}</span>}
+      </div>
+      <div className="set-control">{children}</div>
+    </div>
+  );
+}
+
+function Toggle({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button id={id} role="switch" aria-checked={checked} className={`toggle ${checked ? "on" : ""}`} onClick={() => onChange(!checked)}>
+      <span className="toggle-knob" />
+      <span className="toggle-text">{checked ? "On" : "Off"}</span>
+    </button>
+  );
+}
+
+function Slider({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <span className="slider">
+      <input id={id} type="range" min={0} max={100} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <span className="slider-val mono">{value}%</span>
+    </span>
+  );
+}
+
+export function SettingsModal({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>("General");
+  const s = useSettings();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="set-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <header className="set-head">
+          <h2 id="settings-title">Settings</h2>
+          <button id="settings-close" className="set-x" onClick={onClose} aria-label="Close settings">✕</button>
+        </header>
+        <div className="set-body">
+          <nav className="set-tabs" role="tablist" aria-label="Settings sections">
+            {TABS.map((t) => (
+              <button
+                key={t}
+                id={`settings-tab-${t.toLowerCase()}`}
+                role="tab"
+                aria-selected={t === tab}
+                className={`set-tab ${t === tab ? "is-active" : ""}`}
+                onClick={() => setTab(t)}
+              >
+                {t}
+              </button>
+            ))}
+          </nav>
+
+          <div className="set-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab.toLowerCase()}`}>
+            {tab === "General" && (
+              <>
+                <Row label="Language" htmlFor="set-language">
+                  <select id="set-language" value={s.general.language} onChange={() => undefined}>
+                    <option value="en">English</option>
+                  </select>
+                </Row>
+                <Row label="Pause when an event appears" hint="Events pop up as decision windows." htmlFor="set-autopause">
+                  <Toggle id="set-autopause" checked={s.general.autoPauseOnEvents} onChange={(v) => updateSettings("general", { autoPauseOnEvents: v })} />
+                </Row>
+                <Row label="Tutorial tips" htmlFor="set-tips">
+                  <Toggle id="set-tips" checked={s.general.tutorialTips} onChange={(v) => updateSettings("general", { tutorialTips: v })} />
+                </Row>
+                <Row label="Autosave" htmlFor="set-autosave">
+                  <select id="set-autosave" value={s.general.autosave} onChange={(e) => updateSettings("general", { autosave: e.target.value as Autosave })}>
+                    <option value="monthly">Every game month</option>
+                    <option value="yearly">Every game year</option>
+                    <option value="off">Off</option>
+                  </select>
+                </Row>
+                <p className="set-note">Events, tutorials and saving aren't in the game yet. These choices are remembered for when they are.</p>
+              </>
+            )}
+
+            {tab === "Audio" && (
+              <>
+                <Row label="Master volume" htmlFor="set-master">
+                  <Slider id="set-master" value={s.audio.master} onChange={(v) => updateSettings("audio", { master: v })} />
+                </Row>
+                <Row label="Music" htmlFor="set-music">
+                  <Slider id="set-music" value={s.audio.music} onChange={(v) => updateSettings("audio", { music: v })} />
+                </Row>
+                <Row label="Sound effects" htmlFor="set-effects">
+                  <Slider id="set-effects" value={s.audio.effects} onChange={(v) => updateSettings("audio", { effects: v })} />
+                </Row>
+                <Row label="Mute when in the background" htmlFor="set-mutebg">
+                  <Toggle id="set-mutebg" checked={s.audio.muteInBackground} onChange={(v) => updateSettings("audio", { muteInBackground: v })} />
+                </Row>
+                <p className="set-note">The game has no sound yet. Your volume levels will apply once music and effects are added.</p>
+              </>
+            )}
+
+            {tab === "Visual" && (
+              <>
+                <Row label="Animated home screen" hint="Researchers walking around the office." htmlFor="set-anim">
+                  <Toggle id="set-anim" checked={s.visual.animatedBackground} onChange={(v) => updateSettings("visual", { animatedBackground: v })} />
+                </Row>
+                <Row label="Date format" htmlFor="set-date">
+                  <select id="set-date" value={s.visual.dateFormat} onChange={(e) => updateSettings("visual", { dateFormat: e.target.value as DateFormat })}>
+                    <option value="dmy">12 Jun 2017</option>
+                    <option value="mdy">Jun 12, 2017</option>
+                    <option value="iso">2017-06-12</option>
+                  </select>
+                </Row>
+                <Row label="Country names on hover" hint="On the world map." htmlFor="set-hover">
+                  <Toggle id="set-hover" checked={s.visual.countryNamesOnHover} onChange={(v) => updateSettings("visual", { countryNamesOnHover: v })} />
+                </Row>
+              </>
+            )}
+
+            {tab === "Controls" && (
+              <>
+                <table className="keys">
+                  <tbody>
+                    {KEYS.map(([k, a]) => (
+                      <tr key={k}>
+                        <td><kbd>{k}</kbd></td>
+                        <td>{a}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="set-note">Changing key bindings is coming in a later version.</p>
+              </>
+            )}
+
+            {tab === "Mods" && (
+              <div className="mods-empty">
+                <p className="mods-title">No mods installed</p>
+                <p>
+                  Mods will let players add new start conditions, events, rival labs and loading-screen quotes. Mod support is planned
+                  for the Steam version.
+                </p>
+                <button id="mods-browse" className="set-btn" disabled>Browse mods · coming soon</button>
+              </div>
+            )}
+          </div>
+        </div>
+        <footer className="set-foot">
+          <button id="settings-reset" className="set-btn ghost" onClick={resetSettings}>Reset to defaults</button>
+          <button id="settings-done" className="set-btn" onClick={onClose} autoFocus>Done</button>
+        </footer>
+      </section>
+    </div>
+  );
+}
