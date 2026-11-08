@@ -5,8 +5,9 @@ import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { playSfx } from "../audio";
+import { DIFFICULTY_BY_ID, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { bestModel, currentObjective, taskLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { bestModel, currentObjective, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { fill, longDate, money } from "../format";
@@ -28,7 +29,7 @@ interface Props {
   initialGame: GameState;
   resumed: boolean; // continuing a saved game: skip the briefing
   onQuit: () => void;
-  onRestart: (founder: string, company: string) => void;
+  onRestart: (founder: string, company: string, difficulty: DifficultyId) => void;
 }
 
 export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: Props) {
@@ -42,7 +43,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const blocked = briefingOpen || menuOpen || settingsOpen;
+  const blocked = briefingOpen || menuOpen || settingsOpen || !!game.gameOver;
   const running = !paused && !blocked;
 
   // Autosave: at most every 2 seconds while things change, and whenever the page is hidden or closed.
@@ -85,6 +86,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
       playSfx(rarity === "legendary" ? "discovery-legendary" : rarity === "rare" ? "discovery-rare" : "discovery");
     }
     if (game.objectivesDone.length > p.objectivesDone.length) playSfx("objective");
+    if (game.gameOver && !p.gameOver) playSfx("incident");
     if (game.fundingStage > p.fundingStage) playSfx("funding");
     if (game.models.length > p.models.length) playSfx("training");
     const released = (s: GameState) => s.models.filter((m) => m.released).length;
@@ -185,7 +187,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         {view.kind === "research" && <LevelsView game={game} />}
         {view.kind === "models" && <ModelsView game={game} update={act} />}
         {view.kind === "funding" && <FundingView game={game} update={act} />}
-        {rival && <RivalView rival={rival} date={game.date} onBack={() => setView({ kind: "map" })} />}
+        {rival && <RivalView rival={rival} game={game} onBack={() => setView({ kind: "map" })} />}
         {objectivesOpen && (
           <section className="objectives-panel" aria-label="Objectives">
             <div className="task-head">
@@ -237,6 +239,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
           <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
           <div title="Government scrutiny, 0–100"><dt>Scrutiny</dt><dd>{game.scrutiny}</dd></div>
+          <div title="How close Moodol is to superintelligence"><dt>Moodol</dt><dd className={raceProgress(game) > 0.75 ? "bad" : raceProgress(game) > 0.5 ? "warn" : ""}>{Math.round(raceProgress(game) * 100)}%</dd></div>
         </dl>
         <div className="clock">
           <span className={`clock-date mono ${running ? "" : "is-paused"}`}>{longDate(game.date)}</span>
@@ -263,6 +266,22 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         </div>
       </header>
 
+      {game.gameOver && (
+        <div className="modal-scrim">
+          <section className="modal briefing" role="dialog" aria-modal="true" aria-labelledby="over-title">
+            <p className="eyebrow">{longDate(game.gameOver.date)}</p>
+            <h2 id="over-title">Game over</h2>
+            <p>{game.gameOver.text}</p>
+            <p className="muted small">Difficulty: {DIFFICULTY_BY_ID[game.race.difficulty].name}.</p>
+            <div className="btn-row">
+              <button id="over-restart" className="primary-btn" autoFocus onClick={() => onRestart(game.founderName, game.companyName, game.race.difficulty)}>
+                Try again
+              </button>
+              <button id="over-quit" className="secondary-btn" onClick={onQuit}>Quit to menu</button>
+            </div>
+          </section>
+        </div>
+      )}
       {briefingOpen && (
         <div className="modal-scrim">
           <section className="modal briefing" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
@@ -304,7 +323,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
               <div className="confirm-box">
                 <p className="small">Start this run over from the beginning, as {game.founderName} at {game.companyName}? Your current progress will be lost.</p>
                 <div className="btn-row">
-                  <button id="menu-restart-yes" className="primary-btn" onClick={() => onRestart(game.founderName, game.companyName)}>
+                  <button id="menu-restart-yes" className="primary-btn" onClick={() => onRestart(game.founderName, game.companyName, game.race.difficulty)}>
                     Restart
                   </button>
                   <button className="secondary-btn" onClick={() => setConfirmRestart(false)}>

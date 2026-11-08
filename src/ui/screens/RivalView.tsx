@@ -1,13 +1,13 @@
 import type React from "react";
 import { BUILDINGS } from "../../content/buildings";
 import type { Rival } from "../../content/rivals";
-import { rivalModel } from "../../engine/game";
+import { raceProgress, rivalModel, type GameState } from "../../engine/game";
 import type { ArtType } from "../components/BuildingArt";
 import { Campus, type PlotState } from "../components/Campus";
 
 const EXTRA_NAMES: Record<string, string> = { datacenter: "Data Center", office: "Offices" };
 
-export function RivalView({ rival, date, onBack }: { rival: Rival; date: string; onBack: () => void }) {
+export function RivalView({ rival, game, onBack }: { rival: Rival; game: GameState; onBack: () => void }) {
   const types: ArtType[] = rival.campus.flatMap((c) => Array.from({ length: c.count }, () => c.type));
   const cols = types.length > 16 ? 6 : 4;
   const rows = Math.ceil(types.length / cols);
@@ -16,7 +16,7 @@ export function RivalView({ rival, date, onBack }: { rival: Rival; date: string;
     if (!type) return { kind: "locked" };
     return { kind: "building", type, label: type in BUILDINGS ? BUILDINGS[type as keyof typeof BUILDINGS].name : EXTRA_NAMES[type], progress: 1 };
   });
-  const model = rivalModel(rival, date);
+  const model = rivalModel(game, rival);
   return (
     <div className="rival">
       <header className="rival-head" style={{ "--rival": rival.color } as React.CSSProperties}>
@@ -32,6 +32,11 @@ export function RivalView({ rival, date, onBack }: { rival: Rival; date: string;
         <p className="rival-model">
           Best model: <strong>{model.name}</strong> · intelligence <span className="mono">{model.score.toFixed(0)}</span>
         </p>
+        {rival.id === "moodol" && (
+          <p className="rival-model">
+            Progress to superintelligence: <strong className="mono">{Math.round(raceProgress(game) * 100)}%</strong>
+          </p>
+        )}
       </header>
       <div className="campus-frame">
         <Campus cols={cols} rows={rows} plots={plots} label={`${rival.name} campus`} />

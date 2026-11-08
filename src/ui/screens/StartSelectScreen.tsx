@@ -15,7 +15,7 @@ interface Props {
 export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
   const [selectedId, setSelectedId] = useState(initialId);
   const selected = STARTS.find((s) => s.id === selectedId) ?? STARTS[0];
-  const preview = useMemo(() => createGame(selected, "", "", 1), [selected]);
+  const preview = useMemo(() => createGame(selected, "", "", "medium", 1), [selected]);
 
   return (
     <main className="screen starts">

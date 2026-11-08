@@ -29,6 +29,15 @@ import {
 } from "../content/funding";
 import { POSITION_BY_ID, POSITIONS, type Position } from "../content/positions";
 import { RIVALS, type Rival } from "../content/rivals";
+import {
+  DIFFICULTY_BY_ID,
+  RACE_EVENTS,
+  RACE_MILESTONES,
+  RACE_START_DATE,
+  RACE_START_SCORE,
+  SUPERINTELLIGENCE,
+  type DifficultyId,
+} from "../content/difficulty";
 import type { StartCondition } from "../content/starts";
 import { TASKS, type TaskId } from "../content/tasks";
 
@@ -101,7 +110,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface GameState {
   startId: string;
@@ -139,6 +148,15 @@ export interface GameState {
   news: NewsItem[]; // newest first
   hq: StartCondition["hq"];
   objectivesDone: string[]; // completed objective ids; their rewards have been paid
+  race: Race;
+  gameOver: { date: string; text: string } | null; // set when the game has ended
+}
+
+/** The AI race: when Moodol will reach superintelligence. */
+export interface Race {
+  difficulty: DifficultyId;
+  siDate: string; // when Moodol gets there, as things stand; moves with random events
+  milestones: number; // how many RACE_MILESTONES have been announced
 }
 
 // ---------- Helpers ----------
@@ -184,12 +202,56 @@ function initialXp(eliteId: string): Partial<Record<Aspect, number>> {
 }
 
 export function visibleRivals(state: GameState): Rival[] {
-  return RIVALS.filter((r) => r.appearsOn <= state.date);
+  return RIVALS.filter((r) => rivalAppeared(state, r, state.date));
+}
+
+function rivalAppeared(state: GameState, r: Rival, date: string): boolean {
+  return r.appearsAt !== undefined ? raceTime(state, date) >= r.appearsAt : r.appearsOn <= date;
+}
+
+// ---------- The AI race ----------
+
+/** Share of calendar time from mid-2017 to Moodol's superintelligence date, 0–1. */
+function raceTime(state: GameState, date = state.date): number {
+  const total = yearsBetween(RACE_START_DATE, state.race.siDate);
+  return Math.max(0, Math.min(1, yearsBetween(RACE_START_DATE, date) / total));
+}
+
+/** How far Moodol is toward superintelligence, 0–1 (in orders of magnitude of intelligence). Progress speeds up over time. */
+export function raceProgress(state: GameState, date = state.date): number {
+  return raceTime(state, date) ** 1.3;
+}
+
+function rivalStrength(state: GameState, r: Rival): number {
+  if (!r.model.catchUp) return r.model.strength;
+  const from = r.appearsAt !== undefined ? null : r.appearsOn;
+  const years = from ? Math.max(0, yearsBetween(from, state.date)) : Math.max(0, (raceTime(state) - (r.appearsAt ?? 0)) * yearsBetween(RACE_START_DATE, state.race.siDate));
+  return Math.min(0.98, r.model.strength + r.model.catchUp * years);
+}
+
+export function rivalModel(state: GameState, rival: Rival): { name: string; score: number } {
+  const years = Math.max(0, yearsBetween(RACE_START_DATE, state.date));
+  const q = raceProgress(state) * rivalStrength(state, rival);
+  return { name: `${rival.model.name}-${1 + Math.floor(years)}`, score: RACE_START_SCORE * (SUPERINTELLIGENCE / RACE_START_SCORE) ** q };
+}
+
+export function siDifficulty(state: GameState) {
+  return DIFFICULTY_BY_ID[state.race.difficulty];
 }
 
 // ---------- Setup ----------
 
-export function createGame(start: StartCondition, founderName: string, companyName: string, seed = Date.now() % 2147483647): GameState {
+export function createGame(
+  start: StartCondition,
+  founderName: string,
+  companyName: string,
+  difficulty: DifficultyId = "medium",
+  seed = Date.now() % 2147483647,
+): GameState {
+  const d = DIFFICULTY_BY_ID[difficulty];
+  let dateRoll: number;
+  [dateRoll, seed] = rand(seed);
+  const siDate = addDays(`${d.from}-01-01`, Math.floor(dateRoll * yearsDays(d.from, d.to)));
   const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0 }));
   const staff: Employee[] = [];
   for (const t of TASKS.map((x) => x.id)) {
@@ -242,7 +304,13 @@ export function createGame(start: StartCondition, founderName: string, companyNa
     news: [],
     hq: start.hq,
     objectivesDone: [],
+    race: { difficulty, siDate, milestones: 0 },
+    gameOver: null,
   };
+}
+
+function yearsDays(fromYear: number, toYear: number): number {
+  return Math.round((Date.parse(`${toYear}-12-31T00:00:00Z`) - Date.parse(`${fromYear}-01-01T00:00:00Z`)) / 86_400_000);
 }
 
 // ---------- People ----------
@@ -760,14 +828,8 @@ export function bestModel(state: GameState, releasedOnly = false): Model | null 
   return state.models.reduce<Model | null>((best, m) => ((!releasedOnly || m.released) && (!best || m.score > best.score) ? m : best), null);
 }
 
-export function rivalModel(rival: Rival, date: string): { name: string; score: number } {
-  const from = rival.appearsOn > "2017-06-12" ? rival.appearsOn : "2017-06-12";
-  const years = Math.max(0, yearsBetween(from, date));
-  return { name: `${rival.model.name}-${1 + Math.floor(years)}`, score: rival.model.startScore * 2 ** (years / rival.model.doublingYears) };
-}
-
 export function bestRivalScore(state: GameState): number {
-  return visibleRivals(state).reduce((m, r) => Math.max(m, rivalModel(r, state.date).score), 1);
+  return visibleRivals(state).reduce((m, r) => Math.max(m, rivalModel(state, r).score), 1);
 }
 
 // ---------- Serving released models ----------
@@ -786,7 +848,7 @@ export function modelDemand(state: GameState, model: Model): number {
   }
   const pull = (score: number) => score ** 2;
   const live = state.models.filter((m) => m.released || m.id === model.id);
-  const total = live.reduce((n, m) => n + pull(m.score), 0) + visibleRivals(state).reduce((n, r) => n + pull(rivalModel(r, state.date).score), 0);
+  const total = live.reduce((n, m) => n + pull(m.score), 0) + visibleRivals(state).reduce((n, r) => n + pull(rivalModel(state, r).score), 0);
   const share = pull(model.score) / Math.max(1, total);
   const brand = 0.5 + state.hype / 100;
   const trust = model.misaligned ? 0.4 : 1;
@@ -917,6 +979,7 @@ function fmtMoney(n: number): string {
 /** Advances the game by one day. */
 export function tick(state: GameState): GameState {
   const date = addDays(state.date, 1);
+  if (state.gameOver) return state;
   const next: GameState = { ...state, date };
   const e = effort(state);
   const r = rates(state);
@@ -1062,7 +1125,40 @@ export function tick(state: GameState): GameState {
 
   // new rivals enter the race
   for (const rival of RIVALS) {
-    if (rival.appearsOn === date) next.news = addNews(next, `New competitor: ${rival.name} has entered the AI race.`);
+    if (rivalAppeared(state, rival, date) && !rivalAppeared(state, rival, state.date))
+      next.news = addNews(next, `New competitor: ${rival.name} (${rival.hq.city}) has entered the AI race.`);
+  }
+
+  // the race: random breakthroughs and setbacks move Moodol's date, within the difficulty's window
+  if (date.endsWith("-01")) {
+    let evRoll: number;
+    [evRoll, next.seed] = rand(next.seed);
+    if (evRoll < 0.12) {
+      let pick: number, size: number;
+      [pick, next.seed] = rand(next.seed);
+      [size, next.seed] = rand(next.seed);
+      const ev = RACE_EVENTS[Math.floor(pick * RACE_EVENTS.length)];
+      const d = siDifficulty(state);
+      const shift = Math.round(ev.days[0] + size * (ev.days[1] - ev.days[0]));
+      let si = addDays(state.race.siDate, shift);
+      if (si < `${d.from}-01-01`) si = `${d.from}-01-01`;
+      if (si > `${d.to}-12-31`) si = `${d.to}-12-31`;
+      if (si <= date) si = addDays(date, 30);
+      next.race = { ...state.race, siDate: si };
+      next.news = addNews(next, ev.text);
+    }
+  }
+  const progress = raceProgress(next, date);
+  const seen = next.race.milestones;
+  if (seen < RACE_MILESTONES.length && progress >= RACE_MILESTONES[seen].at) {
+    next.race = { ...next.race, milestones: seen + 1 };
+    next.news = addNews(next, RACE_MILESTONES[seen].text);
+  }
+  if (date >= next.race.siDate) {
+    const text = `Moodol Cerebrum has built superintelligence. The race is over, and ${state.companyName} didn't win it.`;
+    next.gameOver = { date, text };
+    next.news = addNews(next, text);
+    return next;
   }
 
   // the AI economy grows, and your released models earn money and brand awareness

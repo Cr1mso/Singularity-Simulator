@@ -70,7 +70,7 @@ export function ModelsView({ game, update }: Props) {
   const board = [
     ...game.models.map((m) => ({ key: `me-${m.id}`, name: m.name, owner: game.companyName, score: m.score, mine: true, color: "" })),
     ...visibleRivals(game).map((r) => {
-      const m = rivalModel(r, game.date);
+      const m = rivalModel(game, r);
       return { key: r.id, name: m.name, owner: r.name, score: m.score, mine: false, color: r.color };
     }),
   ]

@@ -1,4 +1,5 @@
-// Rival AI labs. They appear on the map from `appearsOn`, as the AI wave builds. All fictional.
+// Rival AI labs. They appear on the map from `appearsOn` (or, for some, once the race is far enough along), as the AI wave builds. All fictional.
+// Every lab's best model follows the race curve set by difficulty; `strength` is how much of Moodol's pace it keeps.
 import type { BuildingType } from "./buildings";
 
 export interface Rival {
@@ -8,9 +9,10 @@ export interface Rival {
   tagline: string;
   description: string;
   appearsOn: string; // ISO date
+  appearsAt?: number; // or: appears once the race is this far along (0–1)
   hq: { city: string; lon: number; lat: number };
   color: string;
-  model: { name: string; startScore: number; doublingYears: number }; // their best model over time
+  model: { name: string; strength: number; catchUp?: number }; // strength: share of Moodol's pace; catchUp: strength gained per year after appearing
   campus: { type: BuildingType | "office"; count: number }[];
 }
 
@@ -25,7 +27,7 @@ export const RIVALS: Rival[] = [
     appearsOn: "2010-01-01",
     hq: { city: "Mountain View", lon: -122.08, lat: 37.42 },
     color: "#e06a4f",
-    model: { name: "Cortex", startScore: 40, doublingYears: 0.8 },
+    model: { name: "Cortex", strength: 1 },
     campus: [
       { type: "ml_lab", count: 8 },
       { type: "datacenter", count: 6 },
@@ -44,7 +46,7 @@ export const RIVALS: Rival[] = [
     appearsOn: "2018-03-01",
     hq: { city: "New York", lon: -74.0, lat: 40.71 },
     color: "#3f7cc4",
-    model: { name: "Lattice", startScore: 30, doublingYears: 0.8 },
+    model: { name: "Lattice", strength: 0.84 },
     campus: [
       { type: "ml_lab", count: 5 },
       { type: "datacenter", count: 3 },
@@ -60,7 +62,7 @@ export const RIVALS: Rival[] = [
     appearsOn: "2019-09-01",
     hq: { city: "Austin", lon: -97.74, lat: 30.27 },
     color: "#8d6cc9",
-    model: { name: "Vanta", startScore: 120, doublingYears: 0.7 },
+    model: { name: "Vanta", strength: 0.9 },
     campus: [
       { type: "ml_lab", count: 3 },
       { type: "datacenter", count: 2 },
@@ -75,7 +77,7 @@ export const RIVALS: Rival[] = [
     appearsOn: "2021-02-01",
     hq: { city: "Zurich", lon: 8.54, lat: 47.37 },
     color: "#4caf86",
-    model: { name: "Prism", startScore: 400, doublingYears: 0.8 },
+    model: { name: "Prism", strength: 0.93 },
     campus: [
       { type: "ml_lab", count: 2 },
       { type: "alignment_center", count: 3 },
@@ -90,10 +92,28 @@ export const RIVALS: Rival[] = [
     appearsOn: "2022-06-01",
     hq: { city: "Berlin", lon: 13.4, lat: 52.52 },
     color: "#f0b53c",
-    model: { name: "Breeze", startScore: 600, doublingYears: 0.9 },
+    model: { name: "Breeze", strength: 0.88 },
     campus: [
       { type: "ml_lab", count: 1 },
       { type: "office", count: 1 },
+    ],
+  },
+  {
+    id: "qilin",
+    name: "Qilin Intelligence",
+    parent: "Qilin Capital",
+    tagline: "A quant fund's AI lab in Hangzhou that does more with less.",
+    description:
+      "Qilin grew out of a Hangzhou trading firm that bought a warehouse of GPUs before the export rules hit. It publishes its models openly, trains them for a fraction of what everyone else spends, and closes the gap faster than anyone expects. Beijing is watching it closely.",
+    appearsOn: "2100-01-01",
+    appearsAt: 0.5,
+    hq: { city: "Hangzhou", lon: 120.16, lat: 30.27 },
+    color: "#e8c547",
+    model: { name: "Tianma", strength: 0.86, catchUp: 0.03 },
+    campus: [
+      { type: "ml_lab", count: 4 },
+      { type: "datacenter", count: 5 },
+      { type: "office", count: 2 },
     ],
   },
 ];

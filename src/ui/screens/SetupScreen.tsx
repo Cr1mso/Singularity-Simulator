@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import type { StartCondition } from "../../content/starts";
 import type { GameState } from "../../engine/game";
+import { DIFFICULTIES, type DifficultyId } from "../../content/difficulty";
 
 interface Props {
   start: StartCondition;
   replacing: GameState | null; // the saved game a new one will overwrite
   onBack: () => void;
-  onConfirm: (founder: string, company: string) => void;
+  onConfirm: (founder: string, company: string, difficulty: DifficultyId) => void;
 }
 
 export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
@@ -15,11 +16,12 @@ export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
   const founderOk = founder.trim().length > 0;
   const companyOk = company.trim().length > 0;
   const [touched, setTouched] = useState(false);
+  const [difficulty, setDifficulty] = useState<DifficultyId>("medium");
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (founderOk && companyOk) onConfirm(founder.trim(), company.trim());
+    if (founderOk && companyOk) onConfirm(founder.trim(), company.trim(), difficulty);
   }
 
   return (
@@ -57,6 +59,28 @@ export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
           onChange={(e) => setCompany(e.target.value)}
         />
         {touched && !companyOk && <p className="field-error">Enter a name for your company.</p>}
+
+        <fieldset className="difficulty">
+          <legend>Difficulty</legend>
+          {DIFFICULTIES.map((d) => (
+            <label key={d.id} className={`diff-opt ${difficulty === d.id ? "is-on" : ""} ${d.locked ? "is-locked" : ""}`}>
+              <input
+                type="radio"
+                name="difficulty"
+                id={`diff-${d.id}`}
+                value={d.id}
+                checked={difficulty === d.id}
+                disabled={d.locked}
+                onChange={() => setDifficulty(d.id)}
+              />
+              <span className="diff-name">
+                {d.name}
+                {d.locked && " 🔒"}
+              </span>
+              <span className="diff-desc">{d.locked ? "Locked. " : ""}{d.description}</span>
+            </label>
+          ))}
+        </fieldset>
 
         <div className="letterhead" aria-hidden="true">
           <span className="letterhead-co">{company.trim() || "Your company"}</span>

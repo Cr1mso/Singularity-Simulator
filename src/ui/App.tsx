@@ -59,8 +59,8 @@ export function App() {
           start={screen.start}
           replacing={saved}
           onBack={() => setScreen({ name: "starts" })}
-          onConfirm={(founder, company) =>
-            setScreen({ name: "game", start: screen.start, game: createGame(screen.start, founder, company), resumed: false })
+          onConfirm={(founder, company, difficulty) =>
+            setScreen({ name: "game", start: screen.start, game: createGame(screen.start, founder, company, difficulty), resumed: false })
           }
         />
       );
@@ -72,9 +72,9 @@ export function App() {
           initialGame={screen.game}
           resumed={screen.resumed}
           onQuit={() => setScreen({ name: "home" })}
-          onRestart={(founder, company) => {
+          onRestart={(founder, company, difficulty) => {
             setRun((n) => n + 1);
-            setScreen({ name: "game", start: screen.start, game: createGame(screen.start, founder, company), resumed: false });
+            setScreen({ name: "game", start: screen.start, game: createGame(screen.start, founder, company, difficulty), resumed: false });
           }}
         />
       );
