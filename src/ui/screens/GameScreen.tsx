@@ -5,6 +5,7 @@ import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { playSfx } from "../audio";
+import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
 import { bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
@@ -141,6 +142,12 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const best = bestModel(game);
   const vars = { founder: game.founderName, company: game.companyName };
   const markers: Marker[] = [
+    ...game.farms
+      .filter((f) => f.site !== null)
+      .map((f): Marker => {
+        const site = FARM_SITES[f.site!];
+        return { id: `farm-${f.id}`, lon: site.lon, lat: site.lat, label: `${game.companyName} ${FARM_BY_KIND[f.kind].name.toLowerCase()} · ${site.city}${f.daysLeft ? " (being set up)" : ""}`, kind: "farm" };
+      }),
     { id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) },
     ...visibleRivals(game).map(
       (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),

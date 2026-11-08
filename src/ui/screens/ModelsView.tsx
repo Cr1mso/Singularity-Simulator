@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { FARM_BY_KIND, FARM_SITES, FARMS } from "../../content/farms";
 import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES, REVENUE_PER_GPU_DAY } from "../../content/funding";
 import {
   algorithmMult,
   alignLevel,
-  buyGpus,
+  buyFarm,
+  farmCost,
   deployModel,
   effort,
   estimateScore,
@@ -30,7 +32,8 @@ import {
   startTraining,
   teamBonus,
   visibleRivals,
-  whyNotBuyGpus,
+  whyNotBuyFarm,
+  gpusComing,
   whyNotDeploy,
   whyNotTrain,
   type GameState,
@@ -92,22 +95,49 @@ export function ModelsView({ game, update }: Props) {
           <dl className="rate-list">
             <div><dt>GPUs owned</dt><dd>{game.gpus.toLocaleString()}</dd></div>
             <div><dt>Free GPUs</dt><dd>{free.toLocaleString()}</dd></div>
+            {gpusComing(game) > 0 && <div><dt>Being set up</dt><dd>{gpusComing(game).toLocaleString()}</dd></div>}
             <div><dt>Speed vs a 2017 GPU</dt><dd>{gpuPower(game.date).toFixed(2)}×</dd></div>
             <div><dt>Price per GPU</dt><dd>{money(price)}</dd></div>
             <div><dt>Power from</dt><dd className="plain">{hasOwnPower(game) ? "Your own power plant" : GRID_NAME}</dd></div>
             <div><dt>Power per GPU-day</dt><dd>${powerPrice(game).toFixed(2)}</dd></div>
           </dl>
-          <div className="btn-row">
-            {[8, 32, 128, 512, 2048].map((n) => {
-              const w = whyNotBuyGpus(game, n);
+          <h4 className="sub-head">Buy compute</h4>
+          <ul className="farm-list">
+            {FARMS.map((f) => {
+              const w = whyNotBuyFarm(game, f.kind);
               return (
-                <button key={n} id={`buy-gpus-${n}`} className="hq-btn ghost" disabled={!!w} title={w ?? undefined} onClick={() => update((g) => buyGpus(g, n))}>
-                  +{n.toLocaleString()} · {money(price * n)}
-                </button>
+                <li key={f.kind}>
+                  <span>
+                    <strong>{f.name}</strong> · {f.gpus.toLocaleString()} GPUs
+                    <br />
+                    <span className="muted small">
+                      {f.days} days to set up · {money(f.upkeep)}/mo upkeep
+                    </span>
+                  </span>
+                  <button id={`buy-farm-${f.kind}`} className="hq-btn ghost small-btn" disabled={!!w} title={w ?? f.description} onClick={() => update((g) => buyFarm(g, f.kind))}>
+                    {money(farmCost(game, f.kind))}
+                  </button>
+                </li>
               );
             })}
-          </div>
-          <p className="muted small">GPUs get faster and cheaper every year. You pay the power bill when a run starts. Build a Power Plant on your campus to cut it.</p>
+          </ul>
+          {game.farms.length > 0 && (
+            <>
+              <h4 className="sub-head">Your server farms</h4>
+              <ul className="farm-list owned">
+                {game.farms.map((f) => (
+                  <li key={f.id}>
+                    <span>
+                      {FARM_BY_KIND[f.kind].name}
+                      {f.site !== null && <span className="muted"> · {FARM_SITES[f.site].city}</span>}
+                    </span>
+                    <span className={`small ${f.daysLeft ? "warn" : "good"}`}>{f.daysLeft ? `${f.daysLeft} days to go` : `${FARM_BY_KIND[f.kind].gpus.toLocaleString()} GPUs online`}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="muted small">Server farms are how you get more GPUs. GPUs get faster and cheaper every year, so the same money buys more later. You pay the power bill when a run starts. Build a Power Plant on your campus to cut it.</p>
         </section>
 
         <section className="side-card">

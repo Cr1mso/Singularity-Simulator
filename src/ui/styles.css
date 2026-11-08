@@ -630,6 +630,15 @@ kbd {
 .ipo-checks li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .ipo-checks li.is-done { color: var(--text); }
 
+/* Server farms */
+.sub-head { margin: 14px 0 6px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.farm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.farm-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 8px; background: var(--panel-2); font-size: 13px; }
+.farm-list.owned li { padding: 4px 8px; }
+.farm-list .warn { color: var(--warn); }
+.farm-list .good { color: var(--good); }
+.marker-farm { fill: var(--signal); stroke: var(--ink); stroke-width: 1.5; opacity: 0.85; }
+
 /* ---------- Themes (Settings → Visual) ---------- */
 html[data-theme="light"] {
   --ink: #e9eef0; --panel: #f8faf9; --panel-2: #eef2f1; --edge: #c9d3d2;

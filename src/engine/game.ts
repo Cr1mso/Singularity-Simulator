@@ -34,6 +34,7 @@ import {
 } from "../content/funding";
 import { POSITION_BY_ID, POSITIONS, type Position } from "../content/positions";
 import { RIVALS, type Rival } from "../content/rivals";
+import { FARM_BY_KIND, FARM_SITES, type FarmKind } from "../content/farms";
 import {
   DIFFICULTY_BY_ID,
   RACE_EVENTS,
@@ -103,6 +104,14 @@ export interface TrainingRun {
   teamEffort: number; // total training effort so far
 }
 
+/** A server farm you bought. Its GPUs join your fleet when setup finishes. */
+export interface Farm {
+  id: number;
+  kind: FarmKind;
+  site: number | null; // index into FARM_SITES for big sites; small ones sit near HQ
+  daysLeft: number;
+}
+
 /** One line of the cap table. */
 export interface Owner {
   id: string; // "founder", "pool", "public", "elite:<id>" or "round:<n>"
@@ -123,7 +132,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export interface GameState {
   startId: string;
@@ -160,6 +169,7 @@ export interface GameState {
   owners: Owner[]; // who owns the company; shares add up to 1
   ipo: { daysLeft: number; amount: number; valuation: number } | null; // roadshow in progress
   isPublic: boolean;
+  farms: Farm[]; // server farms you've bought
   raised: { round: number; amount: number; valuation: number; date: string }[];
   news: NewsItem[]; // newest first
   hq: StartCondition["hq"];
@@ -320,6 +330,7 @@ export function createGame(
     owners: startingOwners(start, founderName),
     ipo: null,
     isPublic: false,
+    farms: [],
     raised: [],
     news: [],
     hq: start.hq,
@@ -447,8 +458,8 @@ export function taskSkill(state: GameState, eliteId: string, task: TaskId): numb
 /** Whether an elite has the skills for a position: skill 3+ in at least half of its kinds of work
  * (Head of Alignment needs alignment skill 6+). */
 export function qualifies(state: GameState, eliteId: string, pos: Position): boolean {
+  if (pos.minSkill !== undefined) return pos.tasks.some((t) => taskSkill(state, eliteId, t) >= pos.minSkill!);
   const have = pos.tasks.filter((t) => taskSkill(state, eliteId, t) >= 3).length;
-  if (pos.id === "head_alignment") return taskSkill(state, eliteId, "alignment") >= 6;
   return have >= Math.ceil(pos.tasks.length / 2) || (pos.tasks.length === 1 && taskSkill(state, eliteId, pos.tasks[0]) >= 1);
 }
 
@@ -625,9 +636,12 @@ export interface CostBreakdown {
 export function monthlyCosts(state: GameState): CostBreakdown {
   const salaries = state.staff.reduce((n, p) => n + TIERS[p.level - 1].salary, 0);
   const elites = state.elites.reduce((n, id) => n + (ELITE_BY_ID[id]?.salary ?? 0), 0);
-  const upkeep = state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].upkeep, 0);
+  const upkeep =
+    state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].upkeep, 0) +
+    state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].upkeep, 0);
   const gross = state.overhead + salaries + elites + upkeep;
-  const discount = gross * Math.min(0.5, perkTotal(state, "costCut"));
+  const titleCut = state.elites.reduce((n, id) => n + (POSITION_BY_ID[state.positions[id] ?? ""]?.costCut ?? 0), 0);
+  const discount = gross * Math.min(0.5, perkTotal(state, "costCut") + titleCut);
   return { overhead: state.overhead, salaries, elites, upkeep, discount, total: gross - discount };
 }
 
@@ -942,6 +956,41 @@ export function startTraining(state: GameState, plan: TrainingPlan): GameState {
     },
     news: addNews(state, `Training run ${name} started: a ${sizeOf(plan.size).name.toLowerCase()} model on ${plan.gpus} GPUs, about ${days} days.`),
   };
+}
+
+// ---------- Server farms ----------
+
+export function farmCost(state: GameState, kind: FarmKind): number {
+  const f = FARM_BY_KIND[kind];
+  return Math.round(gpuPrice(state.date) * f.gpus * f.priceMult + f.buildCost);
+}
+
+/** Where the next big site would go. */
+function nextSite(state: GameState): number {
+  return state.farms.filter((f) => f.site !== null).length % FARM_SITES.length;
+}
+
+export function whyNotBuyFarm(state: GameState, kind: FarmKind): string | null {
+  if (state.cash < farmCost(state, kind)) return "Not enough cash.";
+  return null;
+}
+
+export function buyFarm(state: GameState, kind: FarmKind): GameState {
+  if (whyNotBuyFarm(state, kind)) return state;
+  const def = FARM_BY_KIND[kind];
+  const site = def.gpus >= 512 ? nextSite(state) : null;
+  const where = site !== null ? ` in ${FARM_SITES[site].city}` : "";
+  return {
+    ...state,
+    cash: state.cash - farmCost(state, kind),
+    farms: [...state.farms, { id: state.farms.length + 1, kind, site, daysLeft: def.days }],
+    news: addNews(state, `Bought a ${def.name.toLowerCase()}${where}: ${def.gpus.toLocaleString("en-US")} GPUs, ready in ${def.days} days.`),
+  };
+}
+
+/** GPUs still being set up. */
+export function gpusComing(state: GameState): number {
+  return state.farms.filter((f) => f.daysLeft > 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].gpus, 0);
 }
 
 export function whyNotBuyGpus(state: GameState, count: number): string | null {
@@ -1307,6 +1356,17 @@ export function tick(state: GameState): GameState {
       next.news = addNews(next, `${round.name} closed: ${fmtMoney(rz.amount)} at a ${fmtMoney(rz.valuation)} valuation.`);
     }
   }
+
+  // server farms come online
+  next.farms = state.farms.map((f) => {
+    if (f.daysLeft === 0) return f;
+    if (f.daysLeft === 1) {
+      const def = FARM_BY_KIND[f.kind];
+      next.gpus += def.gpus;
+      next.news = addNews(next, `Your ${def.name.toLowerCase()}${f.site !== null ? ` in ${FARM_SITES[f.site].city}` : ""} is online: +${def.gpus.toLocaleString("en-US")} GPUs.`);
+    }
+    return { ...f, daysLeft: f.daysLeft - 1 };
+  });
 
   // the IPO lists when the roadshow ends
   if (state.ipo) {

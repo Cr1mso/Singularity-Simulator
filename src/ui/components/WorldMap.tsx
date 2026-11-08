@@ -20,7 +20,7 @@ export interface Marker {
   lon: number;
   lat: number;
   label: string;
-  kind: "player" | "rival";
+  kind: "player" | "rival" | "farm";
   color?: string;
   onClick?: () => void;
 }
@@ -125,6 +125,13 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
                 onClick={m.onClick}
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && m.onClick?.()}
               >
+                {m.kind === "farm" ? (
+                  <>
+                    <title>{m.label}</title>
+                    <rect className="marker-farm" x={-3.5} y={-3.5} width={7} height={7} />
+                  </>
+                ) : (
+                  <>
                 {m.kind === "player" && <circle className="marker-pulse" r={14} />}
                 <circle className="marker-hit" r={16} />
                 <circle className="marker-dot" r={m.kind === "player" ? 5 : 4.5} />
@@ -132,6 +139,8 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
                   <rect x={-4} y={-13} width={labelW} height={20} rx={2} />
                   <text x={2} y={2}>{m.label}</text>
                 </g>
+                  </>
+                )}
               </g>
             );
           })}
