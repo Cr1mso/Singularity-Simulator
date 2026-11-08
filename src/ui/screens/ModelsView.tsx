@@ -32,7 +32,7 @@ import {
   planDays,
   powerPrice,
   releaseModel,
-  rivalModel,
+  marketModels,
   startTraining,
   teamBonus,
   visibleRivals,
@@ -74,15 +74,8 @@ export function ModelsView({ game, update }: Props) {
   const why = whyNotTrain(game, plan);
   const risk = misalignRisk(game);
 
-  const board = [
-    ...game.models.map((m) => ({ key: `me-${m.id}`, name: m.name, owner: game.companyName, score: m.score, mine: true, color: "" })),
-    ...visibleRivals(game).map((r) => {
-      const m = rivalModel(game, r);
-      return { key: r.id, name: m.name, owner: r.name, score: m.score, mine: false, color: r.color };
-    }),
-  ]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 10);
+  const market = marketModels(game);
+  const topRival = market.find((m) => !m.mine);
 
   return (
     <div className="panelview">
@@ -244,20 +237,30 @@ export function ModelsView({ game, update }: Props) {
             be, and the smarter the model, the worse an incident. Models can also work in your own research, which starts to really help at around 100 to 150
             intelligence.
           </p>
-          <p className="muted small">{fmtUsers(game.aiUsers * 1e6)} people use AI today, and the number keeps growing.</p>
+          <p className="muted small">
+            {fmtUsers(game.aiUsers * 1e6)} people use AI today, and the number keeps growing.
+            {topRival && ` The smartest rival model is ${topRival.name} from ${topRival.owner}, at intelligence ${topRival.score.toFixed(0)}.`}
+          </p>
         </section>
 
         <section className="side-card pv-wide">
-          <h3>Leaderboard</h3>
-          <ol className="board">
-            {board.map((row) => (
-              <li key={row.key} className={row.mine ? "is-mine" : ""} style={row.color ? { borderLeftColor: row.color } : undefined}>
-                <span className="board-name">{row.name}</span>
-                <span className="muted small">{row.owner}</span>
-                <span className="mono">{row.score.toFixed(0)}</span>
-              </li>
-            ))}
-          </ol>
+          <h3>Models on the market</h3>
+          <p className="muted small">Every released model, smartest first. Users go mostly to the smartest models, so this is who you're competing with.</p>
+          <table className="tbl market" id="market">
+            <thead>
+              <tr><th>Model</th><th>Lab</th><th>Intelligence</th><th>Users a day</th></tr>
+            </thead>
+            <tbody>
+              {market.map((row) => (
+                <tr key={row.key} className={row.mine ? "is-mine" : ""}>
+                  <td><span className="swatch" style={{ background: row.color || "var(--signal)" }} />{row.name}</td>
+                  <td className="muted small">{row.owner}</td>
+                  <td className="mono">{row.score.toFixed(0)}</td>
+                  <td className="mono">{fmtUsers(row.users)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
       </div>
     </div>
@@ -267,9 +270,10 @@ export function ModelsView({ game, update }: Props) {
 function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Props["update"] }) {
   const demand = modelDemand(game, m);
   const free = Math.max(0, freeGpus(game));
-  const [pick, setPick] = useState<number | null>(null);
+  const [pick, setPick] = useState<string | null>(null); // what's typed in the box; null = what it needs
   const need = gpusToServe(game, m);
-  const releaseGpus = Math.max(1, Math.min(free, pick ?? need));
+  const typed = pick === null ? Math.max(1, need) : Math.floor(Number(pick)) || 0;
+  const releaseGpus = Math.min(free, typed);
   const why = whyNotRelease(game, m.id, releaseGpus);
   const deployWhy = whyNotDeploy(game, m.id);
   const step = Math.max(1, Math.round(Math.max(m.serving, need) / 10));
@@ -326,7 +330,7 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
           </span>
         ) : (
           <span className="release-box">
-            <input type="number" min={1} max={Math.max(1, free)} value={releaseGpus} aria-label="GPUs to serve it" onChange={(e) => setPick(Number(e.target.value))} />
+            <input type="number" min={1} max={Math.max(1, free)} value={pick ?? String(releaseGpus)} aria-label="GPUs to serve it" onChange={(e) => setPick(e.target.value)} />
             <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus))}>
               Release on {releaseGpus} GPUs
             </button>

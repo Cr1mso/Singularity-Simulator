@@ -656,7 +656,9 @@ export interface CostBreakdown {
   overhead: number;
   salaries: number;
   elites: number;
-  upkeep: number;
+  upkeep: number; // buildings plus server farms
+  buildings: number;
+  farms: number;
   discount: number;
   total: number;
 }
@@ -664,13 +666,18 @@ export interface CostBreakdown {
 export function monthlyCosts(state: GameState): CostBreakdown {
   const salaries = state.staff.reduce((n, p) => n + TIERS[p.level - 1].salary, 0);
   const elites = state.elites.reduce((n, id) => n + (ELITE_BY_ID[id]?.salary ?? 0), 0);
-  const upkeep =
-    state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].upkeep, 0) +
-    state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].upkeep, 0);
+  const buildings = state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].upkeep, 0);
+  const farms = state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].upkeep, 0);
+  const upkeep = buildings + farms;
   const gross = state.overhead + salaries + elites + upkeep;
   const titleCut = state.elites.reduce((n, id) => n + (POSITION_BY_ID[state.positions[id] ?? ""]?.costCut ?? 0), 0);
   const discount = gross * Math.min(0.5, perkTotal(state, "costCut") + titleCut);
-  return { overhead: state.overhead, salaries, elites, upkeep, discount, total: gross - discount };
+  return { overhead: state.overhead, salaries, elites, upkeep, buildings, farms, discount, total: gross - discount };
+}
+
+/** Profit per month at today's rate: what your models earn (after serving power) minus every monthly cost. */
+export function monthlyNet(state: GameState): number {
+  return state.revenueToday * 30 - monthlyCosts(state).total;
 }
 
 /** Months of runway left at the current monthly costs, after model revenue. */
@@ -1082,13 +1089,39 @@ function rivalAppeal(state: GameState, r: Rival): number {
 }
 
 /** Users who would use this model each day: its share of everyone using AI, against your other releases and every rival. */
+function marketAppeal(state: GameState, extra?: Model): number {
+  const live = state.models.filter((m) => m.released || m.id === extra?.id);
+  return live.reduce((n, m) => n + appeal(m), 0) + visibleRivals(state).reduce((n, r) => n + rivalAppeal(state, r), 0);
+}
+
 export function modelDemand(state: GameState, model: Model): number {
-  const live = state.models.filter((m) => m.released || m.id === model.id);
-  const total = live.reduce((n, m) => n + appeal(m), 0) + visibleRivals(state).reduce((n, r) => n + rivalAppeal(state, r), 0);
-  const share = appeal(model) / Math.max(1, total);
+  const share = appeal(model) / Math.max(1, marketAppeal(state, model));
   const brand = 0.5 + state.hype / 100;
   const trust = model.misaligned ? 0.4 : 1;
   return state.aiUsers * 1e6 * share * brand * trust;
+}
+
+/** Every model on the market, yours (released) and your rivals', with intelligence and daily users. */
+export interface MarketModel {
+  key: string;
+  name: string;
+  owner: string;
+  score: number;
+  users: number;
+  mine: boolean;
+  color: string;
+}
+
+export function marketModels(state: GameState): MarketModel[] {
+  const total = Math.max(1, marketAppeal(state));
+  const mine = state.models
+    .filter((m) => m.released)
+    .map((m) => ({ key: `me-${m.id}`, name: m.name, owner: state.companyName, score: m.score, users: modelServed(state, m), mine: true, color: "" }));
+  const rivals = visibleRivals(state).map((r) => {
+    const m = rivalModel(state, r);
+    return { key: r.id, name: m.name, owner: r.name, score: m.score, users: (state.aiUsers * 1e6 * rivalAppeal(state, r)) / total, mine: false, color: r.color };
+  });
+  return [...mine, ...rivals].sort((a, b) => b.score - a.score);
 }
 
 /** GPUs needed to serve all of a model's demand. */
@@ -1105,9 +1138,19 @@ export function revenuePerUser(m: Model): number {
   return REVENUE_PER_USER_DAY * featureMult(m, "revenueMult");
 }
 
+/** Money a model brings in per day from users, before power. */
+export function modelRevenue(state: GameState, model: Model): number {
+  return modelServed(state, model) * revenuePerUser(model);
+}
+
+/** Power bill per day for a model's serving GPUs. */
+export function servingPower(state: GameState, model: Model): number {
+  return model.serving * powerPrice(state);
+}
+
 /** Money a model makes per day, after the power to run its serving GPUs. */
 export function modelProfit(state: GameState, model: Model): number {
-  return modelServed(state, model) * revenuePerUser(model) - model.serving * powerPrice(state);
+  return modelRevenue(state, model) - servingPower(state, model);
 }
 
 export function whyNotRelease(state: GameState, modelId: number, gpus: number): string | null {

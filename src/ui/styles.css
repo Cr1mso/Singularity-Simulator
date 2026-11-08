@@ -643,6 +643,31 @@ kbd {
 .feature-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
 .feature-chips .ctag { font-size: 10px; }
 
+/* Money panel */
+.info-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-left: 4px; padding: 0;
+  border: 1px solid var(--muted); border-radius: 50%; background: transparent; color: var(--muted);
+  font: italic 700 9px/1 Georgia, serif; letter-spacing: 0; text-transform: none; cursor: pointer; vertical-align: 1px;
+}
+.info-btn:hover { color: var(--text); border-color: var(--text); }
+.tb-stats .good { color: var(--good); }
+.money-panel { width: min(36rem, 100%); gap: 8px; }
+.money-net { font-size: 18px; }
+.money-net strong { font-size: 24px; }
+.money-panel .good, .money-net.good strong { color: var(--good); }
+.money-panel .bad, .money-net.bad strong { color: var(--bad); }
+.money-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.money-list > li:not(.money-row) { background: var(--panel-2); padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
+.money-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
+.money-list > li.money-row { padding: 4px 8px; background: var(--panel-2); }
+.money-row.sub { padding-left: 10px; }
+.money-row.total { border-top: 1px solid var(--edge); padding: 8px 8px 0; font-weight: 600; font-size: 15px; }
+.money-panel .link-btn { font-size: 13px; color: var(--brass); align-self: auto; }
+.money-panel .primary-btn { align-self: flex-end; }
+.market td { vertical-align: middle; }
+.market .swatch { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; }
+.market tr.is-mine td { color: var(--signal); }
+
 /* ---------- Themes (Settings → Visual) ---------- */
 html[data-theme="light"] {
   --glow: #f8faf9;

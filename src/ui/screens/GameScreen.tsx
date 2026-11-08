@@ -8,9 +8,10 @@ import { playSfx } from "../audio";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
+import { MoneyPanel } from "../components/MoneyPanel";
 import { fill, longDate, money } from "../format";
 import { HqView } from "./HqView";
 import { RivalView } from "./RivalView";
@@ -43,8 +44,9 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [objectivesOpen, setObjectivesOpen] = useState(false);
+  const [moneyOpen, setMoneyOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const blocked = briefingOpen || menuOpen || settingsOpen || !!game.gameOver;
+  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || !!game.gameOver;
   const running = !paused && !blocked;
 
   // Autosave: at most every 2 seconds while things change, and whenever the page is hidden or closed.
@@ -118,7 +120,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (settingsOpen || briefingOpen) return;
       if (e.key === "Escape") {
-        setMenuOpen((m) => !m);
+        if (moneyOpen) setMoneyOpen(false);
+        else setMenuOpen((m) => !m);
         return;
       }
       if (blocked) return;
@@ -129,7 +132,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
       else if (e.key === "+" || e.key === "=") setSpeed((s) => Math.min(5, s + 1));
       else if (e.key === "-") setSpeed((s) => Math.max(1, s - 1));
     },
-    [blocked, briefingOpen, settingsOpen],
+    [blocked, briefingOpen, settingsOpen, moneyOpen],
   );
 
   useEffect(() => {
@@ -241,7 +244,13 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           </div>
           <div title="Employees, including elite staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
           <div title="Your best model's intelligence"><dt>Best model</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
-          <div title="Model profit per month, at today's rate"><dt>Revenue</dt><dd className={game.revenueToday < 0 ? "bad" : ""}>{money(game.revenueToday * 30)}/mo</dd></div>
+          <div title="Profit per month at today's rate: model income minus power, salaries, upkeep and overhead">
+            <dt>
+              Profit
+              <button id="money-info" className="info-btn" aria-label="Where the money comes from and goes" onClick={() => setMoneyOpen(true)}>i</button>
+            </dt>
+            <dd className={monthlyNet(game) < 0 ? "bad" : "good"}>{money(monthlyNet(game))}/mo</dd>
+          </div>
           <div title="Training data, terabytes"><dt>Data</dt><dd>{game.data.toFixed(0)} TB</dd></div>
           <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
           <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
@@ -352,6 +361,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         </div>
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onClose={() => setMoneyOpen(false)} />}
     </main>
   );
 }

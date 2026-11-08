@@ -70,7 +70,8 @@ export function HqView({ game, update, onOpenWork }: Props) {
           <dl className="rate-list">
             <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
             <div><dt>Elite salaries</dt><dd>{money(costs.elites)}</dd></div>
-            <div><dt>Building upkeep</dt><dd>{money(costs.upkeep)}</dd></div>
+            <div><dt>Building upkeep</dt><dd>{money(costs.buildings)}</dd></div>
+            {costs.farms > 0 && <div><dt>Server farm upkeep</dt><dd>{money(costs.farms)}</dd></div>}
             <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
             {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
             <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
