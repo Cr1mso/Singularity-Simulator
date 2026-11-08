@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { saveGame } from "../save";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
@@ -20,20 +21,44 @@ type View = { kind: "map" } | { kind: "hq" } | { kind: "work" } | { kind: "model
 interface Props {
   start: StartCondition;
   initialGame: GameState;
+  resumed: boolean; // continuing a saved game: skip the briefing
   onQuit: () => void;
 }
 
-export function GameScreen({ start, initialGame, onQuit }: Props) {
+export function GameScreen({ start, initialGame, resumed, onQuit }: Props) {
   const [game, setGame] = useState(initialGame);
   const [view, setView] = useState<View>({ kind: "map" });
   const [speed, setSpeed] = useState(1); // 1–5
   const [paused, setPaused] = useState(true);
-  const [briefingOpen, setBriefingOpen] = useState(true);
+  const [briefingOpen, setBriefingOpen] = useState(!resumed);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const blocked = briefingOpen || menuOpen || settingsOpen;
   const running = !paused && !blocked;
+
+  // Autosave: at most every 2 seconds while things change, and whenever the page is hidden or closed.
+  const latestGame = useRef(game);
+  const savedGame = useRef<GameState | null>(null);
+  latestGame.current = game;
+  useEffect(() => {
+    const flush = () => {
+      if (savedGame.current === latestGame.current) return;
+      saveGame(latestGame.current);
+      savedGame.current = latestGame.current;
+    };
+    flush();
+    const id = window.setInterval(flush, 2000);
+    const onHide = () => document.visibilityState === "hidden" && flush();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      flush();
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
 
   useEffect(() => {
     if (!running) return;
@@ -213,7 +238,7 @@ export function GameScreen({ start, initialGame, onQuit }: Props) {
             <button id="menu-quit" className="secondary-btn" onClick={onQuit}>
               Quit to main menu
             </button>
-            <p className="muted small">Saving isn't built yet, so quitting ends this game.</p>
+            <p className="muted small">Your game saves automatically. Pick Continue on the main menu to carry on.</p>
           </section>
         </div>
       )}

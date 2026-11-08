@@ -103,6 +103,8 @@ h1, h2, h3, h4 { font-family: var(--f-display); font-weight: 600; letter-spacing
 .plaque-line2 { font-size: clamp(22px, 4.2vw, 46px); letter-spacing: 0.32em; margin-right: -0.32em; }
 .plaque-est-unused { font-family: var(--f-body); font-size: 11px; letter-spacing: 0.3em; margin-top: 10px; font-weight: 600; opacity: 0.8; }
 .menu { display: grid; grid-template-columns: repeat(2, minmax(12rem, auto)); justify-content: center; gap: 14px; }
+.menu.has-continue { grid-template-columns: repeat(3, minmax(12rem, auto)); }
+.home .menu-continue .tag { text-transform: none; letter-spacing: 0.02em; font-size: 11px; color: #cfe0ea; }
 .gear-btn {
   grid-column: 1 / -1; justify-self: center; width: 52px; height: 52px; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
@@ -524,7 +526,8 @@ kbd {
 
 /* ---------- Narrow screens ---------- */
 @media (max-width: 760px) {
-  .menu { grid-template-columns: repeat(2, minmax(0, 11rem)); gap: 10px; width: 100%; }
+  .menu, .menu.has-continue { grid-template-columns: repeat(2, minmax(0, 11rem)); gap: 10px; width: 100%; }
+  .menu-continue { grid-column: 1 / -1; }
   .menu-item { min-width: 0; font-size: 19px; padding: 12px 10px; }
   .set-body { grid-template-columns: minmax(0, 1fr); }
   .set-tabs { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid #dbe3e8; padding: 8px; }

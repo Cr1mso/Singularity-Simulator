@@ -3,8 +3,16 @@ import { OfficeScene } from "../components/OfficeScene";
 import { SettingsModal } from "../components/SettingsModal";
 import { GearIcon } from "../components/Icons";
 import { useSettings } from "../settings";
+import { longDate } from "../format";
+import type { GameState } from "../../engine/game";
 
-export function HomeScreen({ onSingleplayer }: { onSingleplayer: () => void }) {
+interface Props {
+  saved: GameState | null;
+  onContinue: () => void;
+  onSingleplayer: () => void;
+}
+
+export function HomeScreen({ saved, onContinue, onSingleplayer }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settings = useSettings();
 
@@ -16,9 +24,17 @@ export function HomeScreen({ onSingleplayer }: { onSingleplayer: () => void }) {
           <span className="plaque-line1">Superintelligence</span>
           <span className="plaque-line2">Simulator</span>
         </h1>
-        <nav className="menu" aria-label="Main menu">
-          <button id="menu-singleplayer" className="menu-item" onClick={onSingleplayer} autoFocus>
-            Singleplayer
+        <nav className={`menu ${saved ? "has-continue" : ""}`} aria-label="Main menu">
+          {saved && (
+            <button id="menu-continue" className="menu-item menu-continue" onClick={onContinue} autoFocus>
+              Continue
+              <span className="tag">
+                {saved.companyName} · {saved.founderName} · {longDate(saved.date)}
+              </span>
+            </button>
+          )}
+          <button id="menu-singleplayer" className="menu-item" onClick={onSingleplayer} autoFocus={!saved}>
+            {saved ? "New game" : "Singleplayer"}
           </button>
           <button id="menu-multiplayer" className="menu-item" disabled aria-describedby="mp-soon">
             Multiplayer

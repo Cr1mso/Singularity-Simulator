@@ -60,6 +60,9 @@ export interface Raise {
 
 export type Assignments = Record<TaskId, number>;
 
+/** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
+export const SAVE_VERSION = 2;
+
 export interface GameState {
   startId: string;
   founderName: string;

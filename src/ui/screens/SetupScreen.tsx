@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import type { StartCondition } from "../../content/starts";
+import type { GameState } from "../../engine/game";
 
 interface Props {
   start: StartCondition;
+  replacing: GameState | null; // the saved game a new one will overwrite
   onBack: () => void;
   onConfirm: (founder: string, company: string) => void;
 }
 
-export function SetupScreen({ start, onBack, onConfirm }: Props) {
+export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
   const [founder, setFounder] = useState("");
   const [company, setCompany] = useState(start.companyNameSuggestion);
   const founderOk = founder.trim().length > 0;
@@ -63,6 +65,11 @@ export function SetupScreen({ start, onBack, onConfirm }: Props) {
           </span>
         </div>
 
+        {replacing && (
+          <p className="why small">
+            Starting a new game replaces your saved game ({replacing.companyName}, {replacing.founderName}).
+          </p>
+        )}
         <button id="setup-start" type="submit" className="primary-btn">
           Start game
         </button>

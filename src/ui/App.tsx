@@ -6,23 +6,36 @@ import { HomeScreen } from "./screens/HomeScreen";
 import { StartSelectScreen } from "./screens/StartSelectScreen";
 import { SetupScreen } from "./screens/SetupScreen";
 import { GameScreen } from "./screens/GameScreen";
+import { loadGame } from "./save";
 
 type Screen =
   | { name: "loading" }
   | { name: "home" }
   | { name: "starts" }
   | { name: "setup"; start: StartCondition }
-  | { name: "game"; start: StartCondition; game: GameState };
+  | { name: "game"; start: StartCondition; game: GameState; resumed: boolean };
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
   const [lastStartId, setLastStartId] = useState(STARTS[0].id);
+  // Re-read the save each time the home screen shows, so Continue reflects the latest autosave.
+  const saved = screen.name === "home" || screen.name === "setup" ? loadGame() : null;
 
   switch (screen.name) {
     case "loading":
       return <LoadingScreen onDone={() => setScreen({ name: "home" })} />;
     case "home":
-      return <HomeScreen onSingleplayer={() => setScreen({ name: "starts" })} />;
+      return (
+        <HomeScreen
+          saved={saved}
+          onContinue={() => {
+            if (!saved) return;
+            const start = STARTS.find((s) => s.id === saved.startId)!;
+            setScreen({ name: "game", start, game: saved, resumed: true });
+          }}
+          onSingleplayer={() => setScreen({ name: "starts" })}
+        />
+      );
     case "starts":
       return (
         <StartSelectScreen
@@ -38,9 +51,10 @@ export function App() {
       return (
         <SetupScreen
           start={screen.start}
+          replacing={saved}
           onBack={() => setScreen({ name: "starts" })}
           onConfirm={(founder, company) =>
-            setScreen({ name: "game", start: screen.start, game: createGame(screen.start, founder, company) })
+            setScreen({ name: "game", start: screen.start, game: createGame(screen.start, founder, company), resumed: false })
           }
         />
       );
@@ -49,6 +63,7 @@ export function App() {
         <GameScreen
           start={screen.start}
           initialGame={screen.game}
+          resumed={screen.resumed}
           onQuit={() => setScreen({ name: "home" })}
         />
       );
