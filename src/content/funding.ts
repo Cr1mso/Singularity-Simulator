@@ -43,3 +43,8 @@ export const MAX_PASSES = 4; // how many times a run can go over its data
 
 /** A model must score at least this to be deployed inside your own research. */
 export const DEPLOY_MIN_SCORE = 100;
+
+// Serving released models.
+export const GPUS_PER_ECONOMY = 50; // GPUs of total demand per unit of AI economy (1 = mid-2017)
+export const REVENUE_PER_GPU_DAY = 60; // dollars users pay per GPU-day of a model they use
+export const ECONOMY_GROWTH = 0.45; // the AI economy grows this much a year on its own

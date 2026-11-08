@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ALGORITHM_BY_ID, RARITY_COLORS } from "../../content/algorithms";
-import { DEPLOY_MIN_SCORE, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../content/funding";
+import { DEPLOY_MIN_SCORE, GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES, REVENUE_PER_GPU_DAY } from "../../content/funding";
 import {
   algorithmMult,
   alignLevel,
@@ -9,6 +8,13 @@ import {
   effort,
   estimateScore,
   expectedAlignment,
+  freeGpus,
+  modelDemand,
+  modelProfit,
+  modelServed,
+  setServing,
+  whyNotRelease,
+  type Model,
   gpuPower,
   gpuPrice,
   hasOwnPower,
@@ -45,10 +51,15 @@ export function ModelsView({ game, update }: Props) {
   const run = game.training;
   const price = gpuPrice(game.date);
   const maxData = Math.max(1, Math.floor(game.data));
+  const free = Math.max(0, freeGpus(game));
+  const gpus = Math.max(1, Math.min(free, gpuPick ?? free));
+  // Until the player picks, use as much data as fits in about 45 days of training.
+  const sizeMult = MODEL_SIZES.find((m) => m.id === size)?.computeMult ?? 1;
+  const data45 = Math.floor((45 * gpus * gpuPower(game.date)) / (sizeMult * passes * GPU_DAYS_PER_TB));
   const plan: TrainingPlan = {
     size,
-    gpus: Math.min(game.gpus, gpuPick ?? game.gpus),
-    data: Math.min(maxData, dataPick ?? maxData),
+    gpus,
+    data: Math.min(maxData, dataPick ?? Math.max(1, data45)),
     passes,
   };
   const why = whyNotTrain(game, plan);
@@ -78,6 +89,7 @@ export function ModelsView({ game, update }: Props) {
           <h3>Compute and power</h3>
           <dl className="rate-list">
             <div><dt>GPUs owned</dt><dd>{game.gpus.toLocaleString()}</dd></div>
+            <div><dt>Free GPUs</dt><dd>{free.toLocaleString()}</dd></div>
             <div><dt>Speed vs a 2017 GPU</dt><dd>{gpuPower(game.date).toFixed(2)}×</dd></div>
             <div><dt>Price per GPU</dt><dd>{money(price)}</dd></div>
             <div><dt>Power from</dt><dd className="plain">{hasOwnPower(game) ? "Your own power plant" : GRID_NAME}</dd></div>
@@ -134,8 +146,8 @@ export function ModelsView({ game, update }: Props) {
                 </div>
               </label>
               <label>
-                <span>GPUs <strong>{plan.gpus.toLocaleString()} of {game.gpus.toLocaleString()}</strong></span>
-                <input id="plan-gpus" type="range" min={1} max={Math.max(1, game.gpus)} value={plan.gpus} onChange={(e) => setGpuPick(Number(e.target.value))} />
+                <span>GPUs <strong>{plan.gpus.toLocaleString()} of {free.toLocaleString()} free</strong></span>
+                <input id="plan-gpus" type="range" min={1} max={Math.max(1, free)} value={plan.gpus} onChange={(e) => setGpuPick(Number(e.target.value))} />
               </label>
               <label>
                 <span>Data <strong>{plan.data.toLocaleString()} of {maxData.toLocaleString()} TB</strong></span>
@@ -179,67 +191,21 @@ export function ModelsView({ game, update }: Props) {
           ) : (
             <table className="tbl">
               <thead>
-                <tr><th>Model</th><th>Size</th><th>Score</th><th>Alignment</th><th>Finished</th><th /></tr>
+                <tr><th>Model</th><th>Score</th><th>Alignment</th><th>Users (GPUs)</th><th>Profit/day</th><th /></tr>
               </thead>
               <tbody>
-                {game.models.map((m) => {
-                  const deployWhy = whyNotDeploy(game, m.id);
-                  return (
-                    <tr key={m.id}>
-                      <td>
-                        {m.name}
-                        {m.misaligned && <span className="badge-bad">Misaligned</span>}
-                        {game.deployedModelId === m.id && <span className="badge-on">In research</span>}
-                      </td>
-                      <td className="small">{SIZE_NAME[m.size] ?? ""}</td>
-                      <td className="mono">{m.score.toFixed(0)}</td>
-                      <td className={`mono ${m.alignment < 40 ? "bad" : m.alignment < 70 ? "warn" : "good"}`}>{m.alignment}%</td>
-                      <td className="small">{longDate(m.trainedOn)}</td>
-                      <td className="row-actions">
-                        {m.released ? (
-                          <span className="muted small">Released</span>
-                        ) : (
-                          <button className="hq-btn ghost" id={`release-${m.id}`} title="Release it to the public for hype" onClick={() => update((g) => releaseModel(g, m.id))}>
-                            Release
-                          </button>
-                        )}
-                        {game.deployedModelId !== m.id && m.score >= DEPLOY_MIN_SCORE && (
-                          <button className="hq-btn ghost" disabled={!!deployWhy} title="Let it help your researchers" onClick={() => update((g) => deployModel(g, m.id))}>
-                            Use in research
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                {game.models.map((m) => (
+                  <ModelRow key={m.id} m={m} game={game} update={update} />
+                ))}
               </tbody>
             </table>
           )}
           <p className="muted small">
-            Releasing a model raises hype, and investors only look at released models. A poorly aligned or misaligned model will misbehave in public and cost you trust. Any
-            model scoring {DEPLOY_MIN_SCORE} or more can be put to work in your own research to speed it up.
+            To release a model, set aside GPUs to serve it. Demand depends on how good it is next to rival models, your hype and the size of the AI economy,
+            which keeps growing. Users pay ${REVENUE_PER_GPU_DAY} per GPU-day they use, minus power. Releases also grow the AI economy and your brand. Investors
+            only look at released models, and a misaligned one will misbehave in public. Any model scoring {DEPLOY_MIN_SCORE}+ can also be used in your own research.
           </p>
-        </section>
-
-        <section className="side-card pv-wide">
-          <h3>Algorithms</h3>
-          {game.algorithms.length === 0 ? (
-            <p className="muted small">None yet. Run ML research projects in Team &amp; Work to discover them. Rare ones are worth a lot more.</p>
-          ) : (
-            <ul className="algo-list">
-              {game.algorithms.map((id) => {
-                const a = ALGORITHM_BY_ID[id];
-                return (
-                  <li key={id} style={{ borderLeftColor: RARITY_COLORS[a.rarity] }}>
-                    <span className="board-name">{a.name}</span>
-                    <span className="small" style={{ color: RARITY_COLORS[a.rarity] }}>{a.rarity}</span>
-                    <span className="mono small">×{a.scoreMult}{a.alignBonus ? ` · ${a.alignBonus > 0 ? "+" : ""}${a.alignBonus} alignment` : ""}</span>
-                    <span className="muted small algo-desc">{a.description}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <p className="muted small">The AI economy is {game.aiEconomy.toFixed(2)}× its mid-2017 size.</p>
         </section>
 
         <section className="side-card pv-wide">
@@ -256,5 +222,60 @@ export function ModelsView({ game, update }: Props) {
         </section>
       </div>
     </div>
+  );
+}
+
+function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Props["update"] }) {
+  const demand = modelDemand(game, m);
+  const free = Math.max(0, freeGpus(game));
+  const [pick, setPick] = useState<number | null>(null);
+  const releaseGpus = Math.max(1, Math.min(free, pick ?? Math.ceil(demand)));
+  const why = whyNotRelease(game, m.id, releaseGpus);
+  const deployWhy = whyNotDeploy(game, m.id);
+  const step = Math.max(1, Math.round(Math.max(m.serving, demand) / 10));
+  const profit = modelProfit(game, m);
+  return (
+    <tr>
+      <td>
+        {m.name} <span className="muted small">{SIZE_NAME[m.size] ?? ""}</span>
+        {m.misaligned && <span className="badge-bad">Misaligned</span>}
+        {game.deployedModelId === m.id && <span className="badge-on">In research</span>}
+      </td>
+      <td className="mono">{m.score.toFixed(0)}</td>
+      <td className={`mono ${m.alignment < 40 ? "bad" : m.alignment < 70 ? "warn" : "good"}`}>{m.alignment}%</td>
+      <td className="mono small">
+        {m.released ? (
+          <>
+            {modelServed(game, m).toFixed(0)} served of {m.serving}
+            <br />
+            <span className="muted">demand {demand.toFixed(0)}</span>
+          </>
+        ) : (
+          <span className="muted">demand ~{demand.toFixed(0)}</span>
+        )}
+      </td>
+      <td className={`mono ${m.released && profit < 0 ? "bad" : ""}`}>{m.released ? `$${Math.round(profit).toLocaleString()}` : ""}</td>
+      <td className="row-actions">
+        {m.released ? (
+          <span className="stepper">
+            <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
+            <span className="mono small">{m.serving}</span>
+            <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
+          </span>
+        ) : (
+          <span className="release-box">
+            <input type="number" min={1} max={Math.max(1, free)} value={releaseGpus} aria-label="GPUs to serve it" onChange={(e) => setPick(Number(e.target.value))} />
+            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus))}>
+              Release on {releaseGpus} GPUs
+            </button>
+          </span>
+        )}
+        {game.deployedModelId !== m.id && m.score >= DEPLOY_MIN_SCORE && (
+          <button className="hq-btn ghost" disabled={!!deployWhy} title="Let it help your researchers" onClick={() => update((g) => deployModel(g, m.id))}>
+            Use in research
+          </button>
+        )}
+      </td>
+    </tr>
   );
 }

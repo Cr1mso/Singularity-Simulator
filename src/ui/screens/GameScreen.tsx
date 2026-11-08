@@ -12,11 +12,13 @@ import { RivalView } from "./RivalView";
 import { ModelsView } from "./ModelsView";
 import { FundingView } from "./FundingView";
 import { WorkView } from "./WorkView";
+import { StaffView } from "./StaffView";
+import { ResearchView } from "./ResearchView";
 
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq" } | { kind: "work" } | { kind: "models" } | { kind: "funding" } | { kind: "rival"; id: string };
+type View = { kind: "map" } | { kind: "hq" } | { kind: "staff" } | { kind: "work" } | { kind: "research" } | { kind: "models" } | { kind: "funding" } | { kind: "rival"; id: string };
 
 interface Props {
   start: StartCondition;
@@ -133,7 +135,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           </div>
           <div title="Employees, including elite staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
           <div title="Your best model's capability score"><dt>Best model</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
-          <div title="Algorithms discovered"><dt>Algorithms</dt><dd>{game.algorithms.length}</dd></div>
+          <div title="Model profit per month, at today's rate"><dt>Revenue</dt><dd className={game.revenueToday < 0 ? "bad" : ""}>{money(game.revenueToday * 30)}/mo</dd></div>
           <div title="Training data, terabytes"><dt>Data</dt><dd>{game.data.toFixed(0)} TB</dd></div>
           <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
           <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
@@ -171,8 +173,14 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
           Headquarters
         </button>
+        <button id="tab-staff" className={`viewtab ${view.kind === "staff" ? "is-active" : ""}`} onClick={() => setView({ kind: "staff" })}>
+          Staff{game.candidates.length ? ` (${game.candidates.length})` : ""}
+        </button>
         <button id="tab-work" className={`viewtab ${view.kind === "work" ? "is-active" : ""}`} onClick={() => setView({ kind: "work" })}>
-          Team &amp; work{game.research ? " ●" : ""}
+          Work
+        </button>
+        <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
+          Research
         </button>
         <button id="tab-models" className={`viewtab ${view.kind === "models" ? "is-active" : ""}`} onClick={() => setView({ kind: "models" })}>
           AI models{game.training ? " ●" : ""}
@@ -190,10 +198,10 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
 
       <div className="view">
         {view.kind === "map" && <WorldMap markers={markers} />}
-        {view.kind === "hq" && <HqView game={game} update={(fn) => setGame((g) => fn(g))} onOpenWork={() => setView({ kind: "work" })} />}
-        {view.kind === "work" && (
-          <WorkView game={game} update={(fn) => setGame((g) => fn(g))} onOpenModels={() => setView({ kind: "models" })} onOpenFunding={() => setView({ kind: "funding" })} />
-        )}
+        {view.kind === "hq" && <HqView game={game} update={(fn) => setGame((g) => fn(g))} onOpenWork={() => setView({ kind: "staff" })} />}
+        {view.kind === "staff" && <StaffView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {view.kind === "work" && <WorkView game={game} goTo={(kind) => setView({ kind })} />}
+        {view.kind === "research" && <ResearchView game={game} />}
         {view.kind === "models" && <ModelsView game={game} update={(fn) => setGame((g) => fn(g))} />}
         {view.kind === "funding" && <FundingView game={game} update={(fn) => setGame((g) => fn(g))} />}
         {rival && <RivalView rival={rival} date={game.date} onBack={() => setView({ kind: "map" })} />}
@@ -223,7 +231,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
             </dl>
             <p className="briefing-goal">
               <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't
-              get seized, and don't build the misaligned kind. Put your people to work in Team &amp; Work, train a model in AI Models, then pitch it to investors.
+              get seized, and don't build the misaligned kind. Your first job: train a model in AI Models and release it. Then pitch it to investors.
             </p>
             <button id="briefing-begin" className="primary-btn" autoFocus onClick={() => setBriefingOpen(false)}>
               Take charge

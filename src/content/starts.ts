@@ -18,8 +18,7 @@ export interface StartCondition {
   overhead: number; // fixed monthly costs (rent, legal, etc.) on top of salaries and upkeep
   land: number; // plots owned at HQ
   buildings: BuildingType[]; // the first is always "hq"
-  staff: number; // basic employees
-  assign?: Partial<Record<TaskId, number>>; // where basic employees start working
+  team: Partial<Record<TaskId, number[]>>; // employees per kind of work: [basic, intermediate, advanced]
   elites: string[]; // elite employee ids you start with
   positions?: Record<string, string>; // elite id -> position id at the start
   fundingStage?: number; // index into ROUNDS of the next round you can raise (default 0)
@@ -46,8 +45,7 @@ export const STARTS: StartCondition[] = [
     overhead: 20_000,
     land: 2,
     buildings: ["hq"],
-    staff: 4,
-    assign: { ml: 1, data: 2, alignment: 1 },
+    team: { ml: [1], data: [2], alignment: [1] },
     elites: ["ivan", "daniel"],
     positions: { ivan: "chief_scientist", daniel: "president" },
     gpus: 16,
@@ -77,7 +75,7 @@ export const STARTS: StartCondition[] = [
     overhead: 60_000,
     land: 3,
     buildings: ["hq", "alignment_center"],
-    staff: 12,
+    team: { ml: [3, 1], alignment: [4, 2], pr: [2] },
     elites: [],
     gpus: 48,
     publicTrust: 75,
@@ -104,7 +102,7 @@ export const STARTS: StartCondition[] = [
     overhead: 15_000,
     land: 2,
     buildings: ["hq"],
-    staff: 4,
+    team: { ml: [0, 2, 1], training: [1] },
     elites: ["felix"],
     gpus: 8,
     publicTrust: 50,
@@ -131,7 +129,7 @@ export const STARTS: StartCondition[] = [
     overhead: 1_500_000,
     land: 8,
     buildings: ["hq", "ml_lab", "marketing_pod", "recruiting_office"],
-    staff: 17,
+    team: { ml: [5, 1], data: [4], pr: [4], recruiting: [3] },
     elites: [],
     gpus: 600,
     publicTrust: 55,
@@ -158,7 +156,7 @@ export const STARTS: StartCondition[] = [
     overhead: 300_000,
     land: 4,
     buildings: ["hq", "ml_lab", "alignment_center", "marketing_pod"],
-    staff: 20,
+    team: { ml: [4, 4, 2], data: [2], alignment: [2, 2], pr: [2, 2] },
     elites: ["mara"],
     gpus: 1_000,
     publicTrust: 45,
