@@ -328,4 +328,10 @@ export const ELITES: Elite[] = [
   },
 ];
 
+/** Share of the company an elite takes when they join. Stars cost more stock. */
+export function eliteEquity(id: string): number {
+  const e = ELITES.find((x) => x.id === id);
+  return e ? Math.min(0.06, Math.max(0.005, Math.round(e.signingBonus / 20_000) / 1000)) : 0;
+}
+
 export const ELITE_BY_ID: Record<string, Elite> = Object.fromEntries(ELITES.map((e) => [e.id, e]));

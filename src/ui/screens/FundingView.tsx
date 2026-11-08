@@ -1,11 +1,29 @@
 import { ROUNDS } from "../../content/funding";
-import { acceptOffer, bestModel, currentOffer, whyNotAcceptOffer, type GameState } from "../../engine/game";
+import { IPO_DAYS, IPO_STAKE } from "../../content/funding";
+import {
+  acceptOffer,
+  bestModel,
+  currentOffer,
+  founderStake,
+  growPool,
+  ipoChecks,
+  ipoOffer,
+  pctText,
+  startIpo,
+  whyNotAcceptOffer,
+  whyNotGrowPool,
+  whyNotIpo,
+  type GameState,
+  type Owner,
+} from "../../engine/game";
 import { longDate, money } from "../format";
 
 interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
 }
+
+const KIND: Record<Owner["kind"], string> = { founder: "founder", pool: "unissued", elite: "elite staff", investor: "investors", public: "stock market" };
 
 export function FundingView({ game, update }: Props) {
   const offer = currentOffer(game);
@@ -52,15 +70,68 @@ export function FundingView({ game, update }: Props) {
           )}
         </section>
 
-        <section className="side-card">
-          <h3>Ownership</h3>
-          <dl className="rate-list">
-            <div><dt>You own</dt><dd>{(game.equity * 100).toFixed(1)}%</dd></div>
-            <div><dt>Investors own</dt><dd>{((1 - game.equity) * 100).toFixed(1)}%</dd></div>
-            <div><dt>Total raised</dt><dd>{money(total)}</dd></div>
-            <div><dt>Best released intelligence</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
-            <div><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
-          </dl>
+        <section className="side-card" id="ownership">
+          <h3>Who owns {game.companyName}</h3>
+          <p className="you-own">
+            You own <strong className="mono">{pctText(founderStake(game))}</strong>
+            {founderStake(game) < 0.5 && <span className="why small"> · less than half</span>}
+          </p>
+          <ul className="cap-table">
+            {[...game.owners]
+              .sort((x, y) => y.share - x.share)
+              .map((o) => (
+                <li key={o.id} className={`cap-${o.kind}`}>
+                  <span className="cap-name">
+                    {o.id === "founder" ? `${game.founderName} (you)` : o.name}
+                    <span className="muted small"> · {KIND[o.kind]}</span>
+                  </span>
+                  <span className="cap-bar"><span style={{ width: `${o.share * 100}%` }} /></span>
+                  <strong className="mono">{pctText(o.share)}</strong>
+                </li>
+              ))}
+          </ul>
+          <p className="muted small">
+            Elite staff take stock from the pool when they join. Funding rounds and the IPO issue new shares, so everyone's slice shrinks. Total raised:{" "}
+            {money(total)}. Best released intelligence: {best ? best.score.toFixed(0) : "none"}.
+          </p>
+          <button id="grow-pool" className="hq-btn ghost" disabled={!!whyNotGrowPool(game)} onClick={() => update(growPool)}>
+            Grow the stock pool by 5%
+          </button>
+          {whyNotGrowPool(game) && <span className="why small">{whyNotGrowPool(game)}</span>}
+        </section>
+
+        <section className="side-card" id="ipo">
+          <h3>{game.isPublic ? "Public company" : game.ipo ? "IPO roadshow" : "Go public"}</h3>
+          {game.isPublic ? (
+            <p>{game.companyName} trades on the stock market.</p>
+          ) : game.ipo ? (
+            <>
+              <p>
+                Selling {pctText(IPO_STAKE)} of the company for about <strong>{money(game.ipo.amount)}</strong> at a {money(game.ipo.valuation)} valuation.
+              </p>
+              <div className="progress"><div style={{ width: `${(1 - game.ipo.daysLeft / IPO_DAYS) * 100}%` }} /></div>
+              <p className="muted small">{Math.ceil(game.ipo.daysLeft)} days until you list.</p>
+            </>
+          ) : (
+            <>
+              <p className="muted small">Sell {pctText(IPO_STAKE)} of the company to the public. You can only list once these are all done:</p>
+              <ul className="ipo-checks">
+                {ipoChecks(game).map((c) => (
+                  <li key={c.text} className={c.done ? "is-done" : ""}>
+                    <span className="obj-check" aria-hidden="true">{c.done ? "✓" : ""}</span> {c.text}
+                  </li>
+                ))}
+              </ul>
+              {ipoOffer(game).amount > 0 && (
+                <p className="small">
+                  At today's price you'd raise about <strong>{money(ipoOffer(game).amount)}</strong>.
+                </p>
+              )}
+              <button id="start-ipo" className="hq-btn" disabled={!!whyNotIpo(game)} onClick={() => update(startIpo)}>
+                File to go public
+              </button>
+            </>
+          )}
         </section>
 
         <section className="side-card pv-wide">

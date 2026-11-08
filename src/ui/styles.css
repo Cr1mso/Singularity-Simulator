@@ -612,6 +612,24 @@ kbd {
 .poach { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; }
 .poach .why { flex-basis: 100%; }
 
+/* Ownership and IPO */
+.you-own { font-size: 17px; margin: 0 0 8px; }
+.you-own strong { color: var(--signal); font-size: 22px; }
+.cap-table { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.cap-table li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(4rem, 1fr) 3.4rem; gap: 8px; align-items: center; font-size: 13px; }
+.cap-table strong { text-align: right; }
+.cap-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-bar { height: 6px; background: var(--edge); display: block; }
+.cap-bar > span { display: block; height: 100%; background: var(--muted); }
+.cap-founder .cap-bar > span { background: var(--signal); }
+.cap-elite .cap-bar > span { background: var(--brass); }
+.cap-investor .cap-bar > span { background: #7f9fd0; }
+.cap-public .cap-bar > span { background: var(--good); }
+.cap-pool .cap-bar > span { background: transparent; border: 1px dashed var(--muted); box-sizing: border-box; }
+.ipo-checks { list-style: none; margin: 6px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ipo-checks li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.ipo-checks li.is-done { color: var(--text); }
+
 /* ---------- Themes (Settings → Visual) ---------- */
 html[data-theme="light"] {
   --ink: #e9eef0; --panel: #f8faf9; --panel-2: #eef2f1; --edge: #c9d3d2;

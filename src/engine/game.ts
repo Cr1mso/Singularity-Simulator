@@ -13,7 +13,7 @@ import {
 } from "../content/algorithms";
 import { ASPECT_NAME, aspectLevel, aspectXpFor, DEFAULT_SPECIALTY, PROMOTION_DAYS, SPECIALTIES, SPECIALTY_BY_ASPECT, TASK_ASPECTS, TIERS, tasksFor, type Aspect } from "../content/aspects";
 import { BUILDING_BONUS, BUILDINGS, MAX_PLOTS, type BuildingType } from "../content/buildings";
-import { ELITE_BY_ID, ELITES, type Perk } from "../content/elites";
+import { ELITE_BY_ID, ELITES, eliteEquity, type Perk } from "../content/elites";
 import {
   GPU_DAYS_PER_TB,
   GPU_PRICE_2017,
@@ -26,6 +26,11 @@ import {
   INCIDENT_RATE,
   GPUS_PER_ECONOMY,
   REVENUE_PER_GPU_DAY,
+  STARTING_POOL,
+  POOL_STEP,
+  MAX_POOL,
+  IPO_STAKE,
+  IPO_DAYS,
 } from "../content/funding";
 import { POSITION_BY_ID, POSITIONS, type Position } from "../content/positions";
 import { RIVALS, type Rival } from "../content/rivals";
@@ -98,6 +103,14 @@ export interface TrainingRun {
   teamEffort: number; // total training effort so far
 }
 
+/** One line of the cap table. */
+export interface Owner {
+  id: string; // "founder", "pool", "public", "elite:<id>" or "round:<n>"
+  name: string;
+  kind: "founder" | "pool" | "elite" | "investor" | "public";
+  share: number; // 0–1
+}
+
 export interface Raise {
   round: number; // index into ROUNDS
   amount: number;
@@ -110,7 +123,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export interface GameState {
   startId: string;
@@ -144,7 +157,9 @@ export interface GameState {
   training: TrainingRun | null;
   fundingStage: number; // index into ROUNDS of the next round
   raising: Raise | null;
-  equity: number; // fraction of the company you still own
+  owners: Owner[]; // who owns the company; shares add up to 1
+  ipo: { daysLeft: number; amount: number; valuation: number } | null; // roadshow in progress
+  isPublic: boolean;
   raised: { round: number; amount: number; valuation: number; date: string }[];
   news: NewsItem[]; // newest first
   hq: StartCondition["hq"];
@@ -302,7 +317,9 @@ export function createGame(
     training: null,
     fundingStage: start.fundingStage ?? 0,
     raising: null,
-    equity: 1,
+    owners: startingOwners(start, founderName),
+    ipo: null,
+    isPublic: false,
     raised: [],
     news: [],
     hq: start.hq,
@@ -311,6 +328,15 @@ export function createGame(
     gameOver: null,
     poachReady: {},
   };
+}
+
+/** Elites you start with are part of the founding team and hold a bigger slice. */
+const FOUNDING_TEAM_STAKE = 0.08;
+
+function startingOwners(start: StartCondition, founderName: string): Owner[] {
+  const elites: Owner[] = start.elites.map((id) => ({ id: `elite:${id}`, name: ELITE_BY_ID[id]?.name ?? id, kind: "elite", share: Math.max(eliteEquity(id), FOUNDING_TEAM_STAKE) }));
+  const taken = STARTING_POOL + elites.reduce((n, o) => n + o.share, 0);
+  return [{ id: "founder", name: founderName || "You", kind: "founder", share: 1 - taken }, ...elites, { id: "pool", name: "Stock pool for elite hires", kind: "pool", share: STARTING_POOL }];
 }
 
 function yearsDays(fromYear: number, toYear: number): number {
@@ -685,6 +711,8 @@ export function whyNotHireElite(state: GameState, eliteId: string, free = false)
   if (state.elites.includes(eliteId)) return "Already on your team.";
   if (totalStaff(state) >= desks(state)) return "No free desk. Build more buildings or let someone go.";
   if (!free && state.cash < e.signingBonus) return "Not enough cash for the signing bonus.";
+  if (poolLeft(state) + 1e-9 < eliteEquity(eliteId))
+    return `Not enough stock in the pool: needs ${pctText(eliteEquity(eliteId))}, ${pctText(poolLeft(state))} left. Grow the pool in Investors.`;
   return null;
 }
 
@@ -694,6 +722,7 @@ export function hireElite(state: GameState, eliteId: string, free = false): Game
   return {
     ...state,
     cash: state.cash - (free ? 0 : e.signingBonus),
+    owners: grant(state.owners, { id: `elite:${eliteId}`, name: e.name, kind: "elite", share: eliteEquity(eliteId) }),
     elites: [...state.elites, eliteId],
     positions: { ...state.positions, [eliteId]: null },
     eliteTask: { ...state.eliteTask, [eliteId]: bestTaskFrom(initialXp(eliteId)) },
@@ -1039,6 +1068,7 @@ export type Offer = { blocked: string } | { round: number; amount: number; valua
 /** What investors will offer for the next round right now, or why they won't. */
 export function currentOffer(state: GameState): Offer {
   const round = ROUNDS[state.fundingStage];
+  if (state.isPublic || state.ipo) return { blocked: "You're going public now: new money comes from the stock market, not private rounds." };
   if (!round) return { blocked: "You've raised every round. Investors are waiting for superintelligence." };
   if (state.raising) return { blocked: `${ROUNDS[state.raising.round].name} is closing.` };
   const best = bestModel(state, true);
@@ -1073,6 +1103,82 @@ function fmtMoney(n: number): string {
   if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
   if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
   return `$${Math.round(n / 1e3)}K`;
+}
+
+// ---------- Ownership ----------
+
+export function pctText(x: number): string {
+  return `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`;
+}
+
+/** Everyone else shrinks to make room for a new owner (new shares are issued). */
+function dilute(owners: Owner[], add: Owner): Owner[] {
+  const scaled = owners.map((o) => ({ ...o, share: o.share * (1 - add.share) }));
+  const i = scaled.findIndex((o) => o.id === add.id);
+  if (i >= 0) scaled[i] = { ...scaled[i], share: scaled[i].share + add.share };
+  else scaled.push(add);
+  return scaled;
+}
+
+/** Move stock out of the pool to someone (no new shares). */
+function grant(owners: Owner[], to: Owner): Owner[] {
+  const out = owners.map((o) => (o.id === "pool" ? { ...o, share: Math.max(0, o.share - to.share) } : o));
+  return out.some((o) => o.id === to.id) ? out.map((o) => (o.id === to.id ? { ...o, share: o.share + to.share } : o)) : [...out, to];
+}
+
+export function founderStake(state: GameState): number {
+  return state.owners.find((o) => o.id === "founder")?.share ?? 0;
+}
+
+export function poolLeft(state: GameState): number {
+  return state.owners.find((o) => o.id === "pool")?.share ?? 0;
+}
+
+export function whyNotGrowPool(state: GameState): string | null {
+  if (poolLeft(state) + POOL_STEP > MAX_POOL + 1e-9) return `The pool can't hold more than ${pctText(MAX_POOL)} of the company.`;
+  return null;
+}
+
+/** Issue new shares into the pool, so you can give stock to more elites. Everyone else is diluted. */
+export function growPool(state: GameState): GameState {
+  if (whyNotGrowPool(state)) return state;
+  return { ...state, owners: dilute(state.owners, { id: "pool", name: "Stock pool for elite hires", kind: "pool", share: POOL_STEP }) };
+}
+
+// ---------- Going public ----------
+
+/** The boxes you need to tick before you can IPO. */
+export function ipoChecks(state: GameState): { text: string; done: boolean }[] {
+  return [
+    { text: "Raise a Series B", done: state.fundingStage >= 3 },
+    { text: "Earn $1M a month from your models", done: state.revenueToday * 30 >= 1_000_000 },
+    { text: "Public trust of 60 or more", done: state.publicTrust >= 60 },
+    { text: "A team of 30 or more", done: totalStaff(state) >= 30 },
+    { text: "Government scrutiny under 50", done: state.scrutiny < 50 },
+  ];
+}
+
+/** What the market would pay if you listed today. */
+export function ipoOffer(state: GameState): { valuation: number; amount: number } {
+  const last = state.raised.length ? state.raised[state.raised.length - 1].valuation : 0;
+  const valuation = Math.max(last * 1.4, state.revenueToday * 365 * 30) * (0.6 + state.hype / 125);
+  return { valuation, amount: valuation * IPO_STAKE };
+}
+
+export function whyNotIpo(state: GameState): string | null {
+  if (state.isPublic) return "You're already public.";
+  if (state.ipo) return "Your IPO roadshow is under way.";
+  if (state.raising) return "Close your current round first.";
+  const missing = ipoChecks(state).filter((c) => !c.done);
+  if (missing.length) return `Still to do: ${missing.map((c) => c.text.toLowerCase()).join(", ")}.`;
+  return null;
+}
+
+/** Start the IPO roadshow. The money arrives when it finishes, at the price the market sets then. */
+export function startIpo(state: GameState): GameState {
+  if (whyNotIpo(state)) return state;
+  const o = ipoOffer(state);
+  return { ...state, ipo: { daysLeft: IPO_DAYS, ...o }, news: addNews(state, `${state.companyName} filed to go public. The roadshow begins.`) };
 }
 
 // ---------- Time ----------
@@ -1193,12 +1299,25 @@ export function tick(state: GameState): GameState {
       const rz = state.raising;
       const round = ROUNDS[rz.round];
       next.cash += rz.amount;
-      next.equity = next.equity * (1 - round.stake);
+      next.owners = dilute(next.owners, { id: `round:${rz.round}`, name: `${round.name} investors`, kind: "investor", share: round.stake });
       next.fundingStage = rz.round + 1;
       next.raised = [...next.raised, { round: rz.round, amount: rz.amount, valuation: rz.valuation, date }];
       next.raising = null;
       next.hype = Math.min(100, next.hype + 5);
       next.news = addNews(next, `${round.name} closed: ${fmtMoney(rz.amount)} at a ${fmtMoney(rz.valuation)} valuation.`);
+    }
+  }
+
+  // the IPO lists when the roadshow ends
+  if (state.ipo) {
+    if (state.ipo.daysLeft > 1) next.ipo = { ...state.ipo, daysLeft: state.ipo.daysLeft - 1 };
+    else {
+      next.cash += state.ipo.amount;
+      next.owners = dilute(next.owners, { id: "public", name: "Public shareholders", kind: "public", share: IPO_STAKE });
+      next.ipo = null;
+      next.isPublic = true;
+      next.hype = Math.min(100, next.hype + 10);
+      next.news = addNews(next, `${state.companyName} is now a public company! The IPO raised ${fmtMoney(state.ipo.amount)} at a ${fmtMoney(state.ipo.valuation)} valuation.`);
     }
   }
 
@@ -1366,6 +1485,7 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
   { id: "intel100", text: "Train a model with intelligence 100", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= 100) },
   { id: "deploy", text: "Use a model in your own research", hint: "Models start to really help researchers at around 100 to 150 intelligence.", reward: { data: 50 }, done: (s) => s.deployedModelId !== null },
   { id: "seriesB", text: "Raise a Series B", hint: "Investors want a released model with intelligence 250 or more.", reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 },
+  { id: "ipo", text: "Go public", hint: "IPO from Investors once you've ticked every box there.", reward: { hype: 10, trust: 5 }, done: (s) => s.isPublic },
   { id: "intel500", text: "Train a model with intelligence 500", hint: "You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= 500) },
   { id: "win", text: "Build an aligned superintelligence", hint: "Train a model with intelligence 100,000 that isn't misaligned, before Moodol gets there.", reward: {}, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE && !m.misaligned) },
 ];

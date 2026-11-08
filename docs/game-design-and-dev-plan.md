@@ -249,10 +249,7 @@ Some techs are dual-use. Some unlock new products (chatbot, coding assistant, en
 7. **Do rival AIs ever cooperate with you** in singleplayer (alliances with Meridian, etc.)?
 
 ### 8.3 Agreed for later (not built yet)
-- **Equity for elites:** each elite takes a percentage of the company's stock when hired. Stock can't go below zero, so the cap table limits who you can hire.
-- **IPO:** at some point you can go public and raise money that way.
-- **Ownership display:** show what percentage of the company you (the founder) own.
-- **Coup:** if you own less than 50%, elite staff have a chance to stage a coup and oust you (a way to lose).
+- **Coup:** if you own less than 50% of the company, elite staff have a chance to stage a coup and oust you (a way to lose). Ownership is already tracked in `GameState.owners`.
 - **Post-training and quantization** for finished models.
 
 ---

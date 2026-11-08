@@ -7,7 +7,7 @@ import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { playSfx } from "../audio";
 import { DIFFICULTY_BY_ID, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { bestModel, currentObjective, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { fill, longDate, money } from "../format";
@@ -239,6 +239,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
           <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
           <div title="Government scrutiny, 0–100"><dt>Scrutiny</dt><dd>{game.scrutiny}</dd></div>
+          <div title="How much of the company you own"><dt>You own</dt><dd className={founderStake(game) < 0.5 ? "warn" : ""}>{pctText(founderStake(game))}</dd></div>
           <div title="How close Moodol is to superintelligence"><dt>Moodol</dt><dd className={raceProgress(game) > 0.75 ? "bad" : raceProgress(game) > 0.5 ? "warn" : ""}>{Math.round(raceProgress(game) * 100)}%</dd></div>
         </dl>
         <div className="clock">

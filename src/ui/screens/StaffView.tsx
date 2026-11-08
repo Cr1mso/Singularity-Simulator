@@ -1,6 +1,6 @@
 import { ASPECTS, SPECIALTY_BY_ASPECT, TIERS, tasksFor, type Aspect } from "../../content/aspects";
 import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
-import { ELITE_BY_ID } from "../../content/elites";
+import { ELITE_BY_ID, eliteEquity } from "../../content/elites";
 import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
 import {
   desks,
@@ -11,6 +11,7 @@ import {
   hireCandidate,
   holder,
   passOnCandidate,
+  pctText,
   rates,
   setEliteTask,
   setPosition,
@@ -111,7 +112,7 @@ export function StaffView({ game, update }: Props) {
                       ))}
                     </span>
                     <span className="muted small">
-                      {c.free ? "No signing bonus (objective reward)" : `${money(el.signingBonus)} signing bonus`} · {money(el.salary)}/mo · lead goes cold {longDate(c.expires)}
+                      {c.free ? "No signing bonus (objective reward)" : `${money(el.signingBonus)} signing bonus`} · {pctText(eliteEquity(el.id))} of the company · {money(el.salary)}/mo · lead goes cold {longDate(c.expires)}
                     </span>
                     {why && <span className="why small">{why}</span>}
                     {actions}
@@ -222,7 +223,7 @@ export function StaffView({ game, update }: Props) {
                       })}
                     </select>
                   </label>
-                  <span className="muted small">{money(el.salary)}/mo · Aspects they use in their work level up with practice.</span>
+                  <span className="muted small">{money(el.salary)}/mo · owns {pctText(game.owners.find((o) => o.id === `elite:${id}`)?.share ?? 0)} of the company · Aspects they use in their work level up with practice.</span>
                 </li>
               );
             })}

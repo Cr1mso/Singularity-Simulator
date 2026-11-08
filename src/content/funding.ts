@@ -48,3 +48,15 @@ export const INCIDENT_RATE = 0.005;
 export const GPUS_PER_ECONOMY = 50; // GPUs of total demand per unit of AI economy (1 = mid-2017)
 export const REVENUE_PER_GPU_DAY = 60; // dollars users pay per GPU-day of a model they use
 export const ECONOMY_GROWTH = 0.45; // the AI economy grows this much a year on its own
+
+// ---------- Stock ----------
+
+/** Share of the company set aside at founding for elite staff. */
+export const STARTING_POOL = 0.1;
+/** How much one "grow the pool" adds, and the most the pool can hold. */
+export const POOL_STEP = 0.05;
+export const MAX_POOL = 0.2;
+
+/** Going public: share sold to the public, and how long the roadshow takes. */
+export const IPO_STAKE = 0.2;
+export const IPO_DAYS = 90;
