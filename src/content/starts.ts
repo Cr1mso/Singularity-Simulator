@@ -18,6 +18,7 @@ export interface StartCondition {
   land: number; // plots owned at HQ
   buildings: { type: BuildingType; staff: number }[];
   elites: string[]; // elite employee ids you start with
+  fundingStage?: number; // index into ROUNDS of the next round you can raise (default 0)
   gpus: number;
   publicTrust: number; // 0-100
   scrutiny: number; // 0-100

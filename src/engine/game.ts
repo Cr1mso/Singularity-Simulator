@@ -5,6 +5,7 @@ import { BUILDINGS, MAX_PLOTS, type BuildingType, type StaffRole } from "../cont
 import { ELITE_BY_ID, ELITES, type Perk } from "../content/elites";
 import { RIVALS, type Rival } from "../content/rivals";
 import type { StartCondition } from "../content/starts";
+import { GPU_PRICE_2017, POWER_COST_PER_GPU_DAY, ROUNDS } from "../content/funding";
 
 export interface Building {
   id: number;
@@ -22,6 +23,30 @@ export interface Candidate {
 export interface NewsItem {
   date: string;
   text: string;
+}
+
+export interface Model {
+  id: number;
+  name: string;
+  score: number; // capability score
+  alignment: number; // 0–100, how well it does what you meant
+  trainedOn: string; // ISO date
+  released: boolean;
+}
+
+export interface TrainingRun {
+  name: string;
+  gpus: number;
+  days: number;
+  daysLeft: number;
+  compute: number; // effective compute, GPU-days scaled by hardware speed
+}
+
+export interface Raise {
+  round: number; // index into ROUNDS
+  amount: number;
+  valuation: number;
+  daysLeft: number;
 }
 
 export interface GameState {
@@ -45,6 +70,12 @@ export interface GameState {
   candidates: Candidate[]; // elites your recruiters have found
   news: NewsItem[]; // newest first
   hq: StartCondition["hq"];
+  models: Model[]; // newest first
+  training: TrainingRun | null;
+  fundingStage: number; // index into ROUNDS of the next round
+  raising: Raise | null;
+  equity: number; // fraction of the company you still own
+  raised: { round: number; amount: number; valuation: number; date: string }[];
 }
 
 // ---------- Helpers ----------
@@ -112,6 +143,12 @@ export function createGame(start: StartCondition, founderName: string, companyNa
     candidates: [],
     news: [],
     hq: start.hq,
+    models: [],
+    training: null,
+    fundingStage: start.fundingStage ?? 0,
+    raising: null,
+    equity: 1,
+    raised: [],
   };
 }
 
@@ -309,8 +346,168 @@ export function tick(state: GameState): GameState {
     if (rival.appearsOn === date) next.news = addNews(next, `New competitor: ${rival.name} has entered the AI race.`);
   }
 
+  // training runs finish into models
+  if (next.training) {
+    const run = next.training;
+    if (run.daysLeft > 1) next.training = { ...run, daysLeft: run.daysLeft - 1 };
+    else {
+      const score = modelScore(run.compute, next.capability);
+      const model: Model = {
+        id: next.models.length + 1,
+        name: run.name,
+        score,
+        alignment: modelAlignment(next.alignment, score),
+        trainedOn: date,
+        released: false,
+      };
+      next.models = [model, ...next.models];
+      next.training = null;
+      next.news = addNews(next, `Training finished: ${model.name} scores ${model.score.toFixed(0)}.`);
+    }
+  }
+
+  // funding rounds close after due diligence
+  if (next.raising) {
+    const r = next.raising;
+    if (r.daysLeft > 1) next.raising = { ...r, daysLeft: r.daysLeft - 1 };
+    else {
+      const round = ROUNDS[r.round];
+      next.cash += r.amount;
+      next.equity = next.equity * (1 - round.stake);
+      next.fundingStage = r.round + 1;
+      next.raised = [...next.raised, { round: r.round, amount: r.amount, valuation: r.valuation, date }];
+      next.raising = null;
+      next.hype = Math.min(100, next.hype + 5);
+      next.news = addNews(next, `${round.name} closed: ${fmtMoney(r.amount)} at a ${fmtMoney(r.valuation)} valuation.`);
+    }
+  }
+
   // monthly bills on the 1st
-  if (date.endsWith("-01")) next.cash = state.cash - monthlyCosts(next).total;
+  if (date.endsWith("-01")) next.cash = next.cash - monthlyCosts(next).total;
 
   return next;
+}
+
+// ---------- Compute, training and models ----------
+
+function yearsSince2017(date: string): number {
+  return (Date.parse(date + "T00:00:00Z") - Date.parse("2017-01-01T00:00:00Z")) / (365.25 * 86_400_000);
+}
+
+/** How much faster one GPU is than a 2017 GPU. */
+export function gpuPower(date: string): number {
+  return 1.4 ** Math.max(0, yearsSince2017(date));
+}
+
+export function gpuPrice(date: string): number {
+  return Math.round(GPU_PRICE_2017 * 0.93 ** Math.max(0, yearsSince2017(date)));
+}
+
+/** Capability score from effective compute and accumulated ML research. */
+export function modelScore(compute: number, research: number): number {
+  return 2 * compute ** 0.3 * (1 + Math.sqrt(Math.max(0, research)) / 4);
+}
+
+/** How aligned a model is: alignment research measured against how capable the model is. */
+export function modelAlignment(alignmentResearch: number, score: number): number {
+  return Math.round((100 * alignmentResearch) / (alignmentResearch + score * 0.5 + 1e-9));
+}
+
+export function trainingCost(gpus: number, days: number): number {
+  return gpus * days * POWER_COST_PER_GPU_DAY;
+}
+
+export function estimateScore(state: GameState, days: number): number {
+  return modelScore(state.gpus * days * gpuPower(state.date), state.capability);
+}
+
+export function whyNotTrain(state: GameState, days: number): string | null {
+  if (state.training) return "A training run is already in progress.";
+  if (!hasOpenBuilding(state, "ml_lab")) return "You need an open ML Lab.";
+  if (state.gpus <= 0) return "You have no GPUs.";
+  if (state.cash < trainingCost(state.gpus, days)) return "Not enough cash for the power bill.";
+  return null;
+}
+
+export function startTraining(state: GameState, days: number): GameState {
+  if (whyNotTrain(state, days)) return state;
+  const prefix = state.companyName.split(/\s+/)[0] || "Model";
+  const name = `${prefix}-${state.models.length + 1}`;
+  return {
+    ...state,
+    cash: state.cash - trainingCost(state.gpus, days),
+    training: { name, gpus: state.gpus, days, daysLeft: days, compute: state.gpus * days * gpuPower(state.date) },
+    news: addNews(state, `Training run ${name} started on ${state.gpus} GPUs.`),
+  };
+}
+
+export function whyNotBuyGpus(state: GameState, count: number): string | null {
+  if (state.training) return "Can't add GPUs during a training run.";
+  if (state.cash < gpuPrice(state.date) * count) return "Not enough cash.";
+  return null;
+}
+
+export function buyGpus(state: GameState, count: number): GameState {
+  if (whyNotBuyGpus(state, count)) return state;
+  return { ...state, cash: state.cash - gpuPrice(state.date) * count, gpus: state.gpus + count };
+}
+
+export function bestModel(state: GameState): Model | null {
+  return state.models.reduce<Model | null>((best, m) => (!best || m.score > best.score ? m : best), null);
+}
+
+export function rivalModel(rival: Rival, date: string): { name: string; score: number } {
+  const from = rival.appearsOn > "2017-06-12" ? rival.appearsOn : "2017-06-12";
+  const years = Math.max(0, (Date.parse(date + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / (365.25 * 86_400_000));
+  return { name: `${rival.model.name}-${1 + Math.floor(years)}`, score: rival.model.startScore * 2 ** (years / rival.model.doublingYears) };
+}
+
+export function bestRivalScore(state: GameState): number {
+  return visibleRivals(state).reduce((m, r) => Math.max(m, rivalModel(r, state.date).score), 1);
+}
+
+export function releaseModel(state: GameState, modelId: number): GameState {
+  const m = state.models.find((x) => x.id === modelId);
+  if (!m || m.released) return state;
+  const boost = 8 + 14 * Math.min(2, m.score / bestRivalScore(state));
+  return {
+    ...state,
+    models: state.models.map((x) => (x.id === modelId ? { ...x, released: true } : x)),
+    hype: Math.min(100, state.hype + boost),
+    scrutiny: Math.min(100, state.scrutiny + 2),
+    news: addNews(state, `${state.companyName} released ${m.name} to the public.`),
+  };
+}
+
+// ---------- Investors ----------
+
+export type Offer = { blocked: string } | { round: number; amount: number; valuation: number; stake: number };
+
+/** What investors will offer for the next round right now, or why they won't. */
+export function currentOffer(state: GameState): Offer {
+  const round = ROUNDS[state.fundingStage];
+  if (!round) return { blocked: "You've raised every round. Investors are waiting for superintelligence." };
+  if (state.raising) return { blocked: `${ROUNDS[state.raising.round].name} is closing.` };
+  const best = bestModel(state);
+  if (!best || best.score < round.minScore)
+    return { blocked: `Investors want to see a model scoring at least ${round.minScore}. Your best is ${best ? best.score.toFixed(0) : "nothing yet"}.` };
+  const valuation = round.baseValuation * (best.score / round.minScore) ** 0.8 * (0.5 + state.hype / 100);
+  return { round: state.fundingStage, amount: valuation * round.stake, valuation, stake: round.stake };
+}
+
+export function acceptOffer(state: GameState): GameState {
+  const offer = currentOffer(state);
+  if ("blocked" in offer) return state;
+  const round = ROUNDS[offer.round];
+  return {
+    ...state,
+    raising: { round: offer.round, amount: offer.amount, valuation: offer.valuation, daysLeft: round.closeDays },
+    news: addNews(state, `${state.companyName} signed a term sheet for its ${round.name}.`),
+  };
+}
+
+function fmtMoney(n: number): string {
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
+  return `$${Math.round(n / 1e3)}K`;
 }

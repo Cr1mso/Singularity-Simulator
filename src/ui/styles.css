@@ -437,6 +437,52 @@ kbd {
 .why { color: var(--warn); }
 .lead-actions { display: flex; gap: 6px; margin-top: 4px; }
 
+/* Isometric campus */
+.campus-frame {
+  background: radial-gradient(ellipse at 50% 40%, #1c3a2a 0%, #0f1d17 75%); border: 1px solid var(--edge);
+  padding: 8px; animation: scene-in 0.35s ease-out;
+}
+@keyframes scene-in { from { opacity: 0; transform: scale(0.97); } }
+.campus-svg { display: block; width: 100%; height: auto; max-height: 72vh; }
+.cplot-ground { fill: #2c5236; }
+.cplot-locked .cplot-ground { fill: #284a31; }
+.cplot-forsale .cplot-ground { fill: #315a3c; }
+.cplot-empty .cplot-ground { fill: #3a6847; }
+.cplot.is-clickable { cursor: pointer; outline: none; }
+.cplot.is-clickable:hover .cplot-ground, .cplot.is-clickable:focus-visible .cplot-ground { fill: #457a54; }
+.cplot-plus ellipse { fill: rgba(255, 255, 255, 0.12); stroke: rgba(255, 255, 255, 0.5); stroke-dasharray: 3 3; }
+.cplot-plus path { stroke: #fff; stroke-width: 2; }
+.cplot-sel { animation: sel-pulse 1.4s ease-in-out infinite; }
+@keyframes sel-pulse { 50% { stroke-opacity: 0.45; } }
+.csign { font: 700 11px var(--f-display); letter-spacing: 0.1em; fill: #16130c; }
+.cprice { font: 600 11px var(--f-mono); fill: #e8d9b5; }
+.clabel { font: 600 11px var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; fill: rgba(240, 240, 225, 0.85); paint-order: stroke; stroke: rgba(0, 0, 0, 0.55); stroke-width: 3px; pointer-events: none; }
+.crane-cable { animation: cable 3s ease-in-out infinite alternate; }
+@keyframes cable { to { transform: translateY(-8px); } }
+.inspector { border-top: 3px solid var(--brass); }
+.inspector .eyebrow { margin: 0; }
+.rival-model { margin: 0; font-size: 14px; }
+
+/* Models and investors */
+.panelview { flex: 1; min-height: 0; overflow-y: auto; padding-block: 20px 60px; padding-left: var(--gutter-l); padding-right: var(--gutter-r); display: flex; flex-direction: column; gap: 16px; animation: scene-in 0.25s ease-out; }
+.pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; max-width: 64rem; }
+.pv-wide { grid-column: 1 / -1; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg { display: flex; border: 1px solid var(--edge); }
+.seg-btn { flex: 1; background: none; border: 0; border-right: 1px solid var(--edge); color: var(--muted); padding: 6px 4px; font-weight: 600; font-size: 14px; }
+.seg-btn:last-child { border-right: 0; }
+.seg-btn.is-on { background: var(--brass); color: #16130c; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px; border-bottom: 1px solid var(--edge); }
+.tbl td { padding: 6px; border-bottom: 1px solid rgba(42, 58, 62, 0.6); }
+.tbl .good { color: var(--good); } .tbl .warn { color: var(--warn); } .tbl .bad { color: var(--bad); }
+.board, .rounds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.board li, .rounds li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 6px 10px; background: var(--panel-2); border-left: 3px solid var(--edge); }
+.board li.is-mine { border-left-color: var(--signal); background: rgba(95, 184, 169, 0.1); }
+.board-name { font-weight: 600; }
+.rounds li.is-done { border-left-color: var(--good); }
+.rounds li.is-next { border-left-color: var(--brass); background: rgba(200, 164, 90, 0.08); }
+
 /* Rival HQ */
 .rival { display: flex; flex-direction: column; gap: 16px; }
 .rival-head { display: flex; flex-direction: column; gap: 6px; max-width: 48rem; border-left: 3px solid var(--rival); padding-left: 14px; }
@@ -456,9 +502,10 @@ kbd {
   .start-detail { grid-template-columns: minmax(0, 1fr); }
   .start-row { grid-auto-columns: minmax(70%, 1fr); }
   .hq { grid-template-columns: minmax(0, 1fr); }
-  .campus, .campus-rival { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .campus-rival.is-huge { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .viewtab { font-size: 15px; padding: 8px 10px 7px; }
+  .pv-grid { grid-template-columns: minmax(0, 1fr); }
+  .campus-frame { padding: 0; }
+  .viewtabs { overflow-x: auto; }
+  .viewtab { font-size: 15px; padding: 8px 10px 7px; white-space: nowrap; flex-shrink: 0; }
   .stat-grid, .stat-grid.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pros-cons { grid-template-columns: 1fr; }
   .clock { margin-left: 0; width: 100%; }

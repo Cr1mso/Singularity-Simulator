@@ -2,17 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
-import { monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { bestModel, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { fill, longDate, money } from "../format";
 import { HqView } from "./HqView";
 import { RivalView } from "./RivalView";
+import { ModelsView } from "./ModelsView";
+import { FundingView } from "./FundingView";
 
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq" } | { kind: "rival"; id: string };
+type View = { kind: "map" } | { kind: "hq" } | { kind: "models" } | { kind: "funding" } | { kind: "rival"; id: string };
 
 interface Props {
   start: StartCondition;
@@ -72,6 +74,7 @@ export function GameScreen({ start, initialGame, onQuit }: Props) {
   }, [onKey]);
 
   const runway = runwayMonths(game);
+  const best = bestModel(game);
   const vars = { founder: game.founderName, company: game.companyName };
   const markers: Marker[] = [
     { id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) },
@@ -100,7 +103,8 @@ export function GameScreen({ start, initialGame, onQuit }: Props) {
             </dd>
           </div>
           <div title="Employees, including elite staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-          <div title="Accumulated ML research"><dt>Capability</dt><dd>{game.capability.toFixed(1)}</dd></div>
+          <div title="Your best model's capability score"><dt>Best model</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
+          <div title="Accumulated ML research"><dt>ML research</dt><dd>{game.capability.toFixed(1)}</dd></div>
           <div title="Accumulated alignment research"><dt>Alignment</dt><dd>{game.alignment.toFixed(1)}</dd></div>
           <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
           <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
@@ -138,13 +142,21 @@ export function GameScreen({ start, initialGame, onQuit }: Props) {
         <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
           Headquarters
         </button>
+        <button id="tab-models" className={`viewtab ${view.kind === "models" ? "is-active" : ""}`} onClick={() => setView({ kind: "models" })}>
+          AI models{game.training ? " ●" : ""}
+        </button>
+        <button id="tab-funding" className={`viewtab ${view.kind === "funding" ? "is-active" : ""}`} onClick={() => setView({ kind: "funding" })}>
+          Investors
+        </button>
         {rival && <span className="viewtab-crumb">Visiting {rival.name}</span>}
       </nav>
 
       <div className="view">
         {view.kind === "map" && <WorldMap markers={markers} />}
         {view.kind === "hq" && <HqView game={game} update={(fn) => setGame((g) => fn(g))} />}
-        {rival && <RivalView rival={rival} onBack={() => setView({ kind: "map" })} />}
+        {view.kind === "models" && <ModelsView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {view.kind === "funding" && <FundingView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {rival && <RivalView rival={rival} date={game.date} onBack={() => setView({ kind: "map" })} />}
         {paused && !blocked && <div className="paused-banner">Paused · press Space to resume</div>}
         {toast && (
           <div className="toast" role="status">
@@ -171,7 +183,7 @@ export function GameScreen({ start, initialGame, onQuit }: Props) {
             </dl>
             <p className="briefing-goal">
               <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't
-              get seized, and don't build the misaligned kind. Click your company on the map to manage your headquarters.
+              get seized, and don't build the misaligned kind. Click your company on the map to visit your campus. Train a model in the AI Models tab, then pitch it to investors.
             </p>
             <button id="briefing-begin" className="primary-btn" autoFocus onClick={() => setBriefingOpen(false)}>
               Take charge

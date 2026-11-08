@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BUILDINGS, BUILDING_ORDER, MAX_PLOTS, type BuildingType } from "../../content/buildings";
+import { BUILDINGS, BUILDING_ORDER, MAX_PLOTS } from "../../content/buildings";
 import { ELITE_BY_ID } from "../../content/elites";
 import {
   build,
@@ -16,10 +16,9 @@ import {
   whyNotBuyLand,
   whyNotHire,
   whyNotHireElite,
-  type Building,
   type GameState,
 } from "../../engine/game";
-import { BuildingArt } from "../components/BuildingArt";
+import { Campus, type PlotState } from "../components/Campus";
 import { longDate, money } from "../format";
 
 interface Props {
@@ -28,12 +27,11 @@ interface Props {
 }
 
 export function HqView({ game, update }: Props) {
-  const [choosingPlot, setChoosingPlot] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number>(0);
   const costs = monthlyCosts(game);
   const r = rates(game);
-  const landBlock = whyNotBuyLand(game);
 
-  // Elites show up inside the first open building of their department.
+  // Elites work in the first open building of their department.
   const eliteHome = new Map<number, string[]>();
   for (const id of game.elites) {
     const type = eliteBuildingType(id);
@@ -41,64 +39,42 @@ export function HqView({ game, update }: Props) {
     if (b) eliteHome.set(b.id, [...(eliteHome.get(b.id) ?? []), id]);
   }
 
+  const plots: PlotState[] = Array.from({ length: MAX_PLOTS }, (_, i) => {
+    const b = game.buildings.find((x) => x.plot === i);
+    if (b) {
+      const def = BUILDINGS[b.type];
+      return { kind: "building", type: b.type, label: def.name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1 };
+    }
+    if (i < game.land) return { kind: "empty" };
+    if (i === game.land) return { kind: "forsale", price: money(landPrice(game)) };
+    return { kind: "locked" };
+  });
+
   return (
     <div className="hq">
       <div className="hq-main">
         <header className="hq-head">
           <div>
-            <p className="eyebrow">{game.hq.city} · Headquarters</p>
+            <p className="eyebrow">{game.hq.city} · Headquarters campus</p>
             <h2>{game.companyName}</h2>
           </div>
-          <div className="hq-land">
-            <span className="muted">
-              {game.land} of {MAX_PLOTS} plots owned
-            </span>
-            <button id="buy-land" className="hq-btn" disabled={!!landBlock} title={landBlock ?? undefined} onClick={() => update(buyLand)}>
-              Buy land · {money(landPrice(game))}
-            </button>
-          </div>
+          <span className="muted small">
+            {game.land} of {MAX_PLOTS} plots owned · click a plot to manage it
+          </span>
         </header>
-
-        <div className="campus">
-          {Array.from({ length: MAX_PLOTS }, (_, plot) => {
-            const b = game.buildings.find((x) => x.plot === plot);
-            if (b) return <BuildingPlot key={plot} b={b} game={game} update={update} elites={eliteHome.get(b.id) ?? []} />;
-            if (plot < game.land)
-              return (
-                <EmptyPlot
-                  key={plot}
-                  plot={plot}
-                  game={game}
-                  choosing={choosingPlot === plot}
-                  onChoose={(open) => setChoosingPlot(open ? plot : null)}
-                  onBuild={(type) => {
-                    update((g) => build(g, type, plot));
-                    setChoosingPlot(null);
-                  }}
-                />
-              );
-            return (
-              <div key={plot} className={`plot plot-forsale ${plot === game.land ? "is-next" : ""}`}>
-                {plot === game.land ? (
-                  <>
-                    <span className="forsale-sign">For sale</span>
-                    <span className="muted small">{money(landPrice(game))}</span>
-                  </>
-                ) : (
-                  <span className="muted small">Not for sale yet</span>
-                )}
-              </div>
-            );
-          })}
+        <div className="campus-frame">
+          <Campus cols={4} rows={3} plots={plots} selected={selected} onSelect={setSelected} label={`${game.companyName} campus`} />
         </div>
       </div>
 
       <aside className="hq-side">
+        <Inspector plot={selected} game={game} update={update} elites={eliteHome} />
+
         <section className="side-card">
           <h3>Progress per day</h3>
           <dl className="rate-list">
-            <div><dt>Capability</dt><dd>+{r.capability.toFixed(2)}</dd></div>
-            <div><dt>Alignment</dt><dd>+{r.alignment.toFixed(2)}</dd></div>
+            <div><dt>ML research</dt><dd>+{r.capability.toFixed(2)}</dd></div>
+            <div><dt>Alignment research</dt><dd>+{r.alignment.toFixed(2)}</dd></div>
             <div><dt>Hype</dt><dd>{r.hype >= 0 ? "+" : ""}{r.hype.toFixed(2)}</dd></div>
             <div><dt>Chance to find an elite</dt><dd>{(r.recruit * 100).toFixed(1)}%</dd></div>
           </dl>
@@ -171,95 +147,105 @@ export function HqView({ game, update }: Props) {
   );
 }
 
-function BuildingPlot({ b, game, update, elites }: { b: Building; game: GameState; update: Props["update"]; elites: string[] }) {
-  const def = BUILDINGS[b.type];
-  if (b.daysLeft > 0) {
-    const progress = 1 - b.daysLeft / def.buildDays;
+/** Details and actions for the selected plot. */
+function Inspector({ plot, game, update, elites }: { plot: number; game: GameState; update: Props["update"]; elites: Map<number, string[]> }) {
+  const b = game.buildings.find((x) => x.plot === plot);
+  const title = `Plot ${plot + 1}`;
+
+  if (b) {
+    const def = BUILDINGS[b.type];
+    if (b.daysLeft > 0) {
+      const progress = 1 - b.daysLeft / def.buildDays;
+      return (
+        <section className="side-card inspector">
+          <p className="eyebrow">{title} · Under construction</p>
+          <h3>{def.name}</h3>
+          <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div style={{ width: `${progress * 100}%` }} />
+          </div>
+          <p className="muted small">{b.daysLeft} days until it opens.</p>
+        </section>
+      );
+    }
+    const why = whyNotHire(game, b.id);
+    const here = elites.get(b.id) ?? [];
     return (
-      <div className="plot plot-building is-constructing">
-        <BuildingArt type={b.type} progress={progress} />
-        <span className="plot-name">{def.name}</span>
-        <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-          <div style={{ width: `${progress * 100}%` }} />
-        </div>
-        <span className="muted small">Under construction · {b.daysLeft} days left</span>
-      </div>
+      <section className="side-card inspector">
+        <p className="eyebrow">{title}</p>
+        <h3>{def.name}</h3>
+        <p className="muted small">{def.description}</p>
+        <p className="plot-staff">
+          <strong>{b.staff}</strong> / {def.capacity} {def.staffName}
+        </p>
+        {here.length > 0 && (
+          <span className="elite-chips">
+            {here.map((id) => (
+              <span key={id} className="chip" title={ELITE_BY_ID[id].perkText}>
+                ★ {ELITE_BY_ID[id].name}
+              </span>
+            ))}
+          </span>
+        )}
+        <span className="staff-actions">
+          <button id="hire-one" className="hq-btn" disabled={!!why} title={why ?? undefined} onClick={() => update((g) => hire(g, b.id))}>
+            + Hire · {money(def.hireCost)}
+          </button>
+          <button className="hq-btn ghost" disabled={b.staff === 0} aria-label={`Let one ${def.staffSingular} go`} onClick={() => update((g) => fire(g, b.id))}>
+            − Let go
+          </button>
+        </span>
+        {why && b.staff < def.capacity && <span className="why small">{why}</span>}
+        <p className="muted small">
+          {money(def.salary)}/mo per {def.staffSingular} · {money(def.upkeep)}/mo upkeep
+        </p>
+      </section>
     );
   }
-  const why = whyNotHire(game, b.id);
-  return (
-    <div className="plot plot-building">
-      <BuildingArt type={b.type} />
-      <span className="plot-name">{def.name}</span>
-      <span className="plot-staff">
-        <strong>{b.staff}</strong> / {def.capacity} {def.staffName}
-      </span>
-      {elites.length > 0 && (
-        <span className="elite-chips">
-          {elites.map((id) => (
-            <span key={id} className="chip" title={ELITE_BY_ID[id].perkText}>
-              ★ {ELITE_BY_ID[id].name}
-            </span>
-          ))}
-        </span>
-      )}
-      <span className="staff-actions">
-        <button className="hq-btn" disabled={!!why} title={why ?? `Hire one ${def.staffSingular} for ${money(def.hireCost)}`} onClick={() => update((g) => hire(g, b.id))}>
-          + Hire · {money(def.hireCost)}
-        </button>
-        <button className="hq-btn ghost" disabled={b.staff === 0} title={`Let one ${def.staffSingular} go`} aria-label={`Let one ${def.staffSingular} go`} onClick={() => update((g) => fire(g, b.id))}>
-          −
-        </button>
-      </span>
-      <span className="muted small">{money(def.salary)}/mo each</span>
-    </div>
-  );
-}
 
-function EmptyPlot({
-  plot,
-  game,
-  choosing,
-  onChoose,
-  onBuild,
-}: {
-  plot: number;
-  game: GameState;
-  choosing: boolean;
-  onChoose: (open: boolean) => void;
-  onBuild: (type: BuildingType) => void;
-}) {
-  if (!choosing)
+  if (plot < game.land)
     return (
-      <div className="plot plot-empty">
-        <span className="muted">Empty plot</span>
-        <button id={`build-${plot}`} className="hq-btn" onClick={() => onChoose(true)}>
-          Build…
-        </button>
-      </div>
+      <section className="side-card inspector">
+        <p className="eyebrow">{title} · Empty</p>
+        <h3>Build here</h3>
+        <ul className="build-options">
+          {BUILDING_ORDER.map((type) => {
+            const def = BUILDINGS[type];
+            const why = whyNotBuild(game, type, plot);
+            return (
+              <li key={type}>
+                <button id={`build-${type}`} className="build-option" disabled={!!why} title={why ?? def.description} onClick={() => update((g) => build(g, type, plot))}>
+                  <span>{def.name}</span>
+                  <span className="muted small">
+                    {money(def.cost)} · {def.buildDays} days · {def.capacity} {def.staffName}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     );
+
+  if (plot === game.land) {
+    const why = whyNotBuyLand(game);
+    return (
+      <section className="side-card inspector">
+        <p className="eyebrow">{title} · For sale</p>
+        <h3>Buy this plot</h3>
+        <p className="muted small">More land means more buildings. Each plot costs more than the last.</p>
+        <button id="buy-land" className="hq-btn" disabled={!!why} title={why ?? undefined} onClick={() => update(buyLand)}>
+          Buy land · {money(landPrice(game))}
+        </button>
+        {why && <span className="why small">{why}</span>}
+      </section>
+    );
+  }
+
   return (
-    <div className="plot plot-choose">
-      <span className="plot-name">Build on this plot</span>
-      <ul className="build-options">
-        {BUILDING_ORDER.map((type) => {
-          const def = BUILDINGS[type];
-          const why = whyNotBuild(game, type, plot);
-          return (
-            <li key={type}>
-              <button className="build-option" disabled={!!why} title={why ?? def.description} onClick={() => onBuild(type)}>
-                <span>{def.name}</span>
-                <span className="muted small">
-                  {money(def.cost)} · {def.buildDays} days
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <button className="link-btn small" onClick={() => onChoose(false)}>
-        Cancel
-      </button>
-    </div>
+    <section className="side-card inspector">
+      <p className="eyebrow">{title}</p>
+      <h3>Not for sale yet</h3>
+      <p className="muted small">Buy the plots next to your campus first.</p>
+    </section>
   );
 }

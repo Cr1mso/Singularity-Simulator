@@ -11,7 +11,7 @@ export const ART_COLORS: Record<ArtType, string> = {
   office: "#8d9a95",
 };
 
-function Emblem({ type }: { type: ArtType }) {
+export function Emblem({ type }: { type: ArtType }) {
   switch (type) {
     case "ml_lab":
       return (
