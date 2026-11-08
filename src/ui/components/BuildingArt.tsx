@@ -4,6 +4,7 @@ export type ArtType = BuildingType | "office";
 
 export const ART_COLORS: Record<ArtType, string> = {
   hq: "#5fb8a9",
+  power_plant: "#b0a48a",
   ml_lab: "#3f7cc4",
   alignment_center: "#4caf86",
   marketing_pod: "#e06a4f",
@@ -49,6 +50,8 @@ export function Emblem({ type }: { type: ArtType }) {
           ))}
         </g>
       );
+    case "power_plant":
+      return <path d="M62 9 l-9 13 h6 l-3 10 l10 -14 h-6 z" fill="#ffd54a" stroke="#fff" strokeWidth="1" strokeLinejoin="round" />;
     case "hq":
       return <path d="M60 10 l2.9 6.2 6.6 0.8 -4.9 4.6 1.3 6.6 -5.9 -3.3 -5.9 3.3 1.3 -6.6 -4.9 -4.6 6.6 -0.8z" fill="#fff" />;
     case "office":

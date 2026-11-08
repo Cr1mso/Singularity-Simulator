@@ -2,11 +2,15 @@ import { HIRE_COST, SALARY } from "../../content/buildings";
 import { ELITE_BY_ID } from "../../content/elites";
 import { RESEARCH_KINDS } from "../../content/algorithms";
 import { ROUNDS } from "../../content/funding";
-import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
+import { TASKS, type TaskId } from "../../content/tasks";
+import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
+import { TASK_BY_ID } from "../../content/tasks";
 import {
   assignStaff,
   buildingBonus,
-  canDo,
+  alignLevel,
+  eliteContribution,
+  holder,
   desks,
   effort,
   estimateChance,
@@ -14,8 +18,12 @@ import {
   hireElite,
   hireStaff,
   passOnCandidate,
+  misalignRisk,
+  mlLevel,
   rates,
-  setEliteTask,
+  setPosition,
+  whyNotPosition,
+  xpForLevel,
   startResearch,
   successChance,
   totalStaff,
@@ -40,7 +48,10 @@ export function WorkView({ game, update, onOpenModels, onOpenFunding }: Props) {
   const e = effort(game);
   const r = rates(game);
   const idle = unassigned(game);
-  const idleElites = game.elites.filter((id) => !game.eliteTask[id]);
+  const idleElites = game.elites.filter((id) => !game.positions[id]);
+  const ml = mlLevel(game);
+  const al = alignLevel(game);
+  const risk = misalignRisk(game);
 
   return (
     <div className="panelview">
@@ -73,10 +84,22 @@ export function WorkView({ game, update, onOpenModels, onOpenFunding }: Props) {
         <p className="muted small">Employees are generalists and can do any work. Each costs {money(SALARY)} a month. Elite staff can only do work in their skill set, but count for much more.</p>
       </section>
 
+      <section className="side-card levels">
+        <h3>Research levels</h3>
+        <div className="level-row">
+          <LevelBar label="ML" level={ml} xp={game.mlXp} perDay={r.mlXp} />
+          <LevelBar label="Alignment" level={al} xp={game.alignXp} perDay={r.alignXp} />
+        </div>
+        <p className={`small ${risk > 0.25 ? "why" : "muted"}`}>
+          A model trained now has a {Math.round(risk * 100)}% chance of coming out misaligned.{" "}
+          {ml > al ? "ML is ahead of alignment, so the risk climbs with every level of difference." : "Alignment is keeping up with ML."}
+        </p>
+      </section>
+
       <div className="task-grid">
         {TASKS.map((t) => {
           const bonus = buildingBonus(game, t.id);
-          const able = game.elites.filter((id) => canDo(id, t.id));
+          const contributors = game.elites.filter((id) => eliteContribution(game, id, t.id) > 0);
           return (
             <section key={t.id} className="side-card task-card" id={`task-${t.id}`}>
               <div className="task-head">
@@ -90,25 +113,13 @@ export function WorkView({ game, update, onOpenModels, onOpenFunding }: Props) {
                 <span className="mono step-n">{game.assign[t.id]}</span>
                 <button className="step-btn" aria-label={`Put one employee on ${t.name}`} disabled={idle === 0} onClick={() => update((g) => assignStaff(g, t.id, 1))}>+</button>
               </div>
-              {able.length > 0 && (
+              {contributors.length > 0 && (
                 <div className="elite-chips left">
-                  {able.map((id) => {
-                    const el = ELITE_BY_ID[id];
-                    const here = game.eliteTask[id] === t.id;
-                    const elsewhere = game.eliteTask[id] && !here ? TASK_BY_ID[game.eliteTask[id]!].name : null;
-                    return (
-                      <button
-                        key={id}
-                        className={`chip chip-btn ${here ? "is-on" : ""}`}
-                        aria-pressed={here}
-                        title={here ? `Take ${el.name} off this` : elsewhere ? `Move ${el.name} here from ${elsewhere}` : `Put ${el.name} on this`}
-                        onClick={() => update((g) => setEliteTask(g, id, here ? null : t.id))}
-                      >
-                        ★ {el.name.replace(/^Dr\. /, "").split(" ")[0]} · {el.skills[t.id]}
-                        {elsewhere && <span className="chip-note"> ({elsewhere})</span>}
-                      </button>
-                    );
-                  })}
+                  {contributors.map((id) => (
+                    <span key={id} className="chip" title={POSITION_BY_ID[game.positions[id]!]?.name}>
+                      ★ {ELITE_BY_ID[id].name.replace(/^Dr\. /, "").split(" ")[0]} · {eliteContribution(game, id, t.id)} · {POSITION_BY_ID[game.positions[id]!]?.name}
+                    </span>
+                  ))}
                 </div>
               )}
               {bonus > 1 && <p className="small good">Buildings: +{pct(bonus - 1)} effort</p>}
@@ -119,25 +130,50 @@ export function WorkView({ game, update, onOpenModels, onOpenFunding }: Props) {
       </div>
 
       <section className="side-card">
+        <h3>Leadership</h3>
+        <dl className="rate-list">
+          {POSITIONS.filter((p) => p.unique).map((p) => {
+            const who = holder(game, p.id);
+            return (
+              <div key={p.id} title={p.description}>
+                <dt>{p.name}</dt>
+                <dd className="plain">{who ? ELITE_BY_ID[who].name : <span className="muted">Vacant</span>}</dd>
+              </div>
+            );
+          })}
+        </dl>
+        <p className="muted small">Leadership positions cover several kinds of work at once. Elite staff can take any position their skills allow.</p>
+      </section>
+
+      <section className="side-card">
         <h3>Elite staff</h3>
         {game.elites.length === 0 && <p className="muted small">No elite staff yet. Put people on recruiting to find some.</p>}
         <ul className="elite-list">
           {game.elites.map((id) => {
             const el = ELITE_BY_ID[id];
+            const pos = POSITION_BY_ID[game.positions[id] ?? ""];
             return (
               <li key={id} className="elite">
-                <span className="elite-name">{el.name}</span>
+                <span className="elite-name">
+                  {el.name}
+                  {pos && <span className="pos-badge">{pos.name}</span>}
+                </span>
                 <span className="elite-title">{el.title}</span>
                 <EliteTags id={id} />
                 <label className="small elite-task">
-                  Working on{" "}
-                  <select value={game.eliteTask[id] ?? ""} onChange={(ev) => update((g) => setEliteTask(g, id, (ev.target.value || null) as TaskId | null))}>
-                    <option value="">Nothing</option>
-                    {(Object.keys(el.skills) as TaskId[]).map((tid) => (
-                      <option key={tid} value={tid}>
-                        {TASK_BY_ID[tid].name} ({el.skills[tid]})
-                      </option>
-                    ))}
+                  Position{" "}
+                  <select id={`pos-${id}`} value={game.positions[id] ?? ""} onChange={(ev) => update((g) => setPosition(g, id, ev.target.value || null))}>
+                    <option value="">None</option>
+                    {POSITIONS.map((p) => {
+                      const why = whyNotPosition(game, id, p.id);
+                      if (why === "Doesn't have the skills for it.") return null;
+                      return (
+                        <option key={p.id} value={p.id} disabled={!!why}>
+                          {p.name}
+                          {why ? ` (${why})` : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </label>
               </li>
@@ -145,6 +181,23 @@ export function WorkView({ game, update, onOpenModels, onOpenFunding }: Props) {
           })}
         </ul>
       </section>
+    </div>
+  );
+}
+
+function LevelBar({ label, level, xp, perDay }: { label: string; level: number; xp: number; perDay: number }) {
+  const lo = xpForLevel(level);
+  const hi = xpForLevel(level + 1);
+  return (
+    <div className="level">
+      <div className="level-head">
+        <span>{label}</span>
+        <strong className="mono">Level {level}</strong>
+      </div>
+      <div className="progress"><div style={{ width: `${((xp - lo) / (hi - lo)) * 100}%` }} /></div>
+      <span className="muted small">
+        {Math.floor(xp - lo)} / {hi - lo} to level {level + 1} · +{perDay.toFixed(1)}/day
+      </span>
     </div>
   );
 }
@@ -187,6 +240,7 @@ function TaskDetail({
 }) {
   switch (task) {
     case "ml": {
+      // ML research effort also raises your ML level; projects on top of that can find algorithms.
       const p = game.research;
       if (p) {
         const kind = RESEARCH_KINDS.find((k) => k.id === p.kind)!;
@@ -220,7 +274,7 @@ function TaskDetail({
     case "data":
       return <p className="small task-detail">{game.data.toFixed(0)} TB of training data · +{r.data.toFixed(1)} TB/day</p>;
     case "alignment":
-      return <p className="small task-detail">{game.alignment.toFixed(1)} alignment research · +{r.alignment.toFixed(2)}/day</p>;
+      return <p className="small task-detail">Alignment level {alignLevel(game)} · +{r.alignXp.toFixed(1)}/day</p>;
     case "pr":
       return (
         <p className="small task-detail">

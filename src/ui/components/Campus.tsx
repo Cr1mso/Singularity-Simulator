@@ -23,6 +23,7 @@ const CELLS = 4; // each plot is 3 cells plus a 1-cell road
 
 const HEIGHT: Record<ArtType, number> = {
   hq: 62,
+  power_plant: 40,
   ml_lab: 54,
   alignment_center: 46,
   marketing_pod: 32,
@@ -115,6 +116,21 @@ function Building({ type, gx, gy, progress }: { type: ArtType; gx: number; gy: n
             const [fx, fy] = p(x0 + t, y0 + 0.9, full);
             return <ellipse key={t} cx={fx} cy={fy} rx="9" ry="4.5" fill="#3d4954" stroke="#7f8f9c" />;
           })}
+        </g>
+      )}
+      {type === "power_plant" && (
+        <g>
+          {(() => {
+            const [tx, ty] = p(x0 + 0.5, y0 + 0.6, full);
+            return (
+              <g transform={`translate(${tx} ${ty})`}>
+                <path d="M-12 0 Q-8 -22 -10 -40 H10 Q8 -22 12 0 Z" fill="#d8d2c2" stroke="#9c9480" />
+                <ellipse cx="0" cy="-40" rx="10" ry="3.5" fill="#6d675a" />
+                <circle cx="2" cy="-52" r="7" fill="rgba(255,255,255,0.55)" className="steam" />
+                <circle cx="-4" cy="-62" r="9" fill="rgba(255,255,255,0.35)" className="steam s2" />
+              </g>
+            );
+          })()}
         </g>
       )}
       {type !== "datacenter" && type !== "office" && (

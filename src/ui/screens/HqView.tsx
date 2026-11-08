@@ -110,6 +110,7 @@ function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: Gam
           <div><dt>Desks</dt><dd>{def.desks}</dd></div>
           {def.task && <div><dt>{TASK_BY_ID[def.task].name}</dt><dd>+{Math.round(BUILDING_BONUS * 100)}% faster</dd></div>}
           {def.upkeep > 0 && <div><dt>Upkeep</dt><dd>{money(def.upkeep)}/mo</dd></div>}
+          {def.effect && <div><dt>Effect</dt><dd className="plain">{def.effect}</dd></div>}
         </dl>
         {b.type === "hq" && (
           <button id="open-work" className="hq-btn" onClick={onOpenWork}>
@@ -134,7 +135,7 @@ function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: Gam
                 <button id={`build-${type}`} className="build-option" disabled={!!why} title={why ?? def.description} onClick={() => update((g) => build(g, type, plot))}>
                   <span>{def.name}</span>
                   <span className="muted small">
-                    {money(def.cost)} · {def.buildDays} days · {def.desks} desks{def.task ? ` · faster ${TASK_BY_ID[def.task].name.toLowerCase()}` : ""}
+                    {money(def.cost)} · {def.buildDays} days · {def.desks} desks{def.task ? ` · faster ${TASK_BY_ID[def.task].name.toLowerCase()}` : def.effect ? ` · ${def.effect.toLowerCase()}` : ""}
                   </span>
                 </button>
               </li>

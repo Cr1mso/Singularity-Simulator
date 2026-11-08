@@ -72,7 +72,7 @@ export function FundingView({ game, update }: Props) {
               return (
                 <li key={r.name} className={state}>
                   <span className="board-name">{r.name}</span>
-                  <span className="small muted">Needs a model scoring {r.minScore}+</span>
+                  <span className="small muted">Needs a released model scoring {r.minScore}+</span>
                   <span className="small">
                     {done ? `Raised ${money(done.amount)} on ${longDate(done.date)}` : i === game.fundingStage ? "Next" : `~${Math.round(r.stake * 100)}% stake`}
                   </span>

@@ -3,7 +3,7 @@ import { saveGame } from "../save";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
-import { bestModel, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { bestModel, currentObjective, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { fill, longDate, money } from "../format";
@@ -23,9 +23,10 @@ interface Props {
   initialGame: GameState;
   resumed: boolean; // continuing a saved game: skip the briefing
   onQuit: () => void;
+  onRestart: (founder: string, company: string) => void;
 }
 
-export function GameScreen({ start, initialGame, resumed, onQuit }: Props) {
+export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: Props) {
   const [game, setGame] = useState(initialGame);
   const [view, setView] = useState<View>({ kind: "map" });
   const [speed, setSpeed] = useState(1); // 1–5
@@ -33,6 +34,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit }: Props) {
   const [briefingOpen, setBriefingOpen] = useState(!resumed);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmRestart, setConfirmRestart] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const blocked = briefingOpen || menuOpen || settingsOpen;
   const running = !paused && !blocked;
@@ -100,6 +102,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit }: Props) {
   }, [onKey]);
 
   const runway = runwayMonths(game);
+  const objective = currentObjective(game);
   const best = bestModel(game);
   const vars = { founder: game.founderName, company: game.companyName };
   const markers: Marker[] = [
@@ -132,7 +135,6 @@ export function GameScreen({ start, initialGame, resumed, onQuit }: Props) {
           <div title="Your best model's capability score"><dt>Best model</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
           <div title="Algorithms discovered"><dt>Algorithms</dt><dd>{game.algorithms.length}</dd></div>
           <div title="Training data, terabytes"><dt>Data</dt><dd>{game.data.toFixed(0)} TB</dd></div>
-          <div title="Accumulated alignment research"><dt>Alignment</dt><dd>{game.alignment.toFixed(1)}</dd></div>
           <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
           <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
           <div title="Government scrutiny, 0–100"><dt>Scrutiny</dt><dd>{game.scrutiny}</dd></div>
@@ -156,7 +158,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit }: Props) {
             ))}
           </span>
           <button id="clock-faster" className="clock-btn" onClick={() => setSpeed((s) => Math.min(5, s + 1))} aria-label="Faster (+)" title="Faster (+)">+</button>
-          <button id="game-menu" className="clock-btn menu-btn" onClick={() => setMenuOpen(true)} disabled={briefingOpen}>
+          <button id="game-menu" className="clock-btn menu-btn" onClick={() => (setConfirmRestart(false), setMenuOpen(true))} disabled={briefingOpen}>
             Menu
           </button>
         </div>
@@ -179,6 +181,11 @@ export function GameScreen({ start, initialGame, resumed, onQuit }: Props) {
           Investors
         </button>
         {rival && <span className="viewtab-crumb">Visiting {rival.name}</span>}
+        {objective && (
+          <span className="objective" title={objective.hint}>
+            <strong>Objective</strong> {objective.text}
+          </span>
+        )}
       </nav>
 
       <div className="view">
@@ -235,6 +242,23 @@ export function GameScreen({ start, initialGame, resumed, onQuit }: Props) {
             <button id="menu-settings-ingame" className="secondary-btn" onClick={() => setSettingsOpen(true)}>
               Settings
             </button>
+            {confirmRestart ? (
+              <div className="confirm-box">
+                <p className="small">Start this run over from the beginning, as {game.founderName} at {game.companyName}? Your current progress will be lost.</p>
+                <div className="btn-row">
+                  <button id="menu-restart-yes" className="primary-btn" onClick={() => onRestart(game.founderName, game.companyName)}>
+                    Restart
+                  </button>
+                  <button className="secondary-btn" onClick={() => setConfirmRestart(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button id="menu-restart" className="secondary-btn" onClick={() => setConfirmRestart(true)}>
+                Restart run
+              </button>
+            )}
             <button id="menu-quit" className="secondary-btn" onClick={onQuit}>
               Quit to main menu
             </button>

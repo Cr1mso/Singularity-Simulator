@@ -18,5 +18,28 @@ export const ROUNDS: FundingRound[] = [
 
 // Compute economics.
 export const GPU_PRICE_2017 = 6_000; // dollars per GPU, falls over time
-export const POWER_COST_PER_GPU_DAY = 15; // dollars to run one GPU for one training day
-export const TRAINING_DURATIONS = [30, 60, 90, 180]; // days
+export const GRID_NAME = "Pacific Grid";
+export const POWER_COST_PER_GPU_DAY = 15; // dollars the grid charges to run one GPU for one day
+export const OWN_POWER_DISCOUNT = 0.6; // with your own power plant
+
+// Model sizes for training runs. Bigger models need more GPUs and more compute per terabyte of data.
+export interface ModelSize {
+  id: string;
+  name: string;
+  computeMult: number; // compute per TB relative to Small
+  minGpus: number;
+}
+
+export const MODEL_SIZES: ModelSize[] = [
+  { id: "s", name: "Small", computeMult: 1, minGpus: 1 },
+  { id: "m", name: "Medium", computeMult: 4, minGpus: 32 },
+  { id: "l", name: "Large", computeMult: 16, minGpus: 256 },
+  { id: "xl", name: "Huge", computeMult: 64, minGpus: 2048 },
+  { id: "xxl", name: "Giant", computeMult: 256, minGpus: 16384 },
+];
+
+export const GPU_DAYS_PER_TB = 25; // 2017-GPU-days to pass one TB through a Small model once
+export const MAX_PASSES = 4; // how many times a run can go over its data
+
+/** A model must score at least this to be deployed inside your own research. */
+export const DEPLOY_MIN_SCORE = 100;

@@ -2,7 +2,7 @@
 // Other buildings add desks and make one kind of work faster. Money values are in dollars.
 import type { TaskId } from "./tasks";
 
-export type BuildingType = "hq" | "ml_lab" | "datacenter" | "alignment_center" | "marketing_pod" | "recruiting_office";
+export type BuildingType = "hq" | "ml_lab" | "datacenter" | "alignment_center" | "marketing_pod" | "recruiting_office" | "power_plant";
 
 export interface BuildingDef {
   type: BuildingType;
@@ -13,6 +13,7 @@ export interface BuildingDef {
   buildDays: number; // construction time in game days
   desks: number; // people it can hold
   upkeep: number; // per month
+  effect?: string; // anything special it does, for display
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
@@ -76,10 +77,21 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     desks: 6,
     upkeep: 4_000,
   },
+  power_plant: {
+    type: "power_plant",
+    name: "Power Plant",
+    description: "Your own power. Stop paying the grid for every training run.",
+    task: null,
+    cost: 30_000_000,
+    buildDays: 240,
+    desks: 2,
+    upkeep: 150_000,
+    effect: "Training power costs 60% less",
+  },
 };
 
 /** Buildings the player can build (Headquarters comes with the company). */
-export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office"];
+export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "power_plant"];
 
 /** Each building of a task's type speeds that task up by this much. */
 export const BUILDING_BONUS = 0.25;

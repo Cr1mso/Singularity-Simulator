@@ -23,9 +23,20 @@ export interface Elite {
 
 export const ELITES: Elite[] = [
   {
+    id: "daniel",
+    name: "Daniel Markovich",
+    title: "Operator and dealmaker",
+    tags: ["Operator", "Dealmaker", "Workaholic"],
+    skills: { fundraising: 8, pr: 7, recruiting: 7, data: 3 },
+    bio: "Can sell a vision, close a round and hire a team before lunch. Doesn't pretend to understand the math.",
+    salary: 22_000,
+    signingBonus: 200_000,
+    availableFrom: "2017-01-01",
+  },
+  {
     id: "ivan",
     name: "Ivan Sevinchi",
-    title: "Prodigy ML researcher",
+    title: "Prodigy researcher",
     tags: ["Prodigy", "Night owl", "Secretive"],
     skills: { ml: 9, training: 8, data: 5, alignment: 4 },
     bio: "Sees where the field is going years before anyone else. Quiet, intense, and occasionally alarming.",

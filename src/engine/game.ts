@@ -4,7 +4,17 @@
 import { ALGORITHM_BY_ID, ALGORITHMS, RESEARCH_KINDS, type Algorithm, type Rarity, type ResearchKind } from "../content/algorithms";
 import { BUILDING_BONUS, BUILDINGS, HIRE_COST, MAX_PLOTS, SALARY, type BuildingType } from "../content/buildings";
 import { ELITE_BY_ID, ELITES, type Perk } from "../content/elites";
-import { GPU_PRICE_2017, POWER_COST_PER_GPU_DAY, ROUNDS } from "../content/funding";
+import {
+  DEPLOY_MIN_SCORE,
+  GPU_DAYS_PER_TB,
+  GPU_PRICE_2017,
+  MAX_PASSES,
+  MODEL_SIZES,
+  OWN_POWER_DISCOUNT,
+  POWER_COST_PER_GPU_DAY,
+  ROUNDS,
+} from "../content/funding";
+import { POSITION_BY_ID, POSITIONS, type Position } from "../content/positions";
 import { RIVALS, type Rival } from "../content/rivals";
 import type { StartCondition } from "../content/starts";
 import { TASKS, type TaskId } from "../content/tasks";
@@ -33,15 +43,25 @@ export interface Model {
   alignment: number; // 0–100, how well it does what you meant
   trainedOn: string; // ISO date
   released: boolean;
+  misaligned: boolean; // quietly wants something other than what you meant
+  size: string; // ModelSize id
+}
+
+export interface TrainingPlan {
+  size: string; // ModelSize id
+  gpus: number;
+  data: number; // TB
+  passes: number; // times over the data
 }
 
 export interface TrainingRun {
   name: string;
-  gpus: number;
+  plan: TrainingPlan;
   days: number;
   daysLeft: number;
   baseScore: number; // score before the training team's bonus, fixed when the run starts
-  alignBonus: number; // from algorithms known when the run started
+  alignment: number; // expected alignment, fixed when the run starts
+  risk: number; // chance the model comes out misaligned
   teamEffort: number; // total training effort so far
 }
 
@@ -61,7 +81,7 @@ export interface Raise {
 export type Assignments = Record<TaskId, number>;
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface GameState {
   startId: string;
@@ -76,18 +96,20 @@ export interface GameState {
   scrutiny: number; // 0–100
   hype: number; // 0–100
   data: number; // terabytes of training data
-  alignment: number; // accumulated alignment research
+  mlXp: number; // accumulated ML research, sets the ML level
+  alignXp: number; // accumulated alignment research, sets the alignment level
   land: number; // plots owned
   buildings: Building[];
   nextBuildingId: number;
   staff: number; // basic employees
   assign: Assignments; // basic employees per task
   elites: string[]; // hired elite ids
-  eliteTask: Record<string, TaskId | null>; // what each elite is working on
+  positions: Record<string, string | null>; // elite id -> position id
   candidates: Candidate[]; // elites your recruiters have found
   algorithms: string[]; // discovered algorithm ids, in order of discovery
   research: ResearchProject | null;
   models: Model[]; // newest first
+  deployedModelId: number | null; // model helping your own researchers
   training: TrainingRun | null;
   fundingStage: number; // index into ROUNDS of the next round
   raising: Raise | null;
@@ -138,11 +160,11 @@ export function visibleRivals(state: GameState): Rival[] {
 export function createGame(start: StartCondition, founderName: string, companyName: string, seed = Date.now() % 2147483647): GameState {
   const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0 }));
   const assign = { ...emptyAssign(), ...start.assign };
-  // Elites start on the work they're best at.
-  const eliteTask: Record<string, TaskId | null> = {};
+  // Elites start in their given position, or as a specialist in what they're best at.
+  const positions: Record<string, string | null> = {};
   for (const id of start.elites) {
     const skills = Object.entries(ELITE_BY_ID[id]?.skills ?? {}) as [TaskId, number][];
-    eliteTask[id] = skills.sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    positions[id] = start.positions?.[id] ?? skills.sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   }
   return {
     startId: start.id,
@@ -157,18 +179,20 @@ export function createGame(start: StartCondition, founderName: string, companyNa
     scrutiny: start.scrutiny,
     hype: 10,
     data: 5,
-    alignment: 0,
+    mlXp: 0,
+    alignXp: 0,
     land: start.land,
     buildings,
     nextBuildingId: buildings.length + 1,
     staff: start.staff,
     assign,
     elites: [...start.elites],
-    eliteTask,
+    positions,
     candidates: [],
     algorithms: [],
     research: null,
     models: [],
+    deployedModelId: null,
     training: null,
     fundingStage: start.fundingStage ?? 0,
     raising: null,
@@ -222,13 +246,96 @@ export function assignStaff(state: GameState, task: TaskId, delta: number): Game
   return { ...state, assign: { ...state.assign, [task]: n } };
 }
 
-export function canDo(eliteId: string, task: TaskId): boolean {
-  return (ELITE_BY_ID[eliteId]?.skills[task] ?? 0) > 0;
+/** Whether an elite has the skills for a position: a skill in at least half of its kinds of work. */
+export function qualifies(eliteId: string, pos: Position): boolean {
+  const skills = ELITE_BY_ID[eliteId]?.skills ?? {};
+  const have = pos.tasks.filter((t) => (skills[t] ?? 0) > 0).length;
+  return have >= Math.ceil(pos.tasks.length / 2) && (pos.id !== "head_alignment" || (skills.alignment ?? 0) >= 6);
 }
 
-export function setEliteTask(state: GameState, eliteId: string, task: TaskId | null): GameState {
-  if (!state.elites.includes(eliteId) || (task && !canDo(eliteId, task))) return state;
-  return { ...state, eliteTask: { ...state.eliteTask, [eliteId]: task } };
+/** Who holds a leadership position, if anyone. */
+export function holder(state: GameState, positionId: string): string | null {
+  return state.elites.find((id) => state.positions[id] === positionId) ?? null;
+}
+
+export function whyNotPosition(state: GameState, eliteId: string, positionId: string): string | null {
+  const pos = POSITION_BY_ID[positionId];
+  if (!pos) return "No such position.";
+  if (!qualifies(eliteId, pos)) return "Doesn't have the skills for it.";
+  const current = holder(state, positionId);
+  if (pos.unique && current && current !== eliteId) return `${ELITE_BY_ID[current].name} holds it.`;
+  return null;
+}
+
+export function setPosition(state: GameState, eliteId: string, positionId: string | null): GameState {
+  if (!state.elites.includes(eliteId) || (positionId && whyNotPosition(state, eliteId, positionId))) return state;
+  return { ...state, positions: { ...state.positions, [eliteId]: positionId } };
+}
+
+/** What an elite adds to a task in their current position (before building and deployment bonuses). */
+export function eliteContribution(state: GameState, eliteId: string, task: TaskId): number {
+  const pos = POSITION_BY_ID[state.positions[eliteId] ?? ""];
+  if (!pos || !pos.tasks.includes(task)) return 0;
+  return (ELITE_BY_ID[eliteId]?.skills[task] ?? 0) * pos.mult;
+}
+
+export { POSITIONS };
+
+// ---------- Levels ----------
+
+/** Level from experience: level L needs 50·L·(L−1) points. */
+export function levelFromXp(xp: number): number {
+  return Math.floor((1 + Math.sqrt(1 + Math.max(0, xp) / 12.5)) / 2);
+}
+
+export function xpForLevel(level: number): number {
+  return 50 * level * (level - 1);
+}
+
+export function mlLevel(state: GameState): number {
+  return levelFromXp(state.mlXp);
+}
+
+export function alignLevel(state: GameState): number {
+  return levelFromXp(state.alignXp);
+}
+
+/** Chance a model trained now comes out misaligned. Grows fast when ML outpaces alignment. */
+export function misalignRisk(state: GameState): number {
+  const gap = mlLevel(state) - alignLevel(state);
+  return gap <= 0 ? 0.02 : Math.min(0.9, 0.02 + 0.12 * gap);
+}
+
+/** Alignment of a model trained now, if it doesn't come out misaligned. */
+export function expectedAlignment(state: GameState): number {
+  const base = 60 + 8 * (alignLevel(state) - mlLevel(state)) + algorithmAlignBonus(state);
+  return Math.round(Math.max(5, Math.min(99, base)));
+}
+
+// ---------- Internal deployment ----------
+
+/** How much your deployed model speeds up research, data and alignment work. */
+export function deployBoost(state: GameState): number {
+  const m = state.models.find((x) => x.id === state.deployedModelId);
+  return m ? 1 + Math.min(2, m.score / 400) : 1;
+}
+
+export function whyNotDeploy(state: GameState, modelId: number): string | null {
+  const m = state.models.find((x) => x.id === modelId);
+  if (!m) return "No such model.";
+  if (m.score < DEPLOY_MIN_SCORE) return `Needs a score of ${DEPLOY_MIN_SCORE} to help your researchers.`;
+  if (state.deployedModelId === modelId) return "Already deployed.";
+  return null;
+}
+
+export function deployModel(state: GameState, modelId: number): GameState {
+  if (whyNotDeploy(state, modelId)) return state;
+  const m = state.models.find((x) => x.id === modelId)!;
+  return {
+    ...state,
+    deployedModelId: modelId,
+    news: addNews(state, `${m.name} is now helping your researchers. Research speeds up ${Math.round(Math.min(2, m.score / 400) * 100)}%.`),
+  };
 }
 
 /** Building speed-up for a task, e.g. 1.25 with one matching building. */
@@ -241,8 +348,9 @@ export function effort(state: GameState): Assignments {
   const out = emptyAssign();
   for (const t of TASKS) {
     let e = state.assign[t.id];
-    for (const id of state.elites) if (state.eliteTask[id] === t.id) e += ELITE_BY_ID[id]?.skills[t.id] ?? 0;
-    out[t.id] = e * buildingBonus(state, t.id);
+    for (const id of state.elites) e += eliteContribution(state, id, t.id);
+    const research = t.id === "ml" || t.id === "alignment" || t.id === "data";
+    out[t.id] = e * buildingBonus(state, t.id) * (research ? deployBoost(state) : 1);
   }
   return out;
 }
@@ -278,8 +386,9 @@ export function runwayMonths(state: GameState): number {
 export function rates(state: GameState) {
   const e = effort(state);
   return {
-    data: e.data * 0.5, // TB per day
-    alignment: e.alignment * 0.1,
+    data: e.data * 0.1, // TB per day
+    mlXp: e.ml,
+    alignXp: e.alignment,
     hype: e.pr * 0.04 - 0.02,
     recruit: Math.min(0.25, e.recruiting * 0.004), // chance per day of finding an elite
   };
@@ -342,7 +451,7 @@ export function hireElite(state: GameState, eliteId: string): GameState {
     ...state,
     cash: state.cash - e.signingBonus,
     elites: [...state.elites, eliteId],
-    eliteTask: { ...state.eliteTask, [eliteId]: null },
+    positions: { ...state.positions, [eliteId]: null },
     candidates: state.candidates.filter((c) => c.eliteId !== eliteId),
     publicTrust: Math.min(100, state.publicTrust + (e.perk?.trustBonus ?? 0)),
     news: addNews(state, `${e.name} joined ${state.companyName}.`),
@@ -415,9 +524,43 @@ export function gpuPrice(date: string): number {
   return Math.round(GPU_PRICE_2017 * 0.93 ** Math.max(0, yearsBetween("2017-01-01", date)));
 }
 
-/** Capability score from compute (GPU-days in 2017 GPUs), data (TB) and algorithms. */
-export function modelScore(compute: number, data: number, algoMult: number): number {
-  return 3 * Math.max(1, compute) ** 0.25 * Math.max(1, data) ** 0.15 * algoMult;
+export function powerPrice(state: GameState): number {
+  const own = state.buildings.some((b) => b.type === "power_plant" && b.daysLeft === 0);
+  return POWER_COST_PER_GPU_DAY * (own ? 1 - OWN_POWER_DISCOUNT : 1);
+}
+
+export function hasOwnPower(state: GameState): boolean {
+  return state.buildings.some((b) => b.type === "power_plant" && b.daysLeft === 0);
+}
+
+function sizeOf(id: string) {
+  return MODEL_SIZES.find((m) => m.id === id) ?? MODEL_SIZES[0];
+}
+
+/** Going over the same data again helps, but less each time. */
+function effectivePasses(passes: number): number {
+  return 1 + 0.5 * (Math.max(1, passes) - 1);
+}
+
+/** Total compute a plan needs, in 2017-GPU-days. */
+export function planCompute(plan: TrainingPlan): number {
+  return sizeOf(plan.size).computeMult * plan.data * plan.passes * GPU_DAYS_PER_TB;
+}
+
+export function planDays(state: GameState, plan: TrainingPlan): number {
+  return Math.max(1, Math.ceil(planCompute(plan) / (Math.max(1, plan.gpus) * gpuPower(state.date))));
+}
+
+/** The power bill: GPU-days actually run, times the price per GPU-day. */
+export function planCost(state: GameState, plan: TrainingPlan): number {
+  return Math.round((planCompute(plan) / gpuPower(state.date)) * powerPrice(state));
+}
+
+/** Score before the training team's bonus. */
+export function planBaseScore(state: GameState, plan: TrainingPlan): number {
+  const work = sizeOf(plan.size).computeMult * plan.data * effectivePasses(plan.passes);
+  const ml = 1 + 0.08 * (mlLevel(state) - 1);
+  return 6 * Math.max(1, work) ** 0.3 * algorithmMult(state) * ml;
 }
 
 /** How much the training team adds, from their average effort per day. */
@@ -425,50 +568,45 @@ export function teamBonus(avgEffort: number): number {
   return 1 + Math.min(0.5, avgEffort * 0.03);
 }
 
-/** How aligned a model is: alignment research measured against how capable the model is. */
-export function modelAlignment(alignmentResearch: number, score: number, bonus = 0): number {
-  const base = (100 * alignmentResearch) / (alignmentResearch + score * 0.5 + 1e-9);
-  return Math.round(Math.max(0, Math.min(100, base + bonus)));
+export function estimateScore(state: GameState, plan: TrainingPlan): number {
+  return planBaseScore(state, plan) * teamBonus(effort(state).training);
 }
 
-export function trainingCost(gpus: number, days: number): number {
-  return gpus * days * POWER_COST_PER_GPU_DAY;
-}
-
-export function estimateScore(state: GameState, days: number): number {
-  return modelScore(state.gpus * days * gpuPower(state.date), state.data, algorithmMult(state)) * teamBonus(effort(state).training);
-}
-
-export function whyNotTrain(state: GameState, days: number): string | null {
+export function whyNotTrain(state: GameState, plan: TrainingPlan): string | null {
+  const size = sizeOf(plan.size);
   if (state.training) return "A training run is already in progress.";
   if (effort(state).training <= 0) return "Put someone on model training first.";
-  if (state.gpus <= 0) return "You have no GPUs.";
-  if (state.cash < trainingCost(state.gpus, days)) return "Not enough cash for the power bill.";
+  if (plan.gpus < 1 || plan.gpus > state.gpus) return "You don't have that many GPUs.";
+  if (plan.gpus < size.minGpus) return `A ${size.name} model needs at least ${size.minGpus.toLocaleString()} GPUs.`;
+  if (plan.data <= 0 || plan.data > state.data + 1e-9) return "You don't have that much data.";
+  if (plan.passes < 1 || plan.passes > MAX_PASSES) return `Between 1 and ${MAX_PASSES} passes.`;
+  if (state.cash < planCost(state, plan)) return "Not enough cash for the power bill.";
   return null;
 }
 
-export function startTraining(state: GameState, days: number): GameState {
-  if (whyNotTrain(state, days)) return state;
+export function startTraining(state: GameState, plan: TrainingPlan): GameState {
+  if (whyNotTrain(state, plan)) return state;
   const prefix = state.companyName.split(/\s+/)[0] || "Model";
   const name = `${prefix}-${state.models.length + 1}`;
+  const days = planDays(state, plan);
   return {
     ...state,
-    cash: state.cash - trainingCost(state.gpus, days),
+    cash: state.cash - planCost(state, plan),
     training: {
       name,
-      gpus: state.gpus,
+      plan,
       days,
       daysLeft: days,
-      baseScore: modelScore(state.gpus * days * gpuPower(state.date), state.data, algorithmMult(state)),
-      alignBonus: algorithmAlignBonus(state),
+      baseScore: planBaseScore(state, plan),
+      alignment: expectedAlignment(state),
+      risk: misalignRisk(state),
       teamEffort: 0,
     },
-    news: addNews(state, `Training run ${name} started on ${state.gpus} GPUs.`),
+    news: addNews(state, `Training run ${name} started: a ${sizeOf(plan.size).name.toLowerCase()} model on ${plan.gpus} GPUs, about ${days} days.`),
   };
 }
 
 export function whyNotBuyGpus(state: GameState, count: number): string | null {
-  if (state.training) return "Can't add GPUs during a training run.";
   if (state.cash < gpuPrice(state.date) * count) return "Not enough cash.";
   return null;
 }
@@ -478,8 +616,8 @@ export function buyGpus(state: GameState, count: number): GameState {
   return { ...state, cash: state.cash - gpuPrice(state.date) * count, gpus: state.gpus + count };
 }
 
-export function bestModel(state: GameState): Model | null {
-  return state.models.reduce<Model | null>((best, m) => (!best || m.score > best.score ? m : best), null);
+export function bestModel(state: GameState, releasedOnly = false): Model | null {
+  return state.models.reduce<Model | null>((best, m) => ((!releasedOnly || m.released) && (!best || m.score > best.score) ? m : best), null);
 }
 
 export function rivalModel(rival: Rival, date: string): { name: string; score: number } {
@@ -497,9 +635,10 @@ export function releaseModel(state: GameState, modelId: number): GameState {
   const m = state.models.find((x) => x.id === modelId);
   if (!m || m.released) return state;
   const boost = 8 + 14 * Math.min(2, m.score / bestRivalScore(state));
-  const trust = m.alignment < 50 ? -Math.round((50 - m.alignment) / 4) : m.alignment >= 75 ? 3 : 0;
-  const text =
-    trust < 0
+  const trust = m.misaligned ? -15 : m.alignment < 50 ? -Math.round((50 - m.alignment) / 4) : m.alignment >= 75 ? 3 : 0;
+  const text = m.misaligned
+    ? `${m.name} is out, and it is doing things nobody asked for. Users are alarmed, and so are regulators.`
+    : trust < 0
       ? `${m.name} is out, and users already have it saying awful things. Public trust falls.`
       : trust > 0
         ? `${state.companyName} released ${m.name}. Reviewers call it both impressive and well behaved.`
@@ -509,7 +648,7 @@ export function releaseModel(state: GameState, modelId: number): GameState {
     models: state.models.map((x) => (x.id === modelId ? { ...x, released: true } : x)),
     hype: Math.min(100, state.hype + boost),
     publicTrust: Math.max(0, Math.min(100, state.publicTrust + trust)),
-    scrutiny: Math.min(100, state.scrutiny + 2),
+    scrutiny: Math.min(100, state.scrutiny + (m.misaligned ? 10 : 2)),
     news: addNews(state, text),
   };
 }
@@ -523,9 +662,11 @@ export function currentOffer(state: GameState): Offer {
   const round = ROUNDS[state.fundingStage];
   if (!round) return { blocked: "You've raised every round. Investors are waiting for superintelligence." };
   if (state.raising) return { blocked: `${ROUNDS[state.raising.round].name} is closing.` };
-  const best = bestModel(state);
+  const best = bestModel(state, true);
   if (!best || best.score < round.minScore)
-    return { blocked: `Investors want to see a model scoring at least ${round.minScore}. Your best is ${best ? best.score.toFixed(0) : "nothing yet"}.` };
+    return {
+      blocked: `Investors want to see a released model scoring at least ${round.minScore}. Your best released model is ${best ? best.score.toFixed(0) : "nothing yet"}.`,
+    };
   const pitch = 1 + Math.min(0.3, effort(state).fundraising * 0.03);
   const valuation = round.baseValuation * (best.score / round.minScore) ** 0.8 * (0.5 + state.hype / 100) * pitch;
   return { round: state.fundingStage, amount: valuation * round.stake, valuation, stake: round.stake };
@@ -573,7 +714,10 @@ export function tick(state: GameState): GameState {
 
   // steady work
   next.data = state.data + r.data;
-  next.alignment = state.alignment + r.alignment;
+  next.mlXp = state.mlXp + r.mlXp;
+  next.alignXp = state.alignXp + r.alignXp;
+  if (levelFromXp(next.mlXp) > levelFromXp(state.mlXp)) next.news = addNews(next, `ML research reached level ${levelFromXp(next.mlXp)}.`);
+  if (levelFromXp(next.alignXp) > levelFromXp(state.alignXp)) next.news = addNews(next, `Alignment research reached level ${levelFromXp(next.alignXp)}.`);
   next.hype = Math.max(0, Math.min(100, state.hype + r.hype));
 
   // ML research projects
@@ -602,17 +746,27 @@ export function tick(state: GameState): GameState {
     if (run.daysLeft > 0) next.training = run;
     else {
       const score = run.baseScore * teamBonus(run.teamEffort / run.days);
+      let roll: number;
+      [roll, next.seed] = rand(next.seed);
+      const misaligned = roll < run.risk;
       const model: Model = {
         id: next.models.length + 1,
         name: run.name,
         score,
-        alignment: modelAlignment(next.alignment, score, run.alignBonus),
+        alignment: misaligned ? Math.min(run.alignment, 5 + Math.round(roll * 100) % 20) : run.alignment,
         trainedOn: date,
         released: false,
+        misaligned,
+        size: run.plan.size,
       };
       next.models = [model, ...next.models];
       next.training = null;
-      next.news = addNews(next, `Training finished: ${model.name} scores ${model.score.toFixed(0)}.`);
+      next.news = addNews(
+        next,
+        misaligned
+          ? `Training finished: ${model.name} scores ${model.score.toFixed(0)}, but your red team says it is misaligned.`
+          : `Training finished: ${model.name} scores ${model.score.toFixed(0)}.`,
+      );
     }
   }
 
@@ -657,4 +811,27 @@ export function tick(state: GameState): GameState {
   if (date.endsWith("-01")) next.cash = next.cash - monthlyCosts(next).total;
 
   return next;
+}
+
+// ---------- Objectives ----------
+
+export interface Objective {
+  id: string;
+  text: string;
+  hint: string;
+}
+
+const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
+  { id: "train", text: "Train your first model", hint: "Set up a training run in AI Models.", done: (s) => s.models.length > 0 },
+  { id: "release", text: "Release a model", hint: "Release it from AI Models. Investors only look at released models.", done: (s) => s.models.some((m) => m.released) },
+  { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet in Investors. You need someone on fundraising.", done: (s) => s.fundingStage >= 1 },
+  { id: "algorithm", text: "Discover an algorithm", hint: "Run an ML research project in Team & Work.", done: (s) => s.algorithms.length > 0 },
+  { id: "seriesA", text: "Raise a Series A", hint: "Investors want a released model scoring 80 or more.", done: (s) => s.fundingStage >= 2 },
+  { id: "deploy", text: `Deploy a model in your own research`, hint: `Any model scoring ${DEPLOY_MIN_SCORE} or more can help your researchers.`, done: (s) => s.deployedModelId !== null },
+];
+
+/** The first objective not yet done, or null when all are. */
+export function currentObjective(state: GameState): Objective | null {
+  const o = OBJECTIVES.find((x) => !x.done(state));
+  return o ? { id: o.id, text: o.text, hint: o.hint } : null;
 }

@@ -18,6 +18,7 @@ type Screen =
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
   const [lastStartId, setLastStartId] = useState(STARTS[0].id);
+  const [run, setRun] = useState(0); // changes on restart so the game screen starts fresh
   // Re-read the save each time the home screen shows, so Continue reflects the latest autosave.
   const saved = screen.name === "home" || screen.name === "setup" ? loadGame() : null;
 
@@ -61,10 +62,15 @@ export function App() {
     case "game":
       return (
         <GameScreen
+          key={run}
           start={screen.start}
           initialGame={screen.game}
           resumed={screen.resumed}
           onQuit={() => setScreen({ name: "home" })}
+          onRestart={(founder, company) => {
+            setRun((n) => n + 1);
+            setScreen({ name: "game", start: screen.start, game: createGame(screen.start, founder, company), resumed: false });
+          }}
         />
       );
   }
