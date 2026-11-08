@@ -177,6 +177,13 @@ h1, h2, h3, h4 { font-family: var(--f-display); font-weight: 600; letter-spacing
 .slider input { width: 9rem; accent-color: #1f3a4d; }
 .slider-val { width: 3.2em; text-align: right; font-size: 13px; color: #4b5a66; }
 .set-note { margin: 14px 0 0; font-size: 13px; color: #6d7d88; }
+.credits { padding: 10px 0; display: flex; flex-direction: column; gap: 14px; }
+.credits dl { margin: 0; display: flex; flex-direction: column; }
+.credits dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #e6ecf0; }
+.credits dt { color: #6d7d88; font-size: 14px; }
+.credits dd { margin: 0; font-weight: 600; font-size: 15px; text-align: right; }
+.credits h3 { margin: 6px 0 0; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #6d7d88; }
+.credits-dedication { margin: 0; font-style: italic; font-size: 15px; line-height: 1.5; }
 .keys { border-collapse: collapse; width: 100%; margin-top: 8px; }
 .keys td { padding: 9px 0; border-bottom: 1px solid #e6ecf0; font-size: 15px; }
 .keys td:first-child { width: 9rem; }

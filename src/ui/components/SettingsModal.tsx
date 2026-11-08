@@ -1,7 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { resetSettings, updateSettings, useSettings, type Autosave, type DateFormat, type Theme } from "../settings";
 
-const TABS = ["General", "Audio", "Visual", "Controls", "Mods"] as const;
+const TABS = ["General", "Audio", "Visual", "Controls", "Mods", "Credits"] as const;
+
+const CREDITS: [string, string][] = [
+  ["Founder", "Philip Crichton"],
+  ["Cofounder", "Mo Rakah"],
+  ["Programming", "Claude Opus 5.5 High"],
+  ["Design", "Claude Opus 5.5 High"],
+  ["Music", "Claude Opus 5.5 High"],
+];
 type Tab = (typeof TABS)[number];
 
 const KEYS: [string, string][] = [
@@ -170,6 +178,21 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   for the Steam version.
                 </p>
                 <button id="mods-browse" className="set-btn" disabled>Browse mods · coming soon</button>
+              </div>
+            )}
+
+            {tab === "Credits" && (
+              <div className="credits">
+                <dl>
+                  {CREDITS.map(([role, name]) => (
+                    <div key={role}>
+                      <dt>{role}</dt>
+                      <dd>{name}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <h3>Dedications</h3>
+                <p className="credits-dedication">Dedicated to Michael Glazerman, who always believed in me, and Lev Lee, who never believed in me.</p>
               </div>
             )}
           </div>
