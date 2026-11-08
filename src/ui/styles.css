@@ -639,6 +639,9 @@ kbd {
 .farm-list .good { color: var(--good); }
 .marker-farm { fill: var(--signal); stroke: var(--ink); stroke-width: 1.5; opacity: 0.85; }
 
+.feature-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.feature-chips .ctag { font-size: 10px; }
+
 /* ---------- Themes (Settings → Visual) ---------- */
 html[data-theme="light"] {
   --ink: #e9eef0; --panel: #f8faf9; --panel-2: #eef2f1; --edge: #c9d3d2;

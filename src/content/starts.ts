@@ -36,7 +36,7 @@ export interface StartCondition {
 export const STARTS: StartCondition[] = [
   {
     id: "garage",
-    name: "Garage Lab",
+    name: "Silicon Startup",
     tagline: "Six people, a rack of GPUs and a hunch that this paper changes everything.",
     difficulty: "Normal",
     startDate: "2017-06-12",
@@ -57,7 +57,7 @@ export const STARTS: StartCondition[] = [
     briefingTitle: "A paper nobody is talking about",
     briefing: [
       "This morning Moodol, the search giant, quietly published a paper describing a new neural network design it calls the transformer. Most of the industry has filed it under 'interesting'. {founder} read it three times before breakfast.",
-      "{company} is a six-person lab working out of a converted garage in San Francisco. You have a small seed round, sixteen GPUs and roughly two years of runway if nothing goes wrong.",
+      "{company} is a six-person lab working out of a cramped startup office in San Francisco. You have a small seed round, sixteen GPUs and roughly two years of runway if nothing goes wrong.",
       "Your secret weapon is Ivan Sevinchi, your chief scientist and the most gifted ML researcher {founder} has ever met. He has been sketching on the whiteboard since dawn and won't say what he's seen.",
       "Daniel Markovich, your president, runs everything else: the pitch decks, the press and the hiring. Your first job together is simple. Train a model, release it, and show the world what this paper can do.",
       "Nobody in government knows your name. Nobody in the press does either. That will not last if you are right about what comes next.",

@@ -3,6 +3,7 @@ import { TASKS, type TaskId } from "../../content/tasks";
 import {
   algorithmMult,
   algorithmRiskMult,
+  describeAlgorithm,
   alignLevel,
   levelPerkText,
   misalignRisk,
@@ -97,15 +98,7 @@ function Codex({ game, field, title, summary }: { game: GameState; field: Field;
                 <>
                   <span className="board-name">{a.name}</span>
                   <span className="muted small">{a.description}</span>
-                  <span className="mono small">
-                    {[
-                      a.scoreMult && `models ×${a.scoreMult}`,
-                      a.alignBonus && `${a.alignBonus > 0 ? "+" : ""}${a.alignBonus}% alignment`,
-                      a.riskMult && `risk ×${a.riskMult}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
+                  <span className="mono small">{describeAlgorithm(a)}</span>
                 </>
               ) : (
                 <span className="codex-unknown">Undiscovered</span>

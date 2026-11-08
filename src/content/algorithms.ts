@@ -12,11 +12,26 @@ export interface Algorithm {
   scoreMult?: number; // multiplies model score
   alignBonus?: number; // added to model alignment (percentage points)
   riskMult?: number; // multiplies the chance a model comes out misaligned
+  smallMult?: number; // multiplies the score of Small and Medium models
+  serveMult?: number; // each GPU serves this many times more users
+  feature?: boolean; // a product feature: built into models trained after it, drives demand
+  demandMult?: number; // (features) multiplies demand for models that have it
+  revenueMult?: number; // (features) multiplies money per user
+  starting?: boolean; // every lab starts with it
   description: string;
 }
 
 export const ALGORITHMS: Algorithm[] = [
   // ML
+  { id: "transformer", field: "ml", name: "Transformer architecture", rarity: "common", starting: true, description: "Attention is all you need. Every lab starts here." },
+  { id: "int8", field: "ml", name: "Low-precision inference", rarity: "common", serveMult: 1.4, description: "Run models in 8 bits. Each GPU serves more people." },
+  { id: "voice", field: "ml", name: "Voice mode", rarity: "common", feature: true, demandMult: 1.1, description: "Talk to it out loud. People use it in the car." },
+  { id: "distill", field: "ml", name: "Distillation", rarity: "uncommon", smallMult: 1.4, description: "Big models teach small ones. Small and medium models get much smarter." },
+  { id: "specdec", field: "ml", name: "Speculative decoding", rarity: "uncommon", serveMult: 1.5, description: "A tiny model guesses, the big one checks. Faster answers, more users per GPU." },
+  { id: "tools", field: "ml", name: "Tool use", rarity: "uncommon", feature: true, demandMult: 1.15, revenueMult: 1.2, description: "Models can search, calculate and call APIs." },
+  { id: "vision", field: "ml", name: "Multimodal vision", rarity: "uncommon", feature: true, demandMult: 1.2, description: "Models can see pictures and documents." },
+  { id: "memory", field: "ml", name: "Long-term memory", rarity: "rare", feature: true, demandMult: 1.3, description: "It remembers you between conversations. People come back every day." },
+  { id: "agents", field: "ml", name: "Agentic AI", rarity: "rare", feature: true, demandMult: 1.5, revenueMult: 1.5, riskMult: 1.1, description: "Models that take actions on their own for hours. Businesses pay a lot for it." },
   { id: "warmup", field: "ml", name: "Learning-rate warmup", rarity: "common", scoreMult: 1.1, description: "Start slow, then speed up. Training stops blowing up." },
   { id: "tokenizer", field: "ml", name: "Better tokenizer", rarity: "common", scoreMult: 1.1, description: "Chops text into smarter pieces." },
   { id: "mixed", field: "ml", name: "Mixed precision", rarity: "common", scoreMult: 1.12, description: "Half the bits, nearly the same answers, twice the speed." },
@@ -24,12 +39,12 @@ export const ALGORITHMS: Algorithm[] = [
   { id: "clipping", field: "ml", name: "Gradient clipping", rarity: "common", scoreMult: 1.08, description: "Keeps one bad batch from wrecking a week of training." },
   { id: "scaling", field: "ml", name: "Scaling laws", rarity: "uncommon", scoreMult: 1.25, description: "Predict how good a model will be before you train it." },
   { id: "rotary", field: "ml", name: "Rotary position encoding", rarity: "uncommon", scoreMult: 1.2, description: "Models finally understand word order properly." },
-  { id: "moe", field: "ml", name: "Mixture of experts", rarity: "uncommon", scoreMult: 1.3, description: "Only wake up the parts of the model you need." },
+  { id: "moe", field: "ml", name: "Mixture of experts", rarity: "uncommon", scoreMult: 1.3, serveMult: 2, description: "Only wake up the parts of the model you need." },
   { id: "instruct", field: "ml", name: "Instruction tuning", rarity: "uncommon", scoreMult: 1.2, alignBonus: 5, description: "Teach the model to follow instructions instead of rambling." },
   { id: "flash", field: "ml", name: "Fused attention kernels", rarity: "uncommon", scoreMult: 1.25, description: "Rewrite attention to stop wasting memory." },
   { id: "cot", field: "ml", name: "Chain of thought", rarity: "rare", scoreMult: 1.5, description: "Let the model think out loud before answering." },
   { id: "synthetic", field: "ml", name: "Synthetic data", rarity: "rare", scoreMult: 1.4, description: "The model writes its own homework. Surprisingly, it works." },
-  { id: "longctx", field: "ml", name: "Long context", rarity: "rare", scoreMult: 1.4, description: "Read a whole book at once." },
+  { id: "longctx", field: "ml", name: "Long context", rarity: "rare", scoreMult: 1.4, feature: true, demandMult: 1.2, description: "Read a whole book at once." },
   { id: "reasoning", field: "ml", name: "Reasoning by reinforcement", rarity: "legendary", scoreMult: 2.0, riskMult: 1.2, description: "Reward the model for getting hard problems right and it learns to reason." },
   { id: "ivan", field: "ml", name: "What Ivan saw", rarity: "legendary", scoreMult: 2.5, riskMult: 1.5, description: "Nobody else fully understands it. It works terrifyingly well." },
 

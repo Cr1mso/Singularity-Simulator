@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FARM_BY_KIND, FARM_SITES, FARMS } from "../../content/farms";
-import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES, REVENUE_PER_GPU_DAY } from "../../content/funding";
+import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../content/funding";
+import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import {
   algorithmMult,
   alignLevel,
@@ -16,6 +17,9 @@ import {
   modelDemand,
   modelProfit,
   modelServed,
+  gpusToServe,
+  revenuePerUser,
+  usersPerGpu,
   setServing,
   whyNotRelease,
   type Model,
@@ -223,7 +227,7 @@ export function ModelsView({ game, update }: Props) {
           ) : (
             <table className="tbl">
               <thead>
-                <tr><th>Model</th><th>Intelligence</th><th>Alignment</th><th>Users (GPUs)</th><th>Profit/day</th><th /></tr>
+                <tr><th>Model</th><th>Intelligence</th><th>Alignment</th><th>Users</th><th>Profit/day</th><th /></tr>
               </thead>
               <tbody>
                 {game.models.map((m) => (
@@ -233,13 +237,14 @@ export function ModelsView({ game, update }: Props) {
             </table>
           )}
           <p className="muted small">
-            To release a model, set aside GPUs to serve it. Demand depends on how good it is next to rival models, your hype and the size of the AI economy,
-            which keeps growing. Users pay ${REVENUE_PER_GPU_DAY} per GPU-day they use, minus power. Releases also grow the AI economy and your brand. Investors
-            only look at released models. Alignment is the chance a model doesn't do something dangerous in public: the more people use it, the higher it needs to
+            To release a model, set aside GPUs to serve it. Demand is counted in users: everyone using AI picks a model, and most go to the smartest one, so a
+            better rival model takes most of your users. Bigger models and features like memory or agents pull more users; smaller models serve far more
+            people per GPU. Each user brings in about 3 cents a day (more with some features), minus the power for your GPUs. Releases also bring more people
+            to AI and build your brand. Investors only look at released models. Alignment is the chance a model doesn't do something dangerous in public: the more people use it, the higher it needs to
             be, and the smarter the model, the worse an incident. Models can also work in your own research, which starts to really help at around 100 to 150
             intelligence.
           </p>
-          <p className="muted small">The AI economy is {game.aiEconomy.toFixed(2)}× its mid-2017 size.</p>
+          <p className="muted small">{fmtUsers(game.aiUsers * 1e6)} people use AI today, and the number keeps growing.</p>
         </section>
 
         <section className="side-card pv-wide">
@@ -263,10 +268,11 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
   const demand = modelDemand(game, m);
   const free = Math.max(0, freeGpus(game));
   const [pick, setPick] = useState<number | null>(null);
-  const releaseGpus = Math.max(1, Math.min(free, pick ?? Math.ceil(demand)));
+  const need = gpusToServe(game, m);
+  const releaseGpus = Math.max(1, Math.min(free, pick ?? need));
   const why = whyNotRelease(game, m.id, releaseGpus);
   const deployWhy = whyNotDeploy(game, m.id);
-  const step = Math.max(1, Math.round(Math.max(m.serving, demand) / 10));
+  const step = Math.max(1, Math.round(Math.max(m.serving, need) / 10));
   const profit = modelProfit(game, m);
   return (
     <tr>
@@ -274,6 +280,13 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
         {m.name} <span className="muted small">{SIZE_NAME[m.size] ?? ""}</span>
         {m.misaligned && <span className="badge-bad">Misaligned</span>}
         {game.deployedModelId === m.id && <span className="badge-on">In research</span>}
+        {m.features.length > 0 && (
+          <span className="feature-chips">
+            {m.features.map((id) => (
+              <span key={id} className="ctag">{ALGORITHM_BY_ID[id]?.name}</span>
+            ))}
+          </span>
+        )}
       </td>
       <td className="mono">{m.score.toFixed(0)}</td>
       <td className="mono">
@@ -290,12 +303,17 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
       <td className="mono small">
         {m.released ? (
           <>
-            {modelServed(game, m).toFixed(0)} served of {m.serving}
+            {fmtUsers(modelServed(game, m))} of {fmtUsers(demand)} users
             <br />
-            <span className="muted">demand {demand.toFixed(0)}</span>
+            <span className="muted">
+              {m.serving} GPUs · need {need} · {fmtUsers(usersPerGpu(game, m))}/GPU
+            </span>
           </>
         ) : (
-          <span className="muted">demand ~{demand.toFixed(0)}</span>
+          <span className="muted">
+            ~{fmtUsers(demand)} users · {need} GPUs
+            <br />{(revenuePerUser(m) * 100).toFixed(1)}¢ per user a day
+          </span>
         )}
       </td>
       <td className={`mono ${m.released && profit < 0 ? "bad" : ""}`}>{m.released ? `$${Math.round(profit).toLocaleString()}` : ""}</td>
@@ -322,4 +340,11 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
       </td>
     </tr>
   );
+}
+
+function fmtUsers(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K`;
+  return Math.round(n).toString();
 }

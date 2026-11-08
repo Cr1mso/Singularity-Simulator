@@ -1,6 +1,6 @@
 // Server farms: the way to get more GPUs. Each takes time to set up, then adds its GPUs for good and
 // costs upkeep every month. Prices follow the GPU price of the day, with a bulk discount for bigger sites.
-export type FarmKind = "closet" | "rack" | "farm" | "hyperscale" | "gigawatt";
+export type FarmKind = "closet" | "rack" | "farm" | "hyperscale" | "gigawatt" | "supercluster";
 
 export interface FarmDef {
   kind: FarmKind;
@@ -19,6 +19,7 @@ export const FARMS: FarmDef[] = [
   { kind: "farm", name: "Server farm", gpus: 512, priceMult: 0.9, buildCost: 1_000_000, days: 60, upkeep: 50_000, description: "Your own building full of GPUs." },
   { kind: "hyperscale", name: "Hyperscale campus", gpus: 4_096, priceMult: 0.82, buildCost: 20_000_000, days: 150, upkeep: 400_000, description: "Several warehouses and a substation." },
   { kind: "gigawatt", name: "Gigawatt site", gpus: 32_768, priceMult: 0.75, buildCost: 400_000_000, days: 300, upkeep: 3_000_000, description: "A power plant's worth of compute in the desert." },
+  { kind: "supercluster", name: "Supercluster", gpus: 262_144, priceMult: 0.7, buildCost: 3_000_000_000, days: 450, upkeep: 20_000_000, description: "A city-sized machine with its own power stations. For the endgame." },
 ];
 
 export const FARM_BY_KIND = Object.fromEntries(FARMS.map((f) => [f.kind, f])) as Record<FarmKind, FarmDef>;

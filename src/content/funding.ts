@@ -28,26 +28,30 @@ export interface ModelSize {
   name: string;
   computeMult: number; // compute per TB relative to Small
   minGpus: number;
+  usersPerGpu: number;
+  demandMult: number;
 }
 
 export const MODEL_SIZES: ModelSize[] = [
-  { id: "s", name: "Small", computeMult: 1, minGpus: 1 },
-  { id: "m", name: "Medium", computeMult: 4, minGpus: 32 },
-  { id: "l", name: "Large", computeMult: 16, minGpus: 256 },
-  { id: "xl", name: "Huge", computeMult: 64, minGpus: 2048 },
-  { id: "xxl", name: "Giant", computeMult: 256, minGpus: 16384 },
+  // usersPerGpu: people one 2017 GPU can serve in a day. demandMult: bigger models feel better to use.
+  { id: "s", name: "Small", computeMult: 1, minGpus: 1, usersPerGpu: 4000, demandMult: 0.6 },
+  { id: "m", name: "Medium", computeMult: 4, minGpus: 32, usersPerGpu: 2000, demandMult: 0.8 },
+  { id: "l", name: "Large", computeMult: 16, minGpus: 256, usersPerGpu: 900, demandMult: 1 },
+  { id: "xl", name: "Huge", computeMult: 64, minGpus: 2048, usersPerGpu: 350, demandMult: 1.15 },
+  { id: "xxl", name: "Giant", computeMult: 256, minGpus: 16384, usersPerGpu: 120, demandMult: 1.3 },
 ];
 
 export const GPU_DAYS_PER_TB = 25; // 2017-GPU-days to pass one TB through a Small model once
 export const MAX_PASSES = 4; // how many times a run can go over its data
 
 /** Incidents: daily chance ≈ users served (GPUs) × (1 − alignment)² × this. */
-export const INCIDENT_RATE = 0.005;
+export const INCIDENT_RATE = 0.09; // per square root of millions of users served, per day, at zero alignment
 
 // Serving released models.
-export const GPUS_PER_ECONOMY = 50; // GPUs of total demand per unit of AI economy (1 = mid-2017)
-export const REVENUE_PER_GPU_DAY = 60; // dollars users pay per GPU-day of a model they use
-export const ECONOMY_GROWTH = 0.45; // the AI economy grows this much a year on its own
+export const AI_USERS_2017 = 2; // millions of people using AI chat in mid-2017
+export const AI_USERS_GROWTH = 0.45; // more people use AI every year, on top of each release
+export const REVENUE_PER_USER_DAY = 0.03; // dollars a typical user brings in per day (free and paid together)
+export const DEMAND_EXPONENT = 3; // how strongly users flock to the smartest model: most go to the best one
 
 // ---------- Stock ----------
 

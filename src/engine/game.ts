@@ -22,10 +22,11 @@ import {
   OWN_POWER_DISCOUNT,
   POWER_COST_PER_GPU_DAY,
   ROUNDS,
-  ECONOMY_GROWTH,
+  AI_USERS_2017,
+  AI_USERS_GROWTH,
+  DEMAND_EXPONENT,
+  REVENUE_PER_USER_DAY,
   INCIDENT_RATE,
-  GPUS_PER_ECONOMY,
-  REVENUE_PER_GPU_DAY,
   STARTING_POOL,
   POOL_STEP,
   MAX_POOL,
@@ -82,6 +83,7 @@ export interface Model {
   trainedOn: string; // ISO date
   released: boolean;
   misaligned: boolean; // quietly wants something other than what you meant
+  features: string[]; // feature algorithms built in when it was trained
   size: string; // ModelSize id
   serving: number; // GPUs set aside to serve users, once released
 }
@@ -101,6 +103,7 @@ export interface TrainingRun {
   baseScore: number; // score before the training team's bonus, fixed when the run starts
   alignment: number; // expected alignment, fixed when the run starts
   risk: number; // chance the model comes out misaligned
+  features: string[]; // features it will have
   teamEffort: number; // total training effort so far
 }
 
@@ -132,7 +135,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export interface GameState {
   startId: string;
@@ -146,7 +149,7 @@ export interface GameState {
   publicTrust: number; // 0–100
   scrutiny: number; // 0–100
   hype: number; // 0–100
-  aiEconomy: number; // size of the AI economy, 1 = mid-2017; grows over time and with every release
+  aiUsers: number; // millions of people using AI; grows over time and with every release
   revenueToday: number; // what your released models earned yesterday, after serving power
   data: number; // terabytes of training data
   xp: Record<TaskId, number>; // accumulated work on each task, sets its level
@@ -307,7 +310,7 @@ export function createGame(
     publicTrust: start.publicTrust,
     scrutiny: start.scrutiny,
     hype: 10,
-    aiEconomy: 1,
+    aiUsers: AI_USERS_2017,
     revenueToday: 0,
     data: 5,
     xp: mapTasks(() => 0),
@@ -321,7 +324,7 @@ export function createGame(
     eliteTask,
     eliteXp,
     candidates: [],
-    algorithms: [],
+    algorithms: ALGORITHMS.filter((a) => a.starting).map((a) => a.id),
     models: [],
     deployedModelId: null,
     training: null,
@@ -857,9 +860,19 @@ function pickAlgorithm(state: GameState, field: Field, roll1: number, roll2: num
   return pool[Math.floor(roll2 * pool.length)];
 }
 
-function describeAlgorithm(a: Algorithm): string {
+/** Product of one multiplier over every algorithm you've discovered. */
+function algoProduct(state: GameState, key: "smallMult" | "serveMult"): number {
+  return state.algorithms.reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.[key] ?? 1), 1);
+}
+
+export function describeAlgorithm(a: Algorithm): string {
   const parts: string[] = [];
+  if (a.starting) parts.push("the foundation everything else builds on");
   if (a.scoreMult) parts.push(`models ${Math.round((a.scoreMult - 1) * 100)}% stronger`);
+  if (a.smallMult) parts.push(`small and medium models ${Math.round((a.smallMult - 1) * 100)}% stronger`);
+  if (a.serveMult) parts.push(`each GPU serves ${a.serveMult}× the users`);
+  if (a.demandMult) parts.push(`feature: ${Math.round((a.demandMult - 1) * 100)}% more demand for new models`);
+  if (a.revenueMult) parts.push(`${Math.round((a.revenueMult - 1) * 100)}% more money per user`);
   if (a.alignBonus) parts.push(`${a.alignBonus > 0 ? "+" : ""}${a.alignBonus}% alignment`);
   if (a.riskMult) parts.push(`misalignment risk ${a.riskMult < 1 ? "down" : "up"} ${Math.round(Math.abs(1 - a.riskMult) * 100)}%`);
   return parts.join(", ");
@@ -912,7 +925,8 @@ export function planCost(state: GameState, plan: TrainingPlan): number {
 export function planBaseScore(state: GameState, plan: TrainingPlan): number {
   const work = sizeOf(plan.size).computeMult * plan.data * effectivePasses(plan.passes);
   const ml = 1 + 0.08 * (mlLevel(state) - 1);
-  return 6 * Math.max(1, work) ** 0.3 * algorithmMult(state) * ml;
+  const small = plan.size === "s" || plan.size === "m" ? algoProduct(state, "smallMult") : 1;
+  return 6 * Math.max(1, work) ** 0.3 * algorithmMult(state) * ml * small;
 }
 
 /** How much the training team adds, from their average effort per day. */
@@ -952,6 +966,7 @@ export function startTraining(state: GameState, plan: TrainingPlan): GameState {
       baseScore: planBaseScore(state, plan),
       alignment: expectedAlignment(state),
       risk: misalignRisk(state),
+      features: state.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.feature),
       teamEffort: 0,
     },
     news: addNews(state, `Training run ${name} started: a ${sizeOf(plan.size).name.toLowerCase()} model on ${plan.gpus} GPUs, about ${days} days.`),
@@ -1019,29 +1034,55 @@ export function freeGpus(state: GameState): number {
   return state.gpus - serving - (state.training ? state.training.plan.gpus : 0);
 }
 
-/** GPUs' worth of demand for a model: its share of the AI economy, against rival models and your other releases. */
+// Demand is counted in users. Each user brings in money every day; each GPU can serve a number of users
+// that depends on the model's size, how fast GPUs are now, and your serving algorithms.
+
+/** Users one GPU can serve per day for this model. */
+export function usersPerGpu(state: GameState, m: Model): number {
+  return sizeOf(m.size).usersPerGpu * gpuPower(state.date) * algoProduct(state, "serveMult");
+}
+
+function featureMult(m: Model, key: "demandMult" | "revenueMult"): number {
+  return m.features.reduce((x, id) => x * (ALGORITHM_BY_ID[id]?.[key] ?? 1), 1);
+}
+
+/** How strongly a model pulls users: intelligence matters most, then size and features. */
+function appeal(m: Model): number {
+  return m.score ** DEMAND_EXPONENT * sizeOf(m.size).demandMult * featureMult(m, "demandMult");
+}
+
+/** Rival products gain features too as the race goes on. */
+function rivalAppeal(state: GameState, r: Rival): number {
+  return rivalModel(state, r).score ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state));
+}
+
+/** Users who would use this model each day: its share of everyone using AI, against your other releases and every rival. */
 export function modelDemand(state: GameState, model: Model): number {
-  if (!model.released && model.serving === 0) {
-    // what demand would be if released now
-    model = { ...model, released: true };
-  }
-  const pull = (score: number) => score ** 2;
   const live = state.models.filter((m) => m.released || m.id === model.id);
-  const total = live.reduce((n, m) => n + pull(m.score), 0) + visibleRivals(state).reduce((n, r) => n + pull(rivalModel(state, r).score), 0);
-  const share = pull(model.score) / Math.max(1, total);
+  const total = live.reduce((n, m) => n + appeal(m), 0) + visibleRivals(state).reduce((n, r) => n + rivalAppeal(state, r), 0);
+  const share = appeal(model) / Math.max(1, total);
   const brand = 0.5 + state.hype / 100;
   const trust = model.misaligned ? 0.4 : 1;
-  return GPUS_PER_ECONOMY * state.aiEconomy * share * brand * trust;
+  return state.aiUsers * 1e6 * share * brand * trust;
+}
+
+/** GPUs needed to serve all of a model's demand. */
+export function gpusToServe(state: GameState, m: Model): number {
+  return Math.max(1, Math.ceil(modelDemand(state, m) / usersPerGpu(state, m)));
 }
 
 /** Users actually served: limited by the GPUs you set aside. */
 export function modelServed(state: GameState, model: Model): number {
-  return Math.min(model.serving, modelDemand(state, model));
+  return Math.min(model.serving * usersPerGpu(state, model), modelDemand(state, model));
+}
+
+export function revenuePerUser(m: Model): number {
+  return REVENUE_PER_USER_DAY * featureMult(m, "revenueMult");
 }
 
 /** Money a model makes per day, after the power to run its serving GPUs. */
 export function modelProfit(state: GameState, model: Model): number {
-  return modelServed(state, model) * REVENUE_PER_GPU_DAY - model.serving * powerPrice(state);
+  return modelServed(state, model) * revenuePerUser(model) - model.serving * powerPrice(state);
 }
 
 export function whyNotRelease(state: GameState, modelId: number, gpus: number): string | null {
@@ -1062,7 +1103,7 @@ export function releaseModel(state: GameState, modelId: number, gpus: number): G
     ...state,
     models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus } : x)),
     hype: Math.min(100, state.hype + boost),
-    aiEconomy: state.aiEconomy * (1 + Math.min(0.3, m.score / 400)),
+    aiUsers: state.aiUsers * (1 + Math.min(0.2, m.score / 500)),
     scrutiny: Math.min(100, state.scrutiny + 2),
     news: addNews(state, `${state.companyName} released ${m.name} to the public.`),
   };
@@ -1074,7 +1115,7 @@ export function releaseModel(state: GameState, modelId: number, gpus: number): G
 export function incidentChance(state: GameState, m: Model): number {
   if (!m.released || m.serving === 0) return 0;
   const unaligned = 1 - m.alignment / 100;
-  return 1 - Math.exp(-modelServed(state, m) * unaligned * unaligned * INCIDENT_RATE * (m.misaligned ? 3 : 1));
+  return 1 - Math.exp(-Math.sqrt(modelServed(state, m) / 1e6) * unaligned * unaligned * INCIDENT_RATE * (m.misaligned ? 3 : 1));
 }
 
 export function incidentChanceMonthly(state: GameState, m: Model): number {
@@ -1322,6 +1363,7 @@ export function tick(state: GameState): GameState {
         size: run.plan.size,
         serving: 0,
         incidents: 0,
+        features: run.features,
       };
       next.models = [model, ...next.models];
       next.training = null;
@@ -1446,7 +1488,7 @@ export function tick(state: GameState): GameState {
   }
 
   // the AI economy grows, and your released models earn money and brand awareness
-  next.aiEconomy = state.aiEconomy * (1 + ECONOMY_GROWTH / 365);
+  next.aiUsers = state.aiUsers * (1 + AI_USERS_GROWTH / 365);
   let profit = 0;
   let served = 0;
   for (const m of state.models) {
@@ -1456,8 +1498,7 @@ export function tick(state: GameState): GameState {
   }
   next.cash += profit;
   next.revenueToday = profit;
-  next.hype = Math.min(100, next.hype + served * 0.0004);
-  next.aiEconomy += served * 0.00001;
+  next.hype = Math.min(100, next.hype + Math.sqrt(served / 1e6) * 0.01);
 
   // released models sometimes misbehave in public
   for (const m of state.models) {
@@ -1537,7 +1578,7 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
   { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet in Investors. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 },
   { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Staff. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
   { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => b.type !== "hq" && b.daysLeft === 0) },
-  { id: "discovery", text: "Make a discovery", hint: "ML and alignment research each have a small daily chance of a discovery.", reward: { cash: 200_000 }, done: (s) => s.algorithms.length > 0 },
+  { id: "discovery", text: "Make a discovery", hint: "ML and alignment research each have a small daily chance of a discovery.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
   { id: "elite", text: "Hire elite staff", hint: "Some objectives reward an elite, recruiting very rarely finds one, and you can poach from rival labs.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel"].includes(id)) || s.elites.length > 2 },
   { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
   { id: "seriesA", text: "Raise a Series A", hint: "Investors want a released model with intelligence 80 or more.", reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 },
