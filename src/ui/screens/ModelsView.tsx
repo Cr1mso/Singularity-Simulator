@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DEPLOY_MIN_SCORE, GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES, REVENUE_PER_GPU_DAY } from "../../content/funding";
+import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES, REVENUE_PER_GPU_DAY } from "../../content/funding";
 import {
   algorithmMult,
   alignLevel,
@@ -9,6 +9,8 @@ import {
   estimateScore,
   expectedAlignment,
   freeGpus,
+  incidentChanceMonthly,
+  researchBoostFor,
   modelDemand,
   modelProfit,
   modelServed,
@@ -120,7 +122,7 @@ export function ModelsView({ game, update }: Props) {
                 <div style={{ width: `${(1 - run.daysLeft / run.days) * 100}%` }} />
               </div>
               <p className="muted small">
-                {run.daysLeft} days left. Expected score ~{(run.baseScore * teamBonus(effort(game).training)).toFixed(0)}, {Math.round(run.risk * 100)}% risk of
+                {run.daysLeft} days left. Expected intelligence ~{(run.baseScore * teamBonus(effort(game).training)).toFixed(0)}, {Math.round(run.risk * 100)}% risk of
                 misalignment.
                 {effort(game).training <= 0 && <span className="why"> Paused: nobody is on model training.</span>}
               </p>
@@ -166,7 +168,7 @@ export function ModelsView({ game, update }: Props) {
               <dl className="rate-list plan-summary">
                 <div><dt>Takes</dt><dd>{planDays(game, plan).toLocaleString()} days</dd></div>
                 <div><dt>Power bill</dt><dd>{money(planCost(game, plan))}</dd></div>
-                <div><dt>Expected score</dt><dd>~{estimateScore(game, plan).toFixed(0)}</dd></div>
+                <div><dt>Expected intelligence</dt><dd>~{estimateScore(game, plan).toFixed(0)}</dd></div>
                 <div><dt>Expected alignment</dt><dd>{expectedAlignment(game)}%</dd></div>
                 <div><dt>Misalignment risk</dt><dd className={risk > 0.25 ? "why" : ""}>{Math.round(risk * 100)}%</dd></div>
               </dl>
@@ -181,7 +183,7 @@ export function ModelsView({ game, update }: Props) {
             <div><dt>Algorithm boost</dt><dd>×{algorithmMult(game).toFixed(2)}</dd></div>
             <div><dt>Training team bonus</dt><dd>×{teamBonus(effort(game).training).toFixed(2)}</dd></div>
           </dl>
-          <p className="muted small">Bigger models, more data, more passes, a higher ML level, better algorithms and a skilled training team all raise the score. More GPUs just make it faster.</p>
+          <p className="muted small">Bigger models, more data, more passes, a higher ML level, better algorithms and a skilled training team all raise intelligence. More GPUs just make it faster.</p>
         </section>
 
         <section className="side-card pv-wide">
@@ -191,7 +193,7 @@ export function ModelsView({ game, update }: Props) {
           ) : (
             <table className="tbl">
               <thead>
-                <tr><th>Model</th><th>Score</th><th>Alignment</th><th>Users (GPUs)</th><th>Profit/day</th><th /></tr>
+                <tr><th>Model</th><th>Intelligence</th><th>Alignment</th><th>Users (GPUs)</th><th>Profit/day</th><th /></tr>
               </thead>
               <tbody>
                 {game.models.map((m) => (
@@ -203,7 +205,9 @@ export function ModelsView({ game, update }: Props) {
           <p className="muted small">
             To release a model, set aside GPUs to serve it. Demand depends on how good it is next to rival models, your hype and the size of the AI economy,
             which keeps growing. Users pay ${REVENUE_PER_GPU_DAY} per GPU-day they use, minus power. Releases also grow the AI economy and your brand. Investors
-            only look at released models, and a misaligned one will misbehave in public. Any model scoring {DEPLOY_MIN_SCORE}+ can also be used in your own research.
+            only look at released models. Alignment is the chance a model doesn't do something dangerous in public: the more people use it, the higher it needs to
+            be, and the smarter the model, the worse an incident. Models can also work in your own research, which starts to really help at around 100 to 150
+            intelligence.
           </p>
           <p className="muted small">The AI economy is {game.aiEconomy.toFixed(2)}× its mid-2017 size.</p>
         </section>
@@ -242,7 +246,17 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
         {game.deployedModelId === m.id && <span className="badge-on">In research</span>}
       </td>
       <td className="mono">{m.score.toFixed(0)}</td>
-      <td className={`mono ${m.alignment < 40 ? "bad" : m.alignment < 70 ? "warn" : "good"}`}>{m.alignment}%</td>
+      <td className="mono">
+        <span className={m.alignment < 40 ? "bad" : m.alignment < 70 ? "warn" : "good"}>{m.alignment}%</span>
+        {m.released && (
+          <>
+            <br />
+            <span className="muted small" title="Chance of at least one public incident in the next month at today's usage">
+              {Math.round(incidentChanceMonthly(game, m) * 100)}% incident risk/mo{m.incidents > 0 ? ` · ${m.incidents} so far` : ""}
+            </span>
+          </>
+        )}
+      </td>
       <td className="mono small">
         {m.released ? (
           <>
@@ -270,9 +284,9 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
             </button>
           </span>
         )}
-        {game.deployedModelId !== m.id && m.score >= DEPLOY_MIN_SCORE && (
+        {game.deployedModelId !== m.id && (
           <button className="hq-btn ghost" disabled={!!deployWhy} title="Let it help your researchers" onClick={() => update((g) => deployModel(g, m.id))}>
-            Use in research
+            Use in research · {researchBoostFor(m.score) > 0 ? `+${Math.round(researchBoostFor(m.score) * 100)}%` : "too weak to help yet"}
           </button>
         )}
       </td>

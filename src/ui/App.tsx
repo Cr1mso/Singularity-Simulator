@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSettings } from "./settings";
 import { STARTS, type StartCondition } from "../content/starts";
 import { createGame, type GameState } from "../engine/game";
 import { LoadingScreen } from "./screens/LoadingScreen";
@@ -17,6 +18,10 @@ type Screen =
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
+  const theme = useSettings().visual.theme;
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
   const [lastStartId, setLastStartId] = useState(STARTS[0].id);
   const [run, setRun] = useState(0); // changes on restart so the game screen starts fresh
   // Re-read the save each time the home screen shows, so Continue reflects the latest autosave.

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { resetSettings, updateSettings, useSettings, type Autosave, type DateFormat } from "../settings";
+import { resetSettings, updateSettings, useSettings, type Autosave, type DateFormat, type Theme } from "../settings";
 
 const TABS = ["General", "Audio", "Visual", "Controls", "Mods"] as const;
 type Tab = (typeof TABS)[number];
@@ -123,6 +123,15 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               <>
                 <Row label="Animated home screen" hint="Researchers walking around the office." htmlFor="set-anim">
                   <Toggle id="set-anim" checked={s.visual.animatedBackground} onChange={(v) => updateSettings("visual", { animatedBackground: v })} />
+                </Row>
+                <Row label="Theme" hint="Colours for the map and the whole game." htmlFor="set-theme">
+                  <select id="set-theme" value={s.visual.theme} onChange={(e) => updateSettings("visual", { theme: e.target.value as Theme })}>
+                    <option value="dark">Situation room (dark)</option>
+                    <option value="light">Daylight (light)</option>
+                    <option value="color">Full colour</option>
+                    <option value="parchment">Parchment</option>
+                    <option value="contrast">High contrast</option>
+                  </select>
                 </Row>
                 <Row label="Date format" htmlFor="set-date">
                   <select id="set-date" value={s.visual.dateFormat} onChange={(e) => updateSettings("visual", { dateFormat: e.target.value as DateFormat })}>

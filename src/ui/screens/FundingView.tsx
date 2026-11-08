@@ -9,7 +9,7 @@ interface Props {
 
 export function FundingView({ game, update }: Props) {
   const offer = currentOffer(game);
-  const best = bestModel(game);
+  const best = bestModel(game, true);
   const next = ROUNDS[game.fundingStage];
   const total = game.raised.reduce((n, r) => n + r.amount, 0);
 
@@ -43,7 +43,7 @@ export function FundingView({ game, update }: Props) {
                 Investors offer <strong>{money(offer.amount)}</strong> for {Math.round(offer.stake * 100)}% of {game.companyName}, valuing it at{" "}
                 {money(offer.valuation)}.
               </p>
-              <p className="muted small">The offer grows with your best model's score, hype and your fundraisers' skill. You can wait for a better one.</p>
+              <p className="muted small">The offer grows with your best released model's intelligence, hype and your fundraisers' skill. You can wait for a better one.</p>
               <button id="accept-offer" className="hq-btn" disabled={!!whyNotAcceptOffer(game)} onClick={() => update(acceptOffer)}>
                 Sign the term sheet
               </button>
@@ -58,7 +58,7 @@ export function FundingView({ game, update }: Props) {
             <div><dt>You own</dt><dd>{(game.equity * 100).toFixed(1)}%</dd></div>
             <div><dt>Investors own</dt><dd>{((1 - game.equity) * 100).toFixed(1)}%</dd></div>
             <div><dt>Total raised</dt><dd>{money(total)}</dd></div>
-            <div><dt>Best model score</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
+            <div><dt>Best released intelligence</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
             <div><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
           </dl>
         </section>
@@ -72,7 +72,7 @@ export function FundingView({ game, update }: Props) {
               return (
                 <li key={r.name} className={state}>
                   <span className="board-name">{r.name}</span>
-                  <span className="small muted">Needs a released model scoring {r.minScore}+</span>
+                  <span className="small muted">Needs a released model with intelligence {r.minScore}+</span>
                   <span className="small">
                     {done ? `Raised ${money(done.amount)} on ${longDate(done.date)}` : i === game.fundingStage ? "Next" : `~${Math.round(r.stake * 100)}% stake`}
                   </span>

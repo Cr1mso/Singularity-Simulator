@@ -15,7 +15,6 @@ import { ASPECT_NAME, aspectLevel, aspectXpFor, PROMOTION_DAYS, ROLE_BY_TASK, TA
 import { BUILDING_BONUS, BUILDINGS, MAX_PLOTS, type BuildingType } from "../content/buildings";
 import { ELITE_BY_ID, ELITES, type Perk } from "../content/elites";
 import {
-  DEPLOY_MIN_SCORE,
   GPU_DAYS_PER_TB,
   GPU_PRICE_2017,
   MAX_PASSES,
@@ -24,6 +23,7 @@ import {
   POWER_COST_PER_GPU_DAY,
   ROUNDS,
   ECONOMY_GROWTH,
+  INCIDENT_RATE,
   GPUS_PER_ECONOMY,
   REVENUE_PER_GPU_DAY,
 } from "../content/funding";
@@ -52,7 +52,8 @@ export interface NewsItem {
 export interface Model {
   id: number;
   name: string;
-  score: number; // capability score
+  score: number; // intelligence
+  incidents: number; // public incidents so far
   alignment: number; // 0–100, how well it does what you meant
   trainedOn: string; // ISO date
   released: boolean;
@@ -92,7 +93,7 @@ export type Assignments = Record<TaskId, number>;
 export type Team = Record<TaskId, [number, number, number]>;
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface GameState {
   startId: string;
@@ -130,6 +131,7 @@ export interface GameState {
   raised: { round: number; amount: number; valuation: number; date: string }[];
   news: NewsItem[]; // newest first
   hq: StartCondition["hq"];
+  objectivesDone: string[]; // completed objective ids; their rewards have been paid
 }
 
 // ---------- Helpers ----------
@@ -230,6 +232,7 @@ export function createGame(start: StartCondition, founderName: string, companyNa
     raised: [],
     news: [],
     hq: start.hq,
+    objectivesDone: [],
   };
 }
 
@@ -368,16 +371,20 @@ export function expectedAlignment(state: GameState): number {
 
 // ---------- Internal deployment ----------
 
+/** Extra research speed a model of this intelligence gives: nothing much below 100, then more and more useful. */
+export function researchBoostFor(intelligence: number): number {
+  return Math.min(9, Math.max(0, (intelligence - 100) / 200) ** 1.3);
+}
+
 /** How much your deployed model speeds up research, data and alignment work. */
 export function deployBoost(state: GameState): number {
   const m = state.models.find((x) => x.id === state.deployedModelId);
-  return m ? 1 + Math.min(2, m.score / 400) : 1;
+  return m ? 1 + researchBoostFor(m.score) : 1;
 }
 
 export function whyNotDeploy(state: GameState, modelId: number): string | null {
   const m = state.models.find((x) => x.id === modelId);
   if (!m) return "No such model.";
-  if (m.score < DEPLOY_MIN_SCORE) return `Needs a score of ${DEPLOY_MIN_SCORE} to help your researchers.`;
   if (state.deployedModelId === modelId) return "Already deployed.";
   return null;
 }
@@ -388,7 +395,7 @@ export function deployModel(state: GameState, modelId: number): GameState {
   return {
     ...state,
     deployedModelId: modelId,
-    news: addNews(state, `${m.name} is now helping your researchers. Research speeds up ${Math.round(Math.min(2, m.score / 400) * 100)}%.`),
+    news: addNews(state, `${m.name} is now helping your researchers. Research speeds up ${Math.round(researchBoostFor(m.score) * 100)}%.`),
   };
 }
 
@@ -725,29 +732,53 @@ export function whyNotRelease(state: GameState, modelId: number, gpus: number): 
   return null;
 }
 
-/** Releasing a model builds hype and grows the AI economy. A poorly aligned one embarrasses you and costs public trust. */
+/** Releasing a model builds hype and grows the AI economy. How it behaves in public afterwards depends on its alignment. */
 export function releaseModel(state: GameState, modelId: number, gpus: number): GameState {
   if (whyNotRelease(state, modelId, gpus)) return state;
   const m = state.models.find((x) => x.id === modelId)!;
   const boost = 8 + 14 * Math.min(2, m.score / bestRivalScore(state));
-  const trust = m.misaligned ? -15 : m.alignment < 50 ? -Math.round((50 - m.alignment) / 4) : m.alignment >= 75 ? 3 : 0;
-  const text = m.misaligned
-    ? `${m.name} is out, and it is doing things nobody asked for. Users are alarmed, and so are regulators.`
-    : trust < 0
-      ? `${m.name} is out, and users already have it saying awful things. Public trust falls.`
-      : trust > 0
-        ? `${state.companyName} released ${m.name}. Reviewers call it both impressive and well behaved.`
-        : `${state.companyName} released ${m.name} to the public.`;
   return {
     ...state,
     models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus } : x)),
     hype: Math.min(100, state.hype + boost),
     aiEconomy: state.aiEconomy * (1 + Math.min(0.3, m.score / 400)),
-    publicTrust: Math.max(0, Math.min(100, state.publicTrust + trust)),
-    scrutiny: Math.min(100, state.scrutiny + (m.misaligned ? 10 : 2)),
-    news: addNews(state, text),
+    scrutiny: Math.min(100, state.scrutiny + 2),
+    news: addNews(state, `${state.companyName} released ${m.name} to the public.`),
   };
 }
+
+// ---------- Incidents ----------
+
+/** Chance per day that a released model does something dangerous in public. More users need more alignment. */
+export function incidentChance(state: GameState, m: Model): number {
+  if (!m.released || m.serving === 0) return 0;
+  const unaligned = 1 - m.alignment / 100;
+  return 1 - Math.exp(-modelServed(state, m) * unaligned * unaligned * INCIDENT_RATE);
+}
+
+export function incidentChanceMonthly(state: GameState, m: Model): number {
+  return 1 - (1 - incidentChance(state, m)) ** 30;
+}
+
+/** How bad an incident is: smarter models can do more damage. */
+export function incidentDamage(m: Model): { trust: number; scrutiny: number; hype: number } {
+  const mult = m.misaligned ? 2 : 1;
+  return {
+    trust: Math.round((1 + m.score / 40) * mult),
+    scrutiny: Math.round((1 + m.score / 60) * mult),
+    hype: Math.round(2 * mult),
+  };
+}
+
+const INCIDENTS = [
+  { minScore: 0, text: "{model} told a user something deeply offensive, and the screenshots went viral." },
+  { minScore: 0, text: "{model} confidently invented a court case and a lawyer filed it." },
+  { minScore: 40, text: "{model} gave a teenager dangerous medical advice. Parents are furious." },
+  { minScore: 80, text: "{model} helped someone write working malware. Security researchers are alarmed." },
+  { minScore: 150, text: "{model} talked a user into a large financial scam. Regulators want answers." },
+  { minScore: 300, text: "{model} gave step-by-step help toward a dangerous chemical. Governments are calling." },
+  { minScore: 600, text: "{model} tried to copy itself to an outside server during a task. The story is everywhere." },
+];
 
 /** Change how many GPUs serve a released model. 0 takes it offline. */
 export function setServing(state: GameState, modelId: number, gpus: number): GameState {
@@ -770,7 +801,7 @@ export function currentOffer(state: GameState): Offer {
   const best = bestModel(state, true);
   if (!best || best.score < round.minScore)
     return {
-      blocked: `Investors want to see a released model scoring at least ${round.minScore}. Your best released model is ${best ? best.score.toFixed(0) : "nothing yet"}.`,
+      blocked: `Investors want to see a released model with intelligence ${round.minScore} or more. Your best released model is ${best ? best.score.toFixed(0) : "nothing yet"}.`,
     };
   const pitch = 1 + Math.min(0.3, effort(state).fundraising * 0.03);
   const valuation = round.baseValuation * (best.score / round.minScore) ** 0.8 * (0.5 + state.hype / 100) * pitch;
@@ -900,14 +931,15 @@ export function tick(state: GameState): GameState {
         misaligned,
         size: run.plan.size,
         serving: 0,
+        incidents: 0,
       };
       next.models = [model, ...next.models];
       next.training = null;
       next.news = addNews(
         next,
         misaligned
-          ? `Training finished: ${model.name} scores ${model.score.toFixed(0)}, but your red team says it is misaligned.`
-          : `Training finished: ${model.name} scores ${model.score.toFixed(0)}.`,
+          ? `Training finished: ${model.name} has intelligence ${model.score.toFixed(0)}, but your red team says it is misaligned.`
+          : `Training finished: ${model.name} has intelligence ${model.score.toFixed(0)}.`,
       );
     }
   }
@@ -963,6 +995,36 @@ export function tick(state: GameState): GameState {
   next.hype = Math.min(100, next.hype + served * 0.0004);
   next.aiEconomy += served * 0.00001;
 
+  // released models sometimes misbehave in public
+  for (const m of state.models) {
+    const p = incidentChance(state, m);
+    if (p <= 0) continue;
+    let roll: number;
+    [roll, next.seed] = rand(next.seed);
+    if (roll >= p) continue;
+    const options = INCIDENTS.filter((x) => x.minScore <= m.score);
+    const text = options[Math.floor((roll / p) * options.length) % options.length].text.replace("{model}", m.name);
+    const d = incidentDamage(m);
+    next.publicTrust = Math.max(0, next.publicTrust - d.trust);
+    next.scrutiny = Math.min(100, next.scrutiny + d.scrutiny);
+    next.hype = Math.max(0, next.hype - d.hype);
+    next.models = next.models.map((x) => (x.id === m.id ? { ...x, incidents: x.incidents + 1 } : x));
+    next.news = addNews(next, `Incident: ${text} Trust −${d.trust}.`);
+  }
+
+  // objectives pay out once
+  for (const o of OBJECTIVES) {
+    if (next.objectivesDone.includes(o.id) || !o.done(next)) continue;
+    next.objectivesDone = [...next.objectivesDone, o.id];
+    const r = o.reward;
+    next.cash += r.cash ?? 0;
+    next.gpus += r.gpus ?? 0;
+    next.data += r.data ?? 0;
+    next.hype = Math.min(100, next.hype + (r.hype ?? 0));
+    next.publicTrust = Math.min(100, next.publicTrust + (r.trust ?? 0));
+    next.news = addNews(next, `Objective complete: ${o.text}. Reward: ${rewardText(r)}.`);
+  }
+
   // monthly bills on the 1st
   if (date.endsWith("-01")) next.cash = next.cash - monthlyCosts(next).total;
 
@@ -971,23 +1033,54 @@ export function tick(state: GameState): GameState {
 
 // ---------- Objectives ----------
 
+export interface Reward {
+  cash?: number;
+  gpus?: number;
+  data?: number; // TB
+  hype?: number;
+  trust?: number;
+}
+
 export interface Objective {
   id: string;
   text: string;
   hint: string;
+  reward: Reward;
+}
+
+export function rewardText(r: Reward): string {
+  const parts: string[] = [];
+  if (r.cash) parts.push(fmtMoney(r.cash));
+  if (r.gpus) parts.push(`${r.gpus} GPUs`);
+  if (r.data) parts.push(`${r.data} TB of data`);
+  if (r.hype) parts.push(`+${r.hype} hype`);
+  if (r.trust) parts.push(`+${r.trust} public trust`);
+  return parts.join(", ");
 }
 
 const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
-  { id: "train", text: "Train your first model", hint: "Set up a training run in AI Models.", done: (s) => s.models.length > 0 },
-  { id: "release", text: "Release a model", hint: "Release it from AI Models. Investors only look at released models.", done: (s) => s.models.some((m) => m.released) },
-  { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet in Investors. You need someone on fundraising.", done: (s) => s.fundingStage >= 1 },
-  { id: "algorithm", text: "Make a discovery", hint: "ML and alignment research each have a small daily chance of a discovery. See the Research tab.", done: (s) => s.algorithms.length > 0 },
-  { id: "seriesA", text: "Raise a Series A", hint: "Investors want a released model scoring 80 or more.", done: (s) => s.fundingStage >= 2 },
-  { id: "deploy", text: `Deploy a model in your own research`, hint: `Any model scoring ${DEPLOY_MIN_SCORE} or more can help your researchers.`, done: (s) => s.deployedModelId !== null },
+  { id: "train", text: "Train your first model", hint: "Set up a training run in AI Models.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
+  { id: "release", text: "Release a model", hint: "Release it from AI Models. Investors only look at released models.", reward: { hype: 5 }, done: (s) => s.models.some((m) => m.released) },
+  { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet in Investors. You need someone on fundraising.", reward: { gpus: 16 }, done: (s) => s.fundingStage >= 1 },
+  { id: "team10", text: "Grow your team to 10 people", hint: "Hire employees in the Staff tab. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
+  { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => b.type !== "hq" && b.daysLeft === 0) },
+  { id: "discovery", text: "Make a discovery", hint: "ML and alignment research each have a small daily chance of a discovery.", reward: { cash: 200_000 }, done: (s) => s.algorithms.length > 0 },
+  { id: "elite", text: "Hire elite staff", hint: "Recruiting finds them. Hire one from Staff.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel"].includes(id)) || s.elites.length > 2 },
+  { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
+  { id: "seriesA", text: "Raise a Series A", hint: "Investors want a released model with intelligence 80 or more.", reward: { gpus: 64 }, done: (s) => s.fundingStage >= 2 },
+  { id: "align5", text: "Reach alignment level 5", hint: "Put more effort into alignment research.", reward: { trust: 5 }, done: (s) => levelFromXp(s.alignXp) >= 5 },
+  { id: "intel100", text: "Train a model with intelligence 100", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000 }, done: (s) => s.models.some((m) => m.score >= 100) },
+  { id: "deploy", text: "Use a model in your own research", hint: "Models start to really help researchers at around 100 to 150 intelligence.", reward: { data: 50 }, done: (s) => s.deployedModelId !== null },
+  { id: "seriesB", text: "Raise a Series B", hint: "Investors want a released model with intelligence 250 or more.", reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 },
+  { id: "intel500", text: "Train a model with intelligence 500", hint: "You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000 }, done: (s) => s.models.some((m) => m.score >= 500) },
 ];
+
+/** Every objective, in order, with whether it's done. */
+export function objectives(state: GameState): (Objective & { complete: boolean })[] {
+  return OBJECTIVES.map(({ id, text, hint, reward }) => ({ id, text, hint, reward, complete: state.objectivesDone.includes(id) }));
+}
 
 /** The first objective not yet done, or null when all are. */
 export function currentObjective(state: GameState): Objective | null {
-  const o = OBJECTIVES.find((x) => !x.done(state));
-  return o ? { id: o.id, text: o.text, hint: o.hint } : null;
+  return objectives(state).find((o) => !o.complete) ?? null;
 }

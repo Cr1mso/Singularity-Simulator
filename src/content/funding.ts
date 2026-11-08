@@ -41,8 +41,8 @@ export const MODEL_SIZES: ModelSize[] = [
 export const GPU_DAYS_PER_TB = 25; // 2017-GPU-days to pass one TB through a Small model once
 export const MAX_PASSES = 4; // how many times a run can go over its data
 
-/** A model must score at least this to be deployed inside your own research. */
-export const DEPLOY_MIN_SCORE = 100;
+/** Incidents: daily chance ≈ users served (GPUs) × (1 − alignment)² × this. */
+export const INCIDENT_RATE = 0.005;
 
 // Serving released models.
 export const GPUS_PER_ECONOMY = 50; // GPUs of total demand per unit of AI economy (1 = mid-2017)

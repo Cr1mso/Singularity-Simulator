@@ -30,7 +30,7 @@ export function RivalView({ rival, date, onBack }: { rival: Rival; date: string;
         <p className="rival-tag">{rival.tagline}</p>
         <p className="rival-desc">{rival.description}</p>
         <p className="rival-model">
-          Best model: <strong>{model.name}</strong> · score <span className="mono">{model.score.toFixed(0)}</span>
+          Best model: <strong>{model.name}</strong> · intelligence <span className="mono">{model.score.toFixed(0)}</span>
         </p>
       </header>
       <div className="campus-frame">

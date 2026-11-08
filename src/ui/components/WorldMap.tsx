@@ -6,6 +6,15 @@ import { zoom, zoomIdentity, type ZoomTransform } from "d3-zoom";
 import { loadCountries, type Countries } from "../mapData";
 import { useSettings } from "../settings";
 
+/** Political-map colours for the full-colour theme. */
+const COUNTRY_COLORS = ["#e9c46a", "#f4a261", "#8ab17d", "#e76f51", "#c39bd3", "#7fb3d5", "#f7dc6f", "#a3d9a5", "#f0b7a4", "#b8c480"];
+function nameHash(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+
 export interface Marker {
   id: string;
   lon: number;
@@ -91,6 +100,7 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
             <path
               key={f.id ?? i}
               className={`map-country ${hovered === f.properties.name ? "is-hover" : ""}`}
+              style={{ "--c": COUNTRY_COLORS[(nameHash(f.properties.name ?? "") + i) % COUNTRY_COLORS.length] } as React.CSSProperties}
               d={path(f) ?? undefined}
               strokeWidth={0.6 / k}
               onPointerEnter={() => setHovered(f.properties.name)}

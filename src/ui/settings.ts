@@ -2,18 +2,19 @@
 import { useSyncExternalStore } from "react";
 
 export type DateFormat = "dmy" | "mdy" | "iso";
+export type Theme = "dark" | "light" | "color" | "parchment" | "contrast";
 export type Autosave = "off" | "monthly" | "yearly";
 
 export interface Settings {
   general: { autoPauseOnEvents: boolean; tutorialTips: boolean; autosave: Autosave; language: "en" };
   audio: { master: number; music: number; effects: number; muteInBackground: boolean };
-  visual: { animatedBackground: boolean; dateFormat: DateFormat; countryNamesOnHover: boolean };
+  visual: { theme: Theme; animatedBackground: boolean; dateFormat: DateFormat; countryNamesOnHover: boolean };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   general: { autoPauseOnEvents: true, tutorialTips: true, autosave: "monthly", language: "en" },
   audio: { master: 80, music: 70, effects: 80, muteInBackground: true },
-  visual: { animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true },
+  visual: { theme: "dark", animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true },
 };
 
 const KEY = "sis.settings.v1";

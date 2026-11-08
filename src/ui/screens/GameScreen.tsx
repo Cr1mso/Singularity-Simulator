@@ -3,7 +3,7 @@ import { saveGame } from "../save";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
-import { bestModel, currentObjective, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { bestModel, currentObjective, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { fill, longDate, money } from "../format";
@@ -37,6 +37,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [objectivesOpen, setObjectivesOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const blocked = briefingOpen || menuOpen || settingsOpen;
   const running = !paused && !blocked;
@@ -117,6 +118,72 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
 
   return (
     <main className="game">
+
+      <nav className="viewtabs" aria-label="Views">
+        <button id="tab-map" className={`viewtab ${view.kind === "map" || view.kind === "rival" ? "is-active" : ""}`} onClick={() => setView({ kind: "map" })}>
+          World map
+        </button>
+        <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
+          Headquarters
+        </button>
+        <button id="tab-staff" className={`viewtab ${view.kind === "staff" ? "is-active" : ""}`} onClick={() => setView({ kind: "staff" })}>
+          Staff{game.candidates.length ? ` (${game.candidates.length})` : ""}
+        </button>
+        <button id="tab-work" className={`viewtab ${view.kind === "work" ? "is-active" : ""}`} onClick={() => setView({ kind: "work" })}>
+          Work
+        </button>
+        <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
+          Research
+        </button>
+        <button id="tab-models" className={`viewtab ${view.kind === "models" ? "is-active" : ""}`} onClick={() => setView({ kind: "models" })}>
+          AI models{game.training ? " ●" : ""}
+        </button>
+        <button id="tab-funding" className={`viewtab ${view.kind === "funding" ? "is-active" : ""}`} onClick={() => setView({ kind: "funding" })}>
+          Investors
+        </button>
+        {rival && <span className="viewtab-crumb">Visiting {rival.name}</span>}
+        <button id="objectives" className="objective" title={objective?.hint} aria-expanded={objectivesOpen} onClick={() => setObjectivesOpen((o) => !o)}>
+          <strong>Objective</strong> {objective ? objective.text : "All done"} <span aria-hidden="true">▾</span>
+        </button>
+      </nav>
+
+      <div className="view">
+        {view.kind === "map" && <WorldMap markers={markers} />}
+        {view.kind === "hq" && <HqView game={game} update={(fn) => setGame((g) => fn(g))} onOpenWork={() => setView({ kind: "staff" })} />}
+        {view.kind === "staff" && <StaffView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {view.kind === "work" && <WorkView game={game} goTo={(kind) => setView({ kind })} />}
+        {view.kind === "research" && <ResearchView game={game} />}
+        {view.kind === "models" && <ModelsView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {view.kind === "funding" && <FundingView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {rival && <RivalView rival={rival} date={game.date} onBack={() => setView({ kind: "map" })} />}
+        {objectivesOpen && (
+          <section className="objectives-panel" aria-label="Objectives">
+            <div className="task-head">
+              <h3>Objectives</h3>
+              <button className="link-btn small" onClick={() => setObjectivesOpen(false)}>Close</button>
+            </div>
+            <ol>
+              {objectives(game).map((o) => (
+                <li key={o.id} className={o.complete ? "is-done" : o.id === objective?.id ? "is-current" : ""}>
+                  <span className="obj-check" aria-hidden="true">{o.complete ? "✓" : ""}</span>
+                  <span className="obj-text">
+                    {o.text}
+                    {!o.complete && <span className="muted small">{o.hint}</span>}
+                  </span>
+                  <span className="obj-reward small">{rewardText(o.reward)}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {paused && !blocked && <div className="paused-banner">Paused · press Space to resume</div>}
+        {toast && (
+          <div className="toast" role="status">
+            {toast}
+          </div>
+        )}
+      </div>
+
       <header className="topbar">
         <div className="tb-company">
           <span className="tb-co">{game.companyName}</span>
@@ -134,7 +201,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
             </dd>
           </div>
           <div title="Employees, including elite staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-          <div title="Your best model's capability score"><dt>Best model</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
+          <div title="Your best model's intelligence"><dt>Best model</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
           <div title="Model profit per month, at today's rate"><dt>Revenue</dt><dd className={game.revenueToday < 0 ? "bad" : ""}>{money(game.revenueToday * 30)}/mo</dd></div>
           <div title="Training data, terabytes"><dt>Data</dt><dd>{game.data.toFixed(0)} TB</dd></div>
           <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
@@ -165,53 +232,6 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           </button>
         </div>
       </header>
-
-      <nav className="viewtabs" aria-label="Views">
-        <button id="tab-map" className={`viewtab ${view.kind === "map" || view.kind === "rival" ? "is-active" : ""}`} onClick={() => setView({ kind: "map" })}>
-          World map
-        </button>
-        <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
-          Headquarters
-        </button>
-        <button id="tab-staff" className={`viewtab ${view.kind === "staff" ? "is-active" : ""}`} onClick={() => setView({ kind: "staff" })}>
-          Staff{game.candidates.length ? ` (${game.candidates.length})` : ""}
-        </button>
-        <button id="tab-work" className={`viewtab ${view.kind === "work" ? "is-active" : ""}`} onClick={() => setView({ kind: "work" })}>
-          Work
-        </button>
-        <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
-          Research
-        </button>
-        <button id="tab-models" className={`viewtab ${view.kind === "models" ? "is-active" : ""}`} onClick={() => setView({ kind: "models" })}>
-          AI models{game.training ? " ●" : ""}
-        </button>
-        <button id="tab-funding" className={`viewtab ${view.kind === "funding" ? "is-active" : ""}`} onClick={() => setView({ kind: "funding" })}>
-          Investors
-        </button>
-        {rival && <span className="viewtab-crumb">Visiting {rival.name}</span>}
-        {objective && (
-          <span className="objective" title={objective.hint}>
-            <strong>Objective</strong> {objective.text}
-          </span>
-        )}
-      </nav>
-
-      <div className="view">
-        {view.kind === "map" && <WorldMap markers={markers} />}
-        {view.kind === "hq" && <HqView game={game} update={(fn) => setGame((g) => fn(g))} onOpenWork={() => setView({ kind: "staff" })} />}
-        {view.kind === "staff" && <StaffView game={game} update={(fn) => setGame((g) => fn(g))} />}
-        {view.kind === "work" && <WorkView game={game} goTo={(kind) => setView({ kind })} />}
-        {view.kind === "research" && <ResearchView game={game} />}
-        {view.kind === "models" && <ModelsView game={game} update={(fn) => setGame((g) => fn(g))} />}
-        {view.kind === "funding" && <FundingView game={game} update={(fn) => setGame((g) => fn(g))} />}
-        {rival && <RivalView rival={rival} date={game.date} onBack={() => setView({ kind: "map" })} />}
-        {paused && !blocked && <div className="paused-banner">Paused · press Space to resume</div>}
-        {toast && (
-          <div className="toast" role="status">
-            {toast}
-          </div>
-        )}
-      </div>
 
       {briefingOpen && (
         <div className="modal-scrim">
