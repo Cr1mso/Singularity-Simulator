@@ -90,14 +90,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 <Row label="Tutorial tips" htmlFor="set-tips">
                   <Toggle id="set-tips" checked={s.general.tutorialTips} onChange={(v) => updateSettings("general", { tutorialTips: v })} />
                 </Row>
-                <Row label="Autosave" htmlFor="set-autosave">
+                <Row label="Autosave (also after every action)" htmlFor="set-autosave">
                   <select id="set-autosave" value={s.general.autosave} onChange={(e) => updateSettings("general", { autosave: e.target.value as Autosave })}>
                     <option value="monthly">Every game month</option>
                     <option value="yearly">Every game year</option>
                     <option value="off">Off</option>
                   </select>
                 </Row>
-                <p className="set-note">Events, tutorials and saving aren't in the game yet. These choices are remembered for when they are.</p>
+                <p className="set-note">The game saves after every action you take, at the start of each game month or year, and when you quit. Events and tutorials aren't in the game yet; those choices are remembered for when they are.</p>
               </>
             )}
 

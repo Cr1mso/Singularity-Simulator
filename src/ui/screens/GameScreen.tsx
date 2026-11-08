@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveGame } from "../save";
+import { useSettings } from "../settings";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
@@ -49,28 +50,43 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || !!game.gameOver;
   const running = !paused && !blocked;
 
-  // Autosave: at most every 2 seconds while things change, and whenever the page is hidden or closed.
+  // Autosave (unless turned off in Settings): after every action you take, at the start of each game
+  // month or year (your choice in Settings), and when you quit or close the page.
+  const autosave = useSettings().general.autosave;
+  const autosaveRef = useRef(autosave);
+  autosaveRef.current = autosave;
   const latestGame = useRef(game);
   const savedGame = useRef<GameState | null>(null);
+  const actionPending = useRef(false);
   latestGame.current = game;
   useEffect(() => {
     const flush = () => {
-      if (savedGame.current === latestGame.current) return;
+      if (autosaveRef.current === "off" || savedGame.current === latestGame.current) return;
       saveGame(latestGame.current);
       savedGame.current = latestGame.current;
     };
     flush();
-    const id = window.setInterval(flush, 2000);
     const onHide = () => document.visibilityState === "hidden" && flush();
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", flush);
     return () => {
       flush();
-      window.clearInterval(id);
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", flush);
     };
   }, []);
+  const lastDate = useRef(game.date);
+  useEffect(() => {
+    const prev = lastDate.current;
+    lastDate.current = game.date;
+    if (autosave === "off") return;
+    const newPeriod = autosave === "yearly" ? prev.slice(0, 4) !== game.date.slice(0, 4) : prev.slice(0, 7) !== game.date.slice(0, 7);
+    if (actionPending.current || newPeriod) {
+      actionPending.current = false;
+      saveGame(game);
+      savedGame.current = game;
+    }
+  }, [game, autosave]);
 
   useEffect(() => {
     if (!running) return;
@@ -103,6 +119,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const act = (fn: (g: GameState) => GameState) => {
     const before = latestGame.current;
     if (fn(before).cash < before.cash) playSfx("purchase");
+    actionPending.current = true;
     setGame((g) => fn(g));
   };
 
