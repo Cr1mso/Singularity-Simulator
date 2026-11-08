@@ -115,6 +115,12 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
               <span className="mono bad">−{money(costs.farms)}</span>
             </li>
           )}
+          {costs.research > 0 && (
+            <li className="money-row">
+              <span>Power for the model helping researchers <button className="link-btn" onClick={() => jump("models")}>AI models →</button></span>
+              <span className="mono bad">−{money(costs.research)}</span>
+            </li>
+          )}
           <li className="money-row">
             <span>Rent, legal and other overhead</span>
             <span className="mono bad">−{money(costs.overhead)}</span>

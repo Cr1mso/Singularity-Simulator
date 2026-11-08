@@ -14,6 +14,9 @@ import {
   freeGpus,
   incidentChanceMonthly,
   researchBoostFor,
+  researchGpusNeeded,
+  setResearchGpus,
+  stopResearchUse,
   modelDemand,
   modelProfit,
   modelServed,
@@ -52,11 +55,24 @@ interface Props {
 
 const SIZE_NAME: Record<string, string> = Object.fromEntries(MODEL_SIZES.map((s) => [s.id, s.name]));
 
+// The training plan you're setting up, kept while you visit other tabs.
+const draft = { size: "s", gpuPick: null as number | null, dataPick: null as number | null, passes: 1 };
+
+/** useState that also remembers its value in `draft`, so it survives switching tabs. */
+function useDraft<K extends keyof typeof draft>(key: K) {
+  const [value, setValue] = useState(draft[key]);
+  const set = (v: (typeof draft)[K]) => {
+    draft[key] = v;
+    setValue(v);
+  };
+  return [value, set] as const;
+}
+
 export function ModelsView({ game, update }: Props) {
-  const [size, setSize] = useState("s");
-  const [gpuPick, setGpuPick] = useState<number | null>(null); // null = all
-  const [dataPick, setDataPick] = useState<number | null>(null); // null = all
-  const [passes, setPasses] = useState(1);
+  const [size, setSize] = useDraft("size");
+  const [gpuPick, setGpuPick] = useDraft("gpuPick"); // null = all
+  const [dataPick, setDataPick] = useDraft("dataPick"); // null = about 45 days' worth
+  const [passes, setPasses] = useDraft("passes");
   const run = game.training;
   const price = gpuPrice(game.date);
   const maxData = Math.max(1, Math.floor(game.data));
@@ -92,6 +108,7 @@ export function ModelsView({ game, update }: Props) {
           <dl className="rate-list">
             <div><dt>GPUs owned</dt><dd>{game.gpus.toLocaleString()}</dd></div>
             <div><dt>Free GPUs</dt><dd>{free.toLocaleString()}</dd></div>
+            {game.researchGpus > 0 && <div><dt>Helping researchers</dt><dd>{game.researchGpus.toLocaleString()}</dd></div>}
             {gpusComing(game) > 0 && <div><dt>Being set up</dt><dd>{gpusComing(game).toLocaleString()}</dd></div>}
             <div><dt>Speed vs a 2017 GPU</dt><dd>{gpuPower(game.date).toFixed(2)}×</dd></div>
             <div><dt>Price per GPU</dt><dd>{money(price)}</dd></div>
@@ -235,7 +252,7 @@ export function ModelsView({ game, update }: Props) {
             people per GPU. Each user brings in about 3 cents a day (more with some features), minus the power for your GPUs. Releases also bring more people
             to AI and build your brand. Investors only look at released models. Alignment is the chance a model doesn't do something dangerous in public: the more people use it, the higher it needs to
             be, and the smarter the model, the worse an incident. Models can also work in your own research, which starts to really help at around 100 to 150
-            intelligence.
+            intelligence. That takes GPUs too: each researcher uses it as much as 2,000 users, so a bigger model needs more GPUs to help everyone.
           </p>
           <p className="muted small">
             {fmtUsers(game.aiUsers * 1e6)} people use AI today, and the number keeps growing.
@@ -276,6 +293,8 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
   const releaseGpus = Math.min(free, typed);
   const why = whyNotRelease(game, m.id, releaseGpus);
   const deployWhy = whyNotDeploy(game, m.id);
+  const researchNeed = researchGpusNeeded(game, m);
+  const researchStep = Math.max(1, Math.round(Math.max(game.researchGpus, researchNeed) / 10));
   const step = Math.max(1, Math.round(Math.max(m.serving, need) / 10));
   const profit = modelProfit(game, m);
   return (
@@ -336,9 +355,20 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
             </button>
           </span>
         )}
-        {game.deployedModelId !== m.id && (
-          <button className="hq-btn ghost" disabled={!!deployWhy} title="Let it help your researchers" onClick={() => update((g) => deployModel(g, m.id))}>
-            Use in research · {researchBoostFor(m.score) > 0 ? `+${Math.round(researchBoostFor(m.score) * 100)}%` : "too weak to help yet"}
+        {game.deployedModelId === m.id ? (
+          <span className="research-use">
+            <span className="small">
+              Research on <strong className="mono">{game.researchGpus}</strong> GPUs <span className="muted">(needs {researchNeed})</span>
+            </span>
+            <span className="stepper">
+              <button className="step-btn" aria-label="Fewer research GPUs" disabled={game.researchGpus <= 1} onClick={() => update((g) => setResearchGpus(g, g.researchGpus - researchStep))}>−</button>
+              <button className="step-btn" aria-label="More research GPUs" disabled={free === 0} onClick={() => update((g) => setResearchGpus(g, g.researchGpus + researchStep))}>+</button>
+            </span>
+            <button className="link-btn" onClick={() => update(stopResearchUse)}>Stop</button>
+          </span>
+        ) : (
+          <button className="hq-btn ghost" disabled={!!deployWhy} title={deployWhy ?? `Let it help your researchers. It needs ${researchNeed} GPUs to help all of them.`} onClick={() => update((g) => deployModel(g, m.id))}>
+            Use in research on {Math.min(free + game.researchGpus, researchNeed)} GPUs · {researchBoostFor(m.score) > 0 ? `+${Math.round(researchBoostFor(m.score) * 100)}%` : "too weak to help yet"}
           </button>
         )}
       </td>

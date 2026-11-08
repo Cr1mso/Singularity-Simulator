@@ -668,6 +668,8 @@ kbd {
 .market .swatch { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; }
 .market tr.is-mine td { color: var(--signal); }
 
+.research-use { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
 /* ---------- Themes (Settings → Visual) ---------- */
 html[data-theme="light"] {
   --glow: #f8faf9;

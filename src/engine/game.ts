@@ -135,7 +135,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 export interface GameState {
   startId: string;
@@ -166,6 +166,7 @@ export interface GameState {
   algorithms: string[]; // discovered algorithm ids, in order of discovery
   models: Model[]; // newest first
   deployedModelId: number | null; // model helping your own researchers
+  researchGpus: number; // GPUs running it for them
   training: TrainingRun | null;
   fundingStage: number; // index into ROUNDS of the next round
   raising: Raise | null;
@@ -327,6 +328,7 @@ export function createGame(
     algorithms: ALGORITHMS.filter((a) => a.starting).map((a) => a.id),
     models: [],
     deployedModelId: null,
+    researchGpus: 0,
     training: null,
     fundingStage: start.fundingStage ?? 0,
     raising: null,
@@ -610,27 +612,59 @@ export function researchBoostFor(intelligence: number): number {
   return Math.min(9, Math.max(0, (intelligence - 100) / 200) ** 1.3);
 }
 
-/** How much your deployed model speeds up research, data and alignment work. */
+// A model helping your researchers runs on your own GPUs. Each researcher leans on it as hard as
+// RESEARCH_USERS_EACH ordinary users, so bigger models need far more GPUs to give everyone access.
+const RESEARCH_USERS_EACH = 2_000;
+
+/** People working on ML research, data or alignment: the ones a deployed model helps. */
+export function researchers(state: GameState): number {
+  const research = (t: TaskId | null) => t === "ml" || t === "alignment" || t === "data";
+  return state.staff.filter((p) => research(p.task)).length + state.elites.filter((id) => research(state.eliteTask[id] ?? null)).length;
+}
+
+/** GPUs a model needs to help all of your researchers at full speed. */
+export function researchGpusNeeded(state: GameState, m: Model): number {
+  return Math.max(1, Math.ceil((Math.max(1, researchers(state)) * RESEARCH_USERS_EACH) / usersPerGpu(state, m)));
+}
+
+/** How much your deployed model speeds up research, data and alignment work. Short on GPUs, it helps less. */
 export function deployBoost(state: GameState): number {
   const m = state.models.find((x) => x.id === state.deployedModelId);
-  return m ? 1 + researchBoostFor(m.score) : 1;
+  if (!m) return 1;
+  return 1 + researchBoostFor(m.score) * Math.min(1, state.researchGpus / researchGpusNeeded(state, m));
 }
 
 export function whyNotDeploy(state: GameState, modelId: number): string | null {
   const m = state.models.find((x) => x.id === modelId);
   if (!m) return "No such model.";
   if (state.deployedModelId === modelId) return "Already deployed.";
+  if (freeGpus(state) + state.researchGpus < 1) return "No free GPUs to run it on.";
   return null;
 }
 
+/** Put a model to work for your researchers, on as many GPUs as it needs (or as many as are free). */
 export function deployModel(state: GameState, modelId: number): GameState {
   if (whyNotDeploy(state, modelId)) return state;
   const m = state.models.find((x) => x.id === modelId)!;
+  const gpus = Math.min(freeGpus(state) + state.researchGpus, researchGpusNeeded(state, m));
   return {
     ...state,
     deployedModelId: modelId,
-    news: addNews(state, `${m.name} is now helping your researchers. Research speeds up ${Math.round(researchBoostFor(m.score) * 100)}%.`),
+    researchGpus: gpus,
+    news: addNews(state, `${m.name} is now helping your researchers on ${gpus.toLocaleString("en-US")} GPUs.`),
   };
+}
+
+/** Change how many GPUs run the model for your researchers. */
+export function setResearchGpus(state: GameState, gpus: number): GameState {
+  if (state.deployedModelId === null) return state;
+  const n = Math.max(1, Math.min(state.researchGpus + freeGpus(state), Math.round(gpus)));
+  return { ...state, researchGpus: n };
+}
+
+/** Take the model off research work and free its GPUs. */
+export function stopResearchUse(state: GameState): GameState {
+  return { ...state, deployedModelId: null, researchGpus: 0 };
 }
 
 /** Building speed-up for a task, e.g. 1.25 with one matching building. */
@@ -659,6 +693,7 @@ export interface CostBreakdown {
   upkeep: number; // buildings plus server farms
   buildings: number;
   farms: number;
+  research: number; // power for GPUs running a model for your researchers
   discount: number;
   total: number;
 }
@@ -669,10 +704,11 @@ export function monthlyCosts(state: GameState): CostBreakdown {
   const buildings = state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].upkeep, 0);
   const farms = state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].upkeep, 0);
   const upkeep = buildings + farms;
-  const gross = state.overhead + salaries + elites + upkeep;
+  const research = Math.round(state.researchGpus * powerPrice(state) * 30);
+  const gross = state.overhead + salaries + elites + upkeep + research;
   const titleCut = state.elites.reduce((n, id) => n + (POSITION_BY_ID[state.positions[id] ?? ""]?.costCut ?? 0), 0);
   const discount = gross * Math.min(0.5, perkTotal(state, "costCut") + titleCut);
-  return { overhead: state.overhead, salaries, elites, upkeep, buildings, farms, discount, total: gross - discount };
+  return { overhead: state.overhead, salaries, elites, upkeep, buildings, farms, research, discount, total: gross - discount };
 }
 
 /** Profit per month at today's rate: what your models earn (after serving power) minus every monthly cost. */
@@ -1063,7 +1099,7 @@ export function bestRivalScore(state: GameState): number {
 /** GPUs not busy serving users or running the current training run. */
 export function freeGpus(state: GameState): number {
   const serving = state.models.reduce((n, m) => n + m.serving, 0);
-  return state.gpus - serving - (state.training ? state.training.plan.gpus : 0);
+  return state.gpus - serving - state.researchGpus - (state.training ? state.training.plan.gpus : 0);
 }
 
 // Demand is counted in users. Each user brings in money every day; each GPU can serve a number of users
