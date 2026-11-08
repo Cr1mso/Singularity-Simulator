@@ -86,7 +86,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
       playSfx(rarity === "legendary" ? "discovery-legendary" : rarity === "rare" ? "discovery-rare" : "discovery");
     }
     if (game.objectivesDone.length > p.objectivesDone.length) playSfx("objective");
-    if (game.gameOver && !p.gameOver) playSfx("incident");
+    if (game.gameOver && !p.gameOver) playSfx(game.gameOver.won ? "discovery-legendary" : "incident");
     if (game.fundingStage > p.fundingStage) playSfx("funding");
     if (game.models.length > p.models.length) playSfx("training");
     const released = (s: GameState) => s.models.filter((m) => m.released).length;
@@ -187,7 +187,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         {view.kind === "research" && <LevelsView game={game} />}
         {view.kind === "models" && <ModelsView game={game} update={act} />}
         {view.kind === "funding" && <FundingView game={game} update={act} />}
-        {rival && <RivalView rival={rival} game={game} onBack={() => setView({ kind: "map" })} />}
+        {rival && <RivalView rival={rival} game={game} update={act} onBack={() => setView({ kind: "map" })} />}
         {objectivesOpen && (
           <section className="objectives-panel" aria-label="Objectives">
             <div className="task-head">
@@ -270,7 +270,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         <div className="modal-scrim">
           <section className="modal briefing" role="dialog" aria-modal="true" aria-labelledby="over-title">
             <p className="eyebrow">{longDate(game.gameOver.date)}</p>
-            <h2 id="over-title">Game over</h2>
+            <h2 id="over-title">{game.gameOver.won ? "You won" : "Game over"}</h2>
             <p>{game.gameOver.text}</p>
             <p className="muted small">Difficulty: {DIFFICULTY_BY_ID[game.race.difficulty].name}.</p>
             <div className="btn-row">

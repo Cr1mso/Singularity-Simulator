@@ -1,13 +1,15 @@
 import type React from "react";
 import { BUILDINGS } from "../../content/buildings";
 import type { Rival } from "../../content/rivals";
-import { raceProgress, rivalModel, type GameState } from "../../engine/game";
+import { poach, poachChance, poachCost, raceProgress, rivalModel, whyNotPoach, type GameState } from "../../engine/game";
+import { money } from "../format";
 import type { ArtType } from "../components/BuildingArt";
 import { Campus, type PlotState } from "../components/Campus";
 
 const EXTRA_NAMES: Record<string, string> = { datacenter: "Data Center", office: "Offices" };
 
-export function RivalView({ rival, game, onBack }: { rival: Rival; game: GameState; onBack: () => void }) {
+export function RivalView({ rival, game, update, onBack }: { rival: Rival; game: GameState; update: (fn: (g: GameState) => GameState) => void; onBack: () => void }) {
+  const why = whyNotPoach(game, rival.id);
   const types: ArtType[] = rival.campus.flatMap((c) => Array.from({ length: c.count }, () => c.type));
   const cols = types.length > 16 ? 6 : 4;
   const rows = Math.ceil(types.length / cols);
@@ -37,6 +39,15 @@ export function RivalView({ rival, game, onBack }: { rival: Rival; game: GameSta
             Progress to superintelligence: <strong className="mono">{Math.round(raceProgress(game) * 100)}%</strong>
           </p>
         )}
+        <div className="poach">
+          <button id="poach" className="hq-btn" disabled={!!why} onClick={() => update((g) => poach(g, rival.id))}>
+            Try to poach · {money(poachCost(game, rival))}
+          </button>
+          <span className="muted small">
+            {Math.round(poachChance(game) * 100)}% chance someone bites: a rare employee, or sometimes an elite. You pay either way.
+          </span>
+          {why && <span className="why small">{why}</span>}
+        </div>
       </header>
       <div className="campus-frame">
         <Campus cols={cols} rows={rows} plots={plots} label={`${rival.name} campus`} />

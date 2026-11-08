@@ -21,7 +21,7 @@ export const DIFFICULTIES: DifficultyDef[] = [
 export const DIFFICULTY_BY_ID = Object.fromEntries(DIFFICULTIES.map((d) => [d.id, d])) as Record<DifficultyId, DifficultyDef>;
 
 /** Intelligence that counts as superintelligence. */
-export const SUPERINTELLIGENCE = 10_000;
+export const SUPERINTELLIGENCE = 100_000;
 /** Where every lab's best model starts in mid-2017. */
 export const RACE_START_SCORE = 40;
 export const RACE_START_DATE = "2017-06-12";

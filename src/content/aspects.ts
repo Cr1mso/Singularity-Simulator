@@ -44,29 +44,30 @@ export function aspectLevel(xp: number): number {
 // ---------- Regular employees ----------
 
 // Each employee has one specialty (an aspect) at level 1, 2 or 3, and can work on any task that uses it.
-// Nobody but elite staff can recruit, so there are no networking employees.
 export interface Specialty {
   aspect: Aspect;
   name: string; // plural
   singular: string;
+  weight: number; // how often recruiting turns one up, relative to the others
 }
 
 export const SPECIALTIES: Specialty[] = [
-  { aspect: "research", name: "ML researchers", singular: "ML researcher" },
-  { aspect: "math", name: "Mathematicians", singular: "mathematician" },
-  { aspect: "coding", name: "Software engineers", singular: "software engineer" },
-  { aspect: "data", name: "Data scientists", singular: "data scientist" },
-  { aspect: "infra", name: "Infrastructure engineers", singular: "infrastructure engineer" },
-  { aspect: "safety", name: "Safety researchers", singular: "safety researcher" },
-  { aspect: "charisma", name: "Communicators", singular: "communicator" },
-  { aspect: "negotiation", name: "Business developers", singular: "business developer" },
+  { aspect: "research", name: "ML researchers", singular: "ML researcher", weight: 1 },
+  { aspect: "math", name: "Mathematicians", singular: "mathematician", weight: 1 },
+  { aspect: "coding", name: "Software engineers", singular: "software engineer", weight: 1 },
+  { aspect: "data", name: "Data scientists", singular: "data scientist", weight: 1 },
+  { aspect: "infra", name: "Infrastructure engineers", singular: "infrastructure engineer", weight: 1 },
+  { aspect: "safety", name: "Safety researchers", singular: "safety researcher", weight: 1 },
+  { aspect: "charisma", name: "Communicators", singular: "communicator", weight: 1 },
+  { aspect: "negotiation", name: "Business developers", singular: "business developer", weight: 1 },
+  { aspect: "networking", name: "Recruiters", singular: "recruiter", weight: 0.2 }, // rare finds
 ];
 
 export const SPECIALTY_BY_ASPECT = Object.fromEntries(SPECIALTIES.map((s) => [s.aspect, s])) as Record<Aspect, Specialty>;
 
 /** The tasks an employee with this specialty can work on. */
 export function tasksFor(aspect: Aspect): TaskId[] {
-  return (Object.keys(TASK_ASPECTS) as TaskId[]).filter((t) => t !== "recruiting" && TASK_ASPECTS[t].includes(aspect));
+  return (Object.keys(TASK_ASPECTS) as TaskId[]).filter((t) => TASK_ASPECTS[t].includes(aspect));
 }
 
 /** The specialty a starting employee gets for a task. */

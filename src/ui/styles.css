@@ -609,6 +609,9 @@ kbd {
 .elite.is-lead { border-left-width: 3px; }
 .hire-tbl select { font: inherit; font-size: 13px; background: var(--panel); color: var(--text); border: 1px solid var(--edge); padding: 2px 6px; }
 
+.poach { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; }
+.poach .why { flex-basis: 100%; }
+
 /* ---------- Themes (Settings → Visual) ---------- */
 html[data-theme="light"] {
   --ink: #e9eef0; --panel: #f8faf9; --panel-2: #eef2f1; --edge: #c9d3d2;

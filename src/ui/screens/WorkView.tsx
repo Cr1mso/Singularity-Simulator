@@ -67,9 +67,7 @@ export function WorkView({ game, update, goTo }: Props) {
               <p className="muted small">{t.description}</p>
               <p className="small muted">Uses {TASK_ASPECTS[t.id].map((a) => ASPECT_NAME[a]).join(" and ")}.</p>
 
-              {t.id === "recruiting" ? (
-                <p className="small muted">Only elite staff with networking can recruit.</p>
-              ) : (
+              {(
                 <div className="stepper workers">
                   <span className="small">
                     <strong className="mono">{workers.length}</strong> worker{workers.length === 1 ? "" : "s"}

@@ -64,7 +64,7 @@ export function StaffView({ game, update }: Props) {
 
         <section className="side-card">
           <h3>Recruiter leads</h3>
-          <p className="muted small">{(r.recruit * 100).toFixed(1)}% chance a day of finding someone. Only elite staff with networking recruit: whoever you put on recruiting, like Daniel. Most finds are common employees; uncommon and rare ones are worth more, and now and then it's an elite.</p>
+          <p className="muted small">{(r.recruit * 100).toFixed(1)}% chance a day of finding someone. Put people with networking on recruiting, like Daniel. A few people apply anyway, and hype and public trust make everyone more likely to say yes. Most finds are common employees; recruiters themselves are rare, and elites are legendary. Objectives and poaching from rival labs are better ways to land an elite.</p>
           {game.candidates.length === 0 && <p className="muted small">No leads right now.</p>}
           {game.candidates.length > 0 && (
             <ul className="elite-list">
@@ -111,7 +111,7 @@ export function StaffView({ game, update }: Props) {
                       ))}
                     </span>
                     <span className="muted small">
-                      {money(el.signingBonus)} signing bonus · {money(el.salary)}/mo · lead goes cold {longDate(c.expires)}
+                      {c.free ? "No signing bonus (objective reward)" : `${money(el.signingBonus)} signing bonus`} · {money(el.salary)}/mo · lead goes cold {longDate(c.expires)}
                     </span>
                     {why && <span className="why small">{why}</span>}
                     {actions}
