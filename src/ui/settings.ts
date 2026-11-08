@@ -37,6 +37,12 @@ function load(): Settings {
 
 let current: Settings = load();
 
+/** Run `fn` whenever settings change. Returns an unsubscribe function. */
+export function onSettingsChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 export function getSettings(): Settings {
   return current;
 }

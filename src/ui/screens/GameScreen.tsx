@@ -3,7 +3,9 @@ import { saveGame } from "../save";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
-import { bestModel, currentObjective, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { ALGORITHM_BY_ID } from "../../content/algorithms";
+import { playSfx } from "../audio";
+import { alignLevel, bestModel, currentObjective, mlLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { fill, longDate, money } from "../format";
@@ -70,6 +72,33 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
     const id = window.setInterval(() => setGame((g) => tick(g)), SPEED_MS[speed - 1]);
     return () => window.clearInterval(id);
   }, [running, speed]);
+
+  // Sounds for things that happen in the world.
+  const prevGame = useRef(game);
+  useEffect(() => {
+    const p = prevGame.current;
+    prevGame.current = game;
+    if (p === game) return;
+    if (game.algorithms.length > p.algorithms.length) {
+      const rarity = ALGORITHM_BY_ID[game.algorithms[game.algorithms.length - 1]]?.rarity;
+      playSfx(rarity === "legendary" ? "discovery-legendary" : rarity === "rare" ? "discovery-rare" : "discovery");
+    }
+    if (game.objectivesDone.length > p.objectivesDone.length) playSfx("objective");
+    if (game.fundingStage > p.fundingStage) playSfx("funding");
+    if (game.models.length > p.models.length) playSfx("training");
+    const released = (s: GameState) => s.models.filter((m) => m.released).length;
+    if (released(game) > released(p)) playSfx("release");
+    const incidents = (s: GameState) => s.models.reduce((n, m) => n + m.incidents, 0);
+    if (incidents(game) > incidents(p)) playSfx("incident");
+    if (mlLevel(game) > mlLevel(p) || alignLevel(game) > alignLevel(p)) playSfx("levelup");
+  }, [game]);
+
+  // Player actions: anything that spends money makes a purchase sound.
+  const act = (fn: (g: GameState) => GameState) => {
+    const before = latestGame.current;
+    if (fn(before).cash < before.cash) playSfx("purchase");
+    setGame((g) => fn(g));
+  };
 
   // Show each new news item briefly.
   const latest = game.news[0];
@@ -149,12 +178,12 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
 
       <div className="view">
         {view.kind === "map" && <WorldMap markers={markers} />}
-        {view.kind === "hq" && <HqView game={game} update={(fn) => setGame((g) => fn(g))} onOpenWork={() => setView({ kind: "staff" })} />}
-        {view.kind === "staff" && <StaffView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {view.kind === "hq" && <HqView game={game} update={act} onOpenWork={() => setView({ kind: "staff" })} />}
+        {view.kind === "staff" && <StaffView game={game} update={act} />}
         {view.kind === "work" && <WorkView game={game} goTo={(kind) => setView({ kind })} />}
         {view.kind === "research" && <ResearchView game={game} />}
-        {view.kind === "models" && <ModelsView game={game} update={(fn) => setGame((g) => fn(g))} />}
-        {view.kind === "funding" && <FundingView game={game} update={(fn) => setGame((g) => fn(g))} />}
+        {view.kind === "models" && <ModelsView game={game} update={act} />}
+        {view.kind === "funding" && <FundingView game={game} update={act} />}
         {rival && <RivalView rival={rival} date={game.date} onBack={() => setView({ kind: "map" })} />}
         {objectivesOpen && (
           <section className="objectives-panel" aria-label="Objectives">

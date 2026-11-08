@@ -115,7 +115,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 <Row label="Mute when in the background" htmlFor="set-mutebg">
                   <Toggle id="set-mutebg" checked={s.audio.muteInBackground} onChange={(v) => updateSettings("audio", { muteInBackground: v })} />
                 </Row>
-                <p className="set-note">The game has no sound yet. Your volume levels will apply once music and effects are added.</p>
+                <p className="set-note">Music: "Latent Space", a 90-second loop. Sound starts after your first click.</p>
               </>
             )}
 
