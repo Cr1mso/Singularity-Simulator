@@ -1,21 +1,20 @@
-import { ASPECTS, ROLES, TIERS, type Aspect } from "../../content/aspects";
+import { ASPECTS, SPECIALTY_BY_ASPECT, TIERS, tasksFor, type Aspect } from "../../content/aspects";
+import { TASK_BY_ID } from "../../content/tasks";
 import { ELITE_BY_ID } from "../../content/elites";
 import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
 import {
   desks,
-  effort,
   eliteAspect,
   eliteAspectProgress,
   fireEmployee,
-  hireElite,
-  hireEmployee,
+  assignEmployee,
+  hireCandidate,
   holder,
   passOnCandidate,
   rates,
   setPosition,
   totalStaff,
-  whyNotHireElite,
-  whyNotHireEmployee,
+  whyNotHireCandidate,
   whyNotPosition,
   type GameState,
 } from "../../engine/game";
@@ -27,7 +26,6 @@ interface Props {
 }
 
 export function StaffView({ game, update }: Props) {
-  const e = effort(game);
   const r = rates(game);
 
   return (
@@ -64,15 +62,41 @@ export function StaffView({ game, update }: Props) {
 
         <section className="side-card">
           <h3>Recruiter leads</h3>
-          <p className="muted small">{(r.recruit * 100).toFixed(1)}% chance a day of finding someone. Recruiting effort comes from recruiters and whoever holds President.</p>
+          <p className="muted small">{(r.recruit * 100).toFixed(1)}% chance a day of finding someone. Only elite staff with networking recruit: whoever holds President, and any Headhunter. Most finds are common employees; uncommon and rare ones are worth more, and now and then it's an elite.</p>
+          {game.candidates.length === 0 && <p className="muted small">No leads right now.</p>}
           {game.candidates.length > 0 && (
             <ul className="elite-list">
               {game.candidates.map((c) => {
+                const why = whyNotHireCandidate(game, c.id);
+                const actions = (
+                  <span className="lead-actions">
+                    <button id={`hire-lead-${c.id}`} className="hq-btn" disabled={!!why} onClick={() => update((g) => hireCandidate(g, c.id))}>Hire</button>
+                    <button className="hq-btn ghost" onClick={() => update((g) => passOnCandidate(g, c.id))}>Pass</button>
+                  </span>
+                );
+                if (c.kind === "employee") {
+                  const tier = TIERS[c.level - 1];
+                  const sp = SPECIALTY_BY_ASPECT[c.aspect];
+                  return (
+                    <li key={c.id} className="elite is-lead" style={{ borderLeftColor: tier.color }}>
+                      <span className="elite-name">
+                        <span className="rarity" style={{ color: tier.color }}>{tier.name}</span> {sp.singular}
+                      </span>
+                      <span className="muted small">
+                        Level {c.level} · can work on {tasksFor(c.aspect).map((t) => TASK_BY_ID[t].name).join(" or ")}
+                      </span>
+                      <span className="muted small">
+                        {money(tier.hireCost)} to hire · {money(tier.salary)}/mo · lead goes cold {longDate(c.expires)}
+                      </span>
+                      {why && <span className="why small">{why}</span>}
+                      {actions}
+                    </li>
+                  );
+                }
                 const el = ELITE_BY_ID[c.eliteId];
-                const why = whyNotHireElite(game, el.id);
                 return (
-                  <li key={c.eliteId} className="elite is-lead">
-                    <span className="elite-name">{el.name}</span>
+                  <li key={c.id} className="elite is-lead">
+                    <span className="elite-name"><span className="rarity elite-rarity">Elite</span> {el.name}</span>
                     <span className="elite-title">{el.title} · {el.origin}</span>
                     <span className="tag-row">
                       {el.tags.map((tag) => <span key={tag} className="ctag">{tag}</span>)}
@@ -88,10 +112,7 @@ export function StaffView({ game, update }: Props) {
                       {money(el.signingBonus)} signing bonus · {money(el.salary)}/mo · lead goes cold {longDate(c.expires)}
                     </span>
                     {why && <span className="why small">{why}</span>}
-                    <span className="lead-actions">
-                      <button className="hq-btn" disabled={!!why} onClick={() => update((g) => hireElite(g, el.id))}>Hire</button>
-                      <button className="hq-btn ghost" onClick={() => update((g) => passOnCandidate(g, el.id))}>Pass</button>
-                    </span>
+                    {actions}
                   </li>
                 );
               })}
@@ -102,63 +123,54 @@ export function StaffView({ game, update }: Props) {
         <section className="side-card pv-wide">
           <h3>Employees</h3>
           <p className="muted small">
-            Each kind of employee does one kind of work at level 1, 2 or 3. Basic employees slowly earn promotions, up to advanced.
+            Each employee has one specialty and works at level 1 (common), 2 (uncommon) or 3 (rare). Employees at work slowly earn promotions, up to rare.
+            Assign them here or in Work.
           </p>
-          <table className="tbl hire-tbl">
-            <thead>
-              <tr>
-                <th>Kind</th>
-                <th title="Basic / intermediate / advanced">B / I / A</th>
-                <th>Effort</th>
-                <th>Hire</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {ROLES.map((role) => {
-                const row = game.team[role.task];
-                return (
-                  <tr key={role.task}>
-                    <td>{role.name}</td>
-                    <td className="mono">{row[0]} / {row[1]} / {row[2]}</td>
-                    <td className="mono">{e[role.task].toFixed(1)}</td>
-                    <td>
-                      <div className="btn-row">
-                        {TIERS.map((t) => {
-                          const why = whyNotHireEmployee(game, role.task, t.level);
-                          return (
-                            <button
-                              key={t.level}
-                              id={`hire-${role.task}-${t.level}`}
-                              className="hq-btn ghost small-btn"
-                              disabled={!!why}
-                              title={why ?? `Hire one ${t.name.toLowerCase()} ${role.singular}: ${money(t.hireCost)}, then ${money(t.salary)}/mo`}
-                              onClick={() => update((g) => hireEmployee(g, role.task, t.level))}
-                            >
-                              {t.name[0]} · {money(t.hireCost)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </td>
-                    <td>
-                      <button className="hq-btn ghost small-btn" disabled={row[0] + row[1] + row[2] === 0} title="Let the least experienced one go" onClick={() => update((g) => fireEmployee(g, role.task))}>
-                        Let go
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="muted small">
-            Salaries: basic {money(TIERS[0].salary)}, intermediate {money(TIERS[1].salary)}, advanced {money(TIERS[2].salary)} a month.
-          </p>
+          {game.staff.length === 0 ? (
+            <p className="muted small">No employees yet. Recruiting finds them.</p>
+          ) : (
+            <table className="tbl hire-tbl">
+              <thead>
+                <tr>
+                  <th>Specialty</th>
+                  <th>Rarity</th>
+                  <th>Working on</th>
+                  <th>Salary</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {[...game.staff]
+                  .sort((a, b) => a.aspect.localeCompare(b.aspect) || b.level - a.level)
+                  .map((p) => {
+                    const tier = TIERS[p.level - 1];
+                    return (
+                      <tr key={p.id}>
+                        <td>{SPECIALTY_BY_ASPECT[p.aspect]?.singular ?? p.aspect}</td>
+                        <td><span className="rarity" style={{ color: tier.color }}>{tier.name}</span></td>
+                        <td>
+                          <select id={`emp-${p.id}`} value={p.task ?? ""} onChange={(ev) => update((g) => assignEmployee(g, p.id, (ev.target.value || null) as typeof p.task))}>
+                            <option value="">Idle</option>
+                            {tasksFor(p.aspect).map((t) => (
+                              <option key={t} value={t}>{TASK_BY_ID[t].name}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="mono">{money(tier.salary)}/mo</td>
+                        <td>
+                          <button className="hq-btn ghost small-btn" onClick={() => update((g) => fireEmployee(g, p.id))}>Let go</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          )}
         </section>
 
         <section className="side-card pv-wide">
           <h3>Elite staff</h3>
-          {game.elites.length === 0 && <p className="muted small">No elite staff yet. Recruiting finds them.</p>}
+          {game.elites.length === 0 && <p className="muted small">No elite staff yet. Recruiting sometimes finds them.</p>}
           <ul className="elite-grid">
             {game.elites.map((id) => {
               const el = ELITE_BY_ID[id];

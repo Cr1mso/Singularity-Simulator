@@ -1,44 +1,54 @@
 import { ALGORITHMS, RARITY_COLORS, type Field } from "../../content/algorithms";
+import { TASKS, type TaskId } from "../../content/tasks";
 import {
   algorithmMult,
   algorithmRiskMult,
   alignLevel,
+  levelPerkText,
   misalignRisk,
   mlLevel,
   rates,
+  taskLevel,
   xpForLevel,
   type GameState,
 } from "../../engine/game";
 
-export function ResearchView({ game }: { game: GameState }) {
+export function LevelsView({ game }: { game: GameState }) {
   const r = rates(game);
   const ml = mlLevel(game);
   const al = alignLevel(game);
   const risk = misalignRisk(game);
+  const discovery: Partial<Record<TaskId, number>> = { ml: r.mlDiscovery, alignment: r.alignDiscovery };
 
   return (
     <div className="panelview">
       <header className="hq-head">
         <div>
-          <p className="eyebrow">Levels and discoveries</p>
-          <h2>Research</h2>
+          <p className="eyebrow">Every kind of work levels up with practice</p>
+          <h2>Levels</h2>
         </div>
       </header>
 
       <section className="side-card levels">
-        <h3>Research levels</h3>
-        <div className="level-row">
-          <LevelBar label="ML" level={ml} xp={game.mlXp} perDay={r.mlXp} chance={r.mlDiscovery} />
-          <LevelBar label="Alignment" level={al} xp={game.alignXp} perDay={r.alignXp} chance={r.alignDiscovery} />
+        <div className="level-grid">
+          {TASKS.map((t) => (
+            <LevelBar
+              key={t.id}
+              id={t.id}
+              label={t.name}
+              level={taskLevel(game, t.id)}
+              xp={game.xp[t.id]}
+              perDay={r.xp[t.id]}
+              chance={discovery[t.id]}
+              perk={levelPerkText(game, t.id)}
+            />
+          ))}
         </div>
         <p className={`small ${risk > 0.25 ? "why" : "muted"}`}>
           A model trained now has a {Math.round(risk * 100)}% chance of coming out misaligned.{" "}
           {ml > al ? "ML is ahead of alignment, so the risk climbs with every level of difference." : "Alignment is keeping up with ML."}
         </p>
-        <p className="muted small">
-          A higher ML level makes every model stronger. Discoveries are rare: each day of research has a small chance of one, and most finds are
-          common ones.
-        </p>
+        <p className="muted small">Each level comes from experience: every point of effort on a task each day is one experience point. Assign people in Work.</p>
       </section>
 
       <Codex game={game} field="ml" title="ML discoveries" summary={`Models ×${algorithmMult(game).toFixed(2)} stronger`} />
@@ -47,19 +57,21 @@ export function ResearchView({ game }: { game: GameState }) {
   );
 }
 
-function LevelBar({ label, level, xp, perDay, chance }: { label: string; level: number; xp: number; perDay: number; chance: number }) {
-  const lo = xpForLevel(level);
-  const hi = xpForLevel(level + 1);
+function LevelBar(p: { id: string; label: string; level: number; xp: number; perDay: number; chance?: number; perk: string }) {
+  const lo = xpForLevel(p.level);
+  const hi = xpForLevel(p.level + 1);
   return (
-    <div className="level">
+    <div className="level" id={`level-${p.id}`}>
       <div className="level-head">
-        <span>{label}</span>
-        <strong className="mono">Level {level}</strong>
+        <span>{p.label}</span>
+        <strong className="mono">Level {p.level}</strong>
       </div>
-      <div className="progress"><div style={{ width: `${((xp - lo) / (hi - lo)) * 100}%` }} /></div>
+      <div className="progress"><div style={{ width: `${((p.xp - lo) / (hi - lo)) * 100}%` }} /></div>
       <span className="muted small">
-        {Math.floor(xp - lo)} / {hi - lo} XP to level {level + 1} · +{perDay.toFixed(1)}/day · {(chance * 100).toFixed(2)}% daily discovery chance
+        {Math.floor(p.xp - lo)} / {hi - lo} XP · +{p.perDay.toFixed(1)}/day
+        {p.chance !== undefined && ` · ${(p.chance * 100).toFixed(2)}% daily discovery chance`}
       </span>
+      <span className="small">{p.perk}</span>
     </div>
   );
 }

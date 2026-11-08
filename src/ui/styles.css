@@ -587,6 +587,20 @@ kbd {
 .rival-desc { margin: 0; color: var(--muted); max-width: 62ch; }
 
 
+/* Levels and work assignment */
+.level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 16px 20px; margin-bottom: 12px; }
+.work-intro { max-width: 70ch; margin: -6px 0 12px; }
+.stepper.workers { margin: 6px 0; }
+.stepper.workers .small { color: var(--text); }
+.chip { display: inline-flex; align-items: center; gap: 4px; }
+.chip-x { background: none; border: 0; color: var(--brass); padding: 0 2px; font-size: 13px; line-height: 1; cursor: pointer; }
+.chip-x:hover { color: var(--text); }
+.assign-select { font: inherit; font-size: 12px; background: var(--panel-2); color: var(--text); border: 1px dashed var(--brass-dim); padding: 1px 6px; }
+.rarity { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.elite-rarity { color: var(--brass); }
+.elite.is-lead { border-left-width: 3px; }
+.hire-tbl select { font: inherit; font-size: 13px; background: var(--panel); color: var(--text); border: 1px solid var(--edge); padding: 2px 6px; }
+
 /* ---------- Themes (Settings → Visual) ---------- */
 html[data-theme="light"] {
   --ink: #e9eef0; --panel: #f8faf9; --panel-2: #eef2f1; --edge: #c9d3d2;

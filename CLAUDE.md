@@ -19,6 +19,7 @@ Don't check GitHub for updates before working. When the work is done:
 - `src/engine/`: game rules and state. Pure TypeScript, no UI code. Every action returns a new state.
 - `src/content/`: game data (starts, buildings, elite staff, rivals, quotes). Most content changes only touch these files.
 - `src/ui/`: React screens and components. `styles.css` holds all styling.
+- Staff: employees have one specialty and a rarity (common, uncommon, rare) and are assigned to tasks in Work; only elites with networking recruit.
 - `src/ui/components/OfficeScene.tsx`: the animated office on the home screen (canvas).
 
 ## Rules

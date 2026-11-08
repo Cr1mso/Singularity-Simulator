@@ -43,29 +43,48 @@ export function aspectLevel(xp: number): number {
 
 // ---------- Regular employees ----------
 
-// Each kind of employee does one kind of work, at level 1 (basic), 2 (intermediate) or 3 (advanced).
-export interface Role {
-  task: TaskId;
+// Each employee has one specialty (an aspect) at level 1, 2 or 3, and can work on any task that uses it.
+// Nobody but elite staff can recruit, so there are no networking employees.
+export interface Specialty {
+  aspect: Aspect;
   name: string; // plural
   singular: string;
 }
 
-export const ROLES: Role[] = [
-  { task: "ml", name: "ML researchers", singular: "ML researcher" },
-  { task: "data", name: "Data scientists", singular: "data scientist" },
-  { task: "training", name: "ML engineers", singular: "ML engineer" },
-  { task: "alignment", name: "Alignment researchers", singular: "alignment researcher" },
-  { task: "pr", name: "Communications staff", singular: "communications specialist" },
-  { task: "fundraising", name: "Business developers", singular: "business developer" },
-  { task: "recruiting", name: "Recruiters", singular: "recruiter" },
+export const SPECIALTIES: Specialty[] = [
+  { aspect: "research", name: "ML researchers", singular: "ML researcher" },
+  { aspect: "math", name: "Mathematicians", singular: "mathematician" },
+  { aspect: "coding", name: "Software engineers", singular: "software engineer" },
+  { aspect: "data", name: "Data scientists", singular: "data scientist" },
+  { aspect: "infra", name: "Infrastructure engineers", singular: "infrastructure engineer" },
+  { aspect: "safety", name: "Safety researchers", singular: "safety researcher" },
+  { aspect: "charisma", name: "Communicators", singular: "communicator" },
+  { aspect: "negotiation", name: "Business developers", singular: "business developer" },
 ];
 
-export const ROLE_BY_TASK: Record<TaskId, Role> = Object.fromEntries(ROLES.map((r) => [r.task, r])) as Record<TaskId, Role>;
+export const SPECIALTY_BY_ASPECT = Object.fromEntries(SPECIALTIES.map((s) => [s.aspect, s])) as Record<Aspect, Specialty>;
 
+/** The tasks an employee with this specialty can work on. */
+export function tasksFor(aspect: Aspect): TaskId[] {
+  return (Object.keys(TASK_ASPECTS) as TaskId[]).filter((t) => t !== "recruiting" && TASK_ASPECTS[t].includes(aspect));
+}
+
+/** The specialty a starting employee gets for a task. */
+export const DEFAULT_SPECIALTY: Record<TaskId, Aspect> = {
+  ml: "research",
+  data: "data",
+  training: "infra",
+  alignment: "safety",
+  pr: "charisma",
+  fundraising: "negotiation",
+  recruiting: "networking",
+};
+
+// Employees come in three rarities. Rarer ones work at a higher level and cost more.
 export const TIERS = [
-  { level: 1, name: "Basic", hireCost: 10_000, salary: 12_000 },
-  { level: 2, name: "Intermediate", hireCost: 30_000, salary: 18_000 },
-  { level: 3, name: "Advanced", hireCost: 80_000, salary: 26_000 },
+  { level: 1, name: "Common", hireCost: 10_000, salary: 12_000, color: "#9aa7a2" },
+  { level: 2, name: "Uncommon", hireCost: 30_000, salary: 18_000, color: "#6fb36a" },
+  { level: 3, name: "Rare", hireCost: 80_000, salary: 26_000, color: "#5b9bd5" },
 ];
 
 /** Days of work for one employee to be promoted from level 1 to 2, and from 2 to 3. */

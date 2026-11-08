@@ -5,7 +5,8 @@ import { RIVAL_BY_ID } from "../../content/rivals";
 import { ELITE_BY_ID } from "../../content/elites";
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { playSfx } from "../audio";
-import { alignLevel, bestModel, currentObjective, mlLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { TASKS } from "../../content/tasks";
+import { bestModel, currentObjective, taskLevel, objectives, rewardText, monthlyCosts, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { fill, longDate, money } from "../format";
@@ -15,7 +16,7 @@ import { ModelsView } from "./ModelsView";
 import { FundingView } from "./FundingView";
 import { WorkView } from "./WorkView";
 import { StaffView } from "./StaffView";
-import { ResearchView } from "./ResearchView";
+import { LevelsView } from "./LevelsView";
 
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
@@ -90,7 +91,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
     if (released(game) > released(p)) playSfx("release");
     const incidents = (s: GameState) => s.models.reduce((n, m) => n + m.incidents, 0);
     if (incidents(game) > incidents(p)) playSfx("incident");
-    if (mlLevel(game) > mlLevel(p) || alignLevel(game) > alignLevel(p)) playSfx("levelup");
+    if (TASKS.some((t) => taskLevel(game, t.id) > taskLevel(p, t.id))) playSfx("levelup");
   }, [game]);
 
   // Player actions: anything that spends money makes a purchase sound.
@@ -162,7 +163,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           Work
         </button>
         <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
-          Research
+          Levels
         </button>
         <button id="tab-models" className={`viewtab ${view.kind === "models" ? "is-active" : ""}`} onClick={() => setView({ kind: "models" })}>
           AI models{game.training ? " ●" : ""}
@@ -180,8 +181,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         {view.kind === "map" && <WorldMap markers={markers} />}
         {view.kind === "hq" && <HqView game={game} update={act} onOpenWork={() => setView({ kind: "staff" })} />}
         {view.kind === "staff" && <StaffView game={game} update={act} />}
-        {view.kind === "work" && <WorkView game={game} goTo={(kind) => setView({ kind })} />}
-        {view.kind === "research" && <ResearchView game={game} />}
+        {view.kind === "work" && <WorkView game={game} update={act} goTo={(kind) => setView({ kind })} />}
+        {view.kind === "research" && <LevelsView game={game} />}
         {view.kind === "models" && <ModelsView game={game} update={act} />}
         {view.kind === "funding" && <FundingView game={game} update={act} />}
         {rival && <RivalView rival={rival} date={game.date} onBack={() => setView({ kind: "map" })} />}

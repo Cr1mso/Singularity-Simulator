@@ -16,7 +16,7 @@ export const TASKS: TaskDef[] = [
   { id: "alignment", name: "Alignment research", description: "Makes models do what you meant. Early on, it keeps public releases from blowing up. Later, it decides whether the singularity goes well." },
   { id: "pr", name: "Public relations", description: "Builds hype, which raises what investors will pay." },
   { id: "fundraising", name: "Fundraising", description: "Pitches investors. You need someone on it to sign a term sheet, and good pitchers get better terms and close faster." },
-  { id: "recruiting", name: "Recruiting", description: "Hunts for elite staff. The more effort, the sooner they find someone." },
+  { id: "recruiting", name: "Recruiting", description: "Finds new people to hire, now and then an elite. Only elite staff with networking can do it." },
 ];
 
 export const TASK_BY_ID: Record<TaskId, TaskDef> = Object.fromEntries(TASKS.map((t) => [t.id, t])) as Record<TaskId, TaskDef>;

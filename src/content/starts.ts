@@ -129,7 +129,7 @@ export const STARTS: StartCondition[] = [
     overhead: 1_500_000,
     land: 8,
     buildings: ["hq", "ml_lab", "marketing_pod", "recruiting_office"],
-    team: { ml: [5, 1], data: [4], pr: [4], recruiting: [3] },
+    team: { ml: [5, 1], data: [4], pr: [4], fundraising: [3] },
     elites: [],
     gpus: 600,
     publicTrust: 55,

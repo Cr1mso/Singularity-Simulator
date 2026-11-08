@@ -1,37 +1,63 @@
-import { ROLE_BY_TASK, TASK_ASPECTS, ASPECT_NAME } from "../../content/aspects";
+import { TASK_ASPECTS, ASPECT_NAME, TIERS } from "../../content/aspects";
 import { ELITE_BY_ID } from "../../content/elites";
 import { ROUNDS } from "../../content/funding";
 import { POSITION_BY_ID } from "../../content/positions";
 import { TASKS, type TaskId } from "../../content/tasks";
-import { alignLevel, buildingBonus, deployBoost, effort, eliteContribution, mlLevel, rates, type GameState } from "../../engine/game";
+import {
+  addWorker,
+  alignLevel,
+  buildingBonus,
+  canWorkOn,
+  deployBoost,
+  effort,
+  eliteContribution,
+  mlLevel,
+  rates,
+  removeWorker,
+  setPosition,
+  whyNotPosition,
+  type GameState,
+} from "../../engine/game";
 
 interface Props {
   game: GameState;
+  update: (fn: (g: GameState) => GameState) => void;
   goTo: (view: "staff" | "research" | "models" | "funding") => void;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+const firstName = (id: string) => ELITE_BY_ID[id].name.replace(/^Dr\. /, "").split(" ")[0];
 
-export function WorkView({ game, goTo }: Props) {
+export function WorkView({ game, update, goTo }: Props) {
   const e = effort(game);
   const r = rates(game);
   const boost = deployBoost(game);
+  const idle = game.staff.filter((p) => p.task === null).length;
 
   return (
     <div className="panelview">
       <header className="hq-head">
         <div>
-          <p className="eyebrow">What everyone is doing</p>
+          <p className="eyebrow">
+            {game.staff.length} employees · {idle} idle
+          </p>
           <h2>Work</h2>
         </div>
-        <button className="hq-btn ghost" onClick={() => goTo("staff")}>Hire and assign staff →</button>
+        <button className="hq-btn ghost" onClick={() => goTo("staff")}>Hire people →</button>
       </header>
+      <p className="muted small work-intro">
+        Put people on work to make it go faster. Each employee adds their level (common 1, uncommon 2, rare 3) to the effort on a task, and only on tasks
+        their specialty fits. Elite staff add their skill. Every task also earns experience and levels up.
+      </p>
 
       <div className="task-grid">
         {TASKS.map((t) => {
-          const row = game.team[t.id];
+          const workers = game.staff.filter((p) => p.task === t.id);
+          const canHelp = game.staff.filter((p) => p.task === null && canWorkOn(p, t.id)).length;
           const contributors = game.elites.filter((id) => eliteContribution(game, id, t.id) > 0);
+          const assignable = game.elites.filter((id) => !contributors.includes(id) && !whyNotPosition(game, id, t.id));
           const bonus = buildingBonus(game, t.id);
+          const byTier = TIERS.map((tier) => workers.filter((p) => p.level === tier.level).length);
           return (
             <section key={t.id} className="side-card task-card" id={`task-${t.id}`}>
               <div className="task-head">
@@ -40,25 +66,72 @@ export function WorkView({ game, goTo }: Props) {
               </div>
               <p className="muted small">{t.description}</p>
               <p className="small muted">Uses {TASK_ASPECTS[t.id].map((a) => ASPECT_NAME[a]).join(" and ")}.</p>
-              <p className="small">
-                {row[0] + row[1] + row[2] === 0 ? (
-                  <span className="muted">No {ROLE_BY_TASK[t.id].name.toLowerCase()}.</span>
-                ) : (
-                  <>
-                    {row[0] + row[1] + row[2]} {ROLE_BY_TASK[t.id].name.toLowerCase()}{" "}
-                    <span className="muted">({row[0]} basic, {row[1]} intermediate, {row[2]} advanced)</span>
-                  </>
-                )}
-              </p>
-              {contributors.length > 0 && (
-                <div className="elite-chips left">
-                  {contributors.map((id) => (
-                    <span key={id} className="chip">
-                      ★ {ELITE_BY_ID[id].name.replace(/^Dr\. /, "").split(" ")[0]} · {eliteContribution(game, id, t.id).toFixed(1)} · {POSITION_BY_ID[game.positions[id]!]?.name}
-                    </span>
-                  ))}
+
+              {t.id === "recruiting" ? (
+                <p className="small muted">Only elite staff with networking can recruit.</p>
+              ) : (
+                <div className="stepper workers">
+                  <span className="small">
+                    <strong className="mono">{workers.length}</strong> worker{workers.length === 1 ? "" : "s"}
+                    {workers.length > 0 && (
+                      <span className="muted">
+                        {" "}
+                        ({TIERS.map((tier, i) => (byTier[i] ? `${byTier[i]} ${tier.name.toLowerCase()}` : null)).filter(Boolean).join(", ")})
+                      </span>
+                    )}
+                    <br />
+                    <span className="muted">{canHelp} idle can help</span>
+                  </span>
+                  <button id={`work-${t.id}-remove`} className="clock-btn" disabled={workers.length === 0} aria-label={`Take a worker off ${t.name}`} onClick={() => update((g) => removeWorker(g, t.id))}>
+                    −
+                  </button>
+                  <button
+                    id={`work-${t.id}-add`}
+                    className="clock-btn"
+                    disabled={canHelp === 0}
+                    aria-label={`Put a worker on ${t.name}`}
+                    title={canHelp === 0 ? "No idle employee has a specialty for this. Take someone off other work, or recruit." : undefined}
+                    onClick={() => update((g) => addWorker(g, t.id))}
+                  >
+                    +
+                  </button>
                 </div>
               )}
+
+              <div className="elite-chips left">
+                {contributors.map((id) => {
+                  const pos = POSITION_BY_ID[game.positions[id]!];
+                  return (
+                    <span key={id} className="chip">
+                      ★ {firstName(id)} · {eliteContribution(game, id, t.id).toFixed(1)} · {pos?.name}
+                      {pos && !pos.unique && (
+                        <button className="chip-x" aria-label={`Take ${firstName(id)} off ${t.name}`} onClick={() => update((g) => setPosition(g, id, null))}>
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+                {assignable.length > 0 && (
+                  <select
+                    id={`assign-${t.id}`}
+                    className="assign-select"
+                    value=""
+                    onChange={(ev) => ev.target.value && update((g) => setPosition(g, ev.target.value, t.id))}
+                  >
+                    <option value="">+ Assign elite…</option>
+                    {assignable.map((id) => {
+                      const cur = POSITION_BY_ID[game.positions[id] ?? ""];
+                      return (
+                        <option key={id} value={id}>
+                          {ELITE_BY_ID[id].name}
+                          {cur ? ` (leaves ${cur.name})` : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+              </div>
               {bonus > 1 && <p className="small good">Buildings: +{pct(bonus - 1)} effort</p>}
               {boost > 1 && (t.id === "ml" || t.id === "alignment" || t.id === "data") && <p className="small good">Your deployed model: +{pct(boost - 1)} effort</p>}
               <TaskDetail task={t.id} game={game} r={r} goTo={goTo} />
@@ -76,14 +149,14 @@ function TaskDetail({ task, game, r, goTo }: { task: TaskId; game: GameState; r:
       return (
         <p className="small task-detail">
           ML level {mlLevel(game)} · {(r.mlDiscovery * 100).toFixed(2)}% daily chance of a discovery{" "}
-          <button className="link-btn small" onClick={() => goTo("research")}>Research →</button>
+          <button className="link-btn small" onClick={() => goTo("research")}>Levels →</button>
         </p>
       );
     case "alignment":
       return (
         <p className="small task-detail">
           Alignment level {alignLevel(game)} · {(r.alignDiscovery * 100).toFixed(2)}% daily chance of a discovery{" "}
-          <button className="link-btn small" onClick={() => goTo("research")}>Research →</button>
+          <button className="link-btn small" onClick={() => goTo("research")}>Levels →</button>
         </p>
       );
     case "data":
@@ -100,7 +173,7 @@ function TaskDetail({ task, game, r, goTo }: { task: TaskId; game: GameState; r:
         <p className="small task-detail">
           {game.training ? (
             <>
-              Training <strong>{game.training.name}</strong> · {game.training.daysLeft} days left
+              Training <strong>{game.training.name}</strong> · {Math.ceil(game.training.daysLeft)} days left
               {effort(game).training <= 0 && <span className="why"> · paused, nobody is on it</span>}
             </>
           ) : (
@@ -119,7 +192,7 @@ function TaskDetail({ task, game, r, goTo }: { task: TaskId; game: GameState; r:
     case "recruiting":
       return (
         <p className="small task-detail">
-          {(r.recruit * 100).toFixed(1)}% chance a day of finding elite staff.{" "}
+          {(r.recruit * 100).toFixed(1)}% chance a day of finding someone.{" "}
           <button className="link-btn small" onClick={() => goTo("staff")}>Staff →</button>
         </p>
       );

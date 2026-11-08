@@ -122,7 +122,7 @@ export function ModelsView({ game, update }: Props) {
                 <div style={{ width: `${(1 - run.daysLeft / run.days) * 100}%` }} />
               </div>
               <p className="muted small">
-                {run.daysLeft} days left. Expected intelligence ~{(run.baseScore * teamBonus(effort(game).training)).toFixed(0)}, {Math.round(run.risk * 100)}% risk of
+                {Math.ceil(run.daysLeft)} days left. Expected intelligence ~{(run.baseScore * teamBonus(effort(game).training)).toFixed(0)}, {Math.round(run.risk * 100)}% risk of
                 misalignment.
                 {effort(game).training <= 0 && <span className="why"> Paused: nobody is on model training.</span>}
               </p>

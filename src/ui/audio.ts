@@ -334,11 +334,21 @@ export function playSfx(name: Sfx) {
   lastPlayed[name] = t;
   switch (name) {
     case "click": {
-      const g = out("sfx", 0.05, t + 0.1);
-      g.gain.setValueAtTime(0.12, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
-      const o = osc("sine", 1500, t, t + 0.07, g);
-      o.frequency.exponentialRampToValueAtTime(700, t + 0.05);
+      // A soft, low wooden tap: a rounded G4 with a faint octave, gently filtered.
+      const end = t + 0.25;
+      const g = out("sfx", 0.12, end);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.1, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, end);
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = 900;
+      f.connect(g);
+      osc("sine", 392, t, end, f);
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.18;
+      g2.connect(f);
+      osc("sine", 784, t, end, g2);
       break;
     }
     case "purchase": {
