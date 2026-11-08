@@ -704,14 +704,12 @@ function sketchShoggoth(ctx: CanvasRenderingContext2D, t: number) {
     ctx.arc(x + 0.5, y + 0.4, r * 0.35, 0, Math.PI * 2);
     ctx.fill();
   }
-  // the friendly mask
-  ctx.strokeStyle = "#2a2f36";
-  ctx.fillStyle = "#fff6c8";
+  // the friendly mask, in the same green marker
+  ctx.strokeStyle = "#2f8f6b";
   ctx.beginPath();
   ctx.arc(-26, -8, 5.5, 0, Math.PI * 2);
-  ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = "#2a2f36";
+  ctx.fillStyle = "#2f8f6b";
   ctx.beginPath();
   ctx.arc(-28, -9.5, 0.8, 0, Math.PI * 2);
   ctx.arc(-24, -9.5, 0.8, 0, Math.PI * 2);
@@ -819,21 +817,22 @@ function drawWhiteboard(ctx: CanvasRenderingContext2D, t: number) {
   sketchShoggoth(ctx, t);
   ctx.restore();
   ctx.save();
-  ctx.translate(100, 133);
+  ctx.translate(92, 134);
   ctx.rotate(-0.05);
-  ctx.fillStyle = "#d0463b";
+  ctx.fillStyle = "#2f8f6b";
   ctx.font = "italic 600 11px 'Comic Sans MS', 'Chalkboard SE', 'IBM Plex Sans', cursive";
   ctx.fillText("Stan Allen?", 0, 0);
   ctx.restore();
-  ctx.strokeStyle = "#d0463b";
+  // arrow from the note up to the smiley mask, with a gap after the question mark
+  ctx.strokeStyle = "#2f8f6b";
   ctx.lineWidth = 1.3;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(158, 127);
-  ctx.quadraticCurveTo(170, 132, 176, 120);
-  ctx.moveTo(171, 122);
-  ctx.lineTo(176, 120);
-  ctx.lineTo(177, 126);
+  ctx.moveTo(158, 129);
+  ctx.quadraticCurveTo(170, 128, 172, 115);
+  ctx.moveTo(168.5, 118);
+  ctx.lineTo(172, 115);
+  ctx.lineTo(175, 118.5);
   ctx.stroke();
 
   // the strawberry, front and centre
