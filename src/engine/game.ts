@@ -110,7 +110,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export interface GameState {
   startId: string;
@@ -134,7 +134,8 @@ export interface GameState {
   staff: Employee[]; // regular employees
   nextPersonId: number; // for employees and candidates
   elites: string[]; // hired elite ids
-  positions: Record<string, string | null>; // elite id -> position id
+  positions: Record<string, string | null>; // elite id -> leadership title
+  eliteTask: Record<string, TaskId | null>; // elite id -> the one task they work on
   eliteXp: Record<string, Partial<Record<Aspect, number>>>; // elite id -> aspect experience
   candidates: Candidate[]; // people your recruiters have found
   algorithms: string[]; // discovered algorithm ids, in order of discovery
@@ -262,11 +263,12 @@ export function createGame(
   }
   const eliteXp: GameState["eliteXp"] = {};
   for (const id of start.elites) eliteXp[id] = initialXp(id);
-  // Elites start in their given position, or as a specialist in what they're best at.
+  // Elites start with their given title and task, or on what they're best at.
   const positions: Record<string, string | null> = {};
+  const eliteTask: Record<string, TaskId | null> = {};
   for (const id of start.elites) {
-    const best = TASKS.map((t) => t.id).sort((a, b) => taskSkillFrom(eliteXp[id], b) - taskSkillFrom(eliteXp[id], a))[0];
-    positions[id] = start.positions?.[id] ?? best;
+    positions[id] = start.positions?.[id] ?? null;
+    eliteTask[id] = start.work?.[id] ?? bestTaskFrom(eliteXp[id]);
   }
   return {
     startId: start.id,
@@ -291,6 +293,7 @@ export function createGame(
     nextPersonId: staff.length + 1,
     elites: [...start.elites],
     positions,
+    eliteTask,
     eliteXp,
     candidates: [],
     algorithms: [],
@@ -386,6 +389,10 @@ export function passOnCandidate(state: GameState, candidateId: number): GameStat
 
 // ---------- Elite skills ----------
 
+function bestTaskFrom(xp: Partial<Record<Aspect, number>> | undefined): TaskId {
+  return TASKS.map((t) => t.id).sort((a, b) => taskSkillFrom(xp, b) - taskSkillFrom(xp, a))[0];
+}
+
 function taskSkillFrom(xp: Partial<Record<Aspect, number>> | undefined, task: TaskId): number {
   const aspects = TASK_ASPECTS[task];
   return aspects.reduce((n, a) => n + (xp?.[a] !== undefined ? aspectLevel(xp[a]!) : 0), 0) / aspects.length;
@@ -437,11 +444,23 @@ export function setPosition(state: GameState, eliteId: string, positionId: strin
   return { ...state, positions: { ...state.positions, [eliteId]: positionId } };
 }
 
-/** What an elite adds to a task in their current position (before building and deployment bonuses). */
+/** What an elite adds to a task (before building and deployment bonuses). Elites work on one task at a time; a title boosts its area. */
 export function eliteContribution(state: GameState, eliteId: string, task: TaskId): number {
+  if (state.eliteTask[eliteId] !== task) return 0;
   const pos = POSITION_BY_ID[state.positions[eliteId] ?? ""];
-  if (!pos || !pos.tasks.includes(task)) return 0;
-  return taskSkill(state, eliteId, task) * pos.mult;
+  return taskSkill(state, eliteId, task) * (pos && pos.tasks.includes(task) ? pos.mult : 1);
+}
+
+export function whyNotEliteTask(state: GameState, eliteId: string, task: TaskId): string | null {
+  if (!state.elites.includes(eliteId)) return "Not on your team.";
+  if (taskSkill(state, eliteId, task) < 1) return "Doesn't have the skills for it.";
+  return null;
+}
+
+/** Put an elite on one task (taking them off whatever they were doing), or on nothing (null). */
+export function setEliteTask(state: GameState, eliteId: string, task: TaskId | null): GameState {
+  if (task && whyNotEliteTask(state, eliteId, task)) return state;
+  return { ...state, eliteTask: { ...state.eliteTask, [eliteId]: task } };
 }
 
 export { POSITIONS };
@@ -667,6 +686,7 @@ export function hireElite(state: GameState, eliteId: string): GameState {
     cash: state.cash - e.signingBonus,
     elites: [...state.elites, eliteId],
     positions: { ...state.positions, [eliteId]: null },
+    eliteTask: { ...state.eliteTask, [eliteId]: bestTaskFrom(initialXp(eliteId)) },
     eliteXp: { ...state.eliteXp, [eliteId]: initialXp(eliteId) },
     candidates: state.candidates.filter((c) => !(c.kind === "elite" && c.eliteId === eliteId)),
     publicTrust: Math.min(100, state.publicTrust + (e.perk?.trustBonus ?? 0)),
@@ -1019,9 +1039,9 @@ export function tick(state: GameState): GameState {
   // elite staff get better at what they do
   const eliteXp = { ...state.eliteXp };
   for (const id of state.elites) {
-    const pos = POSITION_BY_ID[state.positions[id] ?? ""];
-    if (!pos) continue;
-    const used = new Set(pos.tasks.flatMap((t) => TASK_ASPECTS[t]));
+    const task = state.eliteTask[id];
+    if (!task) continue;
+    const used = new Set(TASK_ASPECTS[task]);
     const xp = { ...eliteXp[id] };
     for (const a of used) {
       if (xp[a] === undefined) continue; // you can't learn an aspect from nothing on the job

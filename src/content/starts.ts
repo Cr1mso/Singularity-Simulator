@@ -20,7 +20,8 @@ export interface StartCondition {
   buildings: BuildingType[]; // the first is always "hq"
   team: Partial<Record<TaskId, number[]>>; // employees per kind of work: [basic, intermediate, advanced]
   elites: string[]; // elite employee ids you start with
-  positions?: Record<string, string>; // elite id -> position id at the start
+  positions?: Record<string, string>; // elite id -> leadership title at the start
+  work?: Record<string, TaskId>; // elite id -> the one task they start on
   fundingStage?: number; // index into ROUNDS of the next round you can raise (default 0)
   gpus: number;
   publicTrust: number; // 0-100
@@ -45,9 +46,10 @@ export const STARTS: StartCondition[] = [
     overhead: 20_000,
     land: 2,
     buildings: ["hq"],
-    team: { ml: [1], data: [2], alignment: [1] },
+    team: { ml: [1], data: [1], training: [1], alignment: [1] },
     elites: ["ivan", "daniel"],
     positions: { ivan: "chief_scientist", daniel: "president" },
+    work: { ivan: "ml", daniel: "recruiting" },
     gpus: 16,
     publicTrust: 50,
     scrutiny: 0,

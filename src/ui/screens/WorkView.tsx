@@ -14,8 +14,8 @@ import {
   mlLevel,
   rates,
   removeWorker,
-  setPosition,
-  whyNotPosition,
+  setEliteTask,
+  whyNotEliteTask,
   type GameState,
 } from "../../engine/game";
 
@@ -47,7 +47,7 @@ export function WorkView({ game, update, goTo }: Props) {
       </header>
       <p className="muted small work-intro">
         Put people on work to make it go faster. Each employee adds their level (common 1, uncommon 2, rare 3) to the effort on a task, and only on tasks
-        their specialty fits. Elite staff add their skill. Every task also earns experience and levels up.
+        their specialty fits. Elite staff add their skill. Everyone works on one thing at a time. Every task also earns experience and levels up.
       </p>
 
       <div className="task-grid">
@@ -55,7 +55,7 @@ export function WorkView({ game, update, goTo }: Props) {
           const workers = game.staff.filter((p) => p.task === t.id);
           const canHelp = game.staff.filter((p) => p.task === null && canWorkOn(p, t.id)).length;
           const contributors = game.elites.filter((id) => eliteContribution(game, id, t.id) > 0);
-          const assignable = game.elites.filter((id) => !contributors.includes(id) && !whyNotPosition(game, id, t.id));
+          const assignable = game.elites.filter((id) => game.eliteTask[id] !== t.id && !whyNotEliteTask(game, id, t.id));
           const bonus = buildingBonus(game, t.id);
           const byTier = TIERS.map((tier) => workers.filter((p) => p.level === tier.level).length);
           return (
@@ -100,15 +100,14 @@ export function WorkView({ game, update, goTo }: Props) {
 
               <div className="elite-chips left">
                 {contributors.map((id) => {
-                  const pos = POSITION_BY_ID[game.positions[id]!];
+                  const pos = POSITION_BY_ID[game.positions[id] ?? ""];
                   return (
                     <span key={id} className="chip">
-                      ★ {firstName(id)} · {eliteContribution(game, id, t.id).toFixed(1)} · {pos?.name}
-                      {pos && !pos.unique && (
-                        <button className="chip-x" aria-label={`Take ${firstName(id)} off ${t.name}`} onClick={() => update((g) => setPosition(g, id, null))}>
-                          ×
-                        </button>
-                      )}
+                      ★ {firstName(id)} · {eliteContribution(game, id, t.id).toFixed(1)}
+                      {pos && ` · ${pos.name}`}
+                      <button className="chip-x" aria-label={`Take ${firstName(id)} off ${t.name}`} onClick={() => update((g) => setEliteTask(g, id, null))}>
+                        ×
+                      </button>
                     </span>
                   );
                 })}
@@ -117,15 +116,15 @@ export function WorkView({ game, update, goTo }: Props) {
                     id={`assign-${t.id}`}
                     className="assign-select"
                     value=""
-                    onChange={(ev) => ev.target.value && update((g) => setPosition(g, ev.target.value, t.id))}
+                    onChange={(ev) => ev.target.value && update((g) => setEliteTask(g, ev.target.value, t.id))}
                   >
                     <option value="">+ Assign elite…</option>
                     {assignable.map((id) => {
-                      const cur = POSITION_BY_ID[game.positions[id] ?? ""];
+                      const cur = game.eliteTask[id];
                       return (
                         <option key={id} value={id}>
                           {ELITE_BY_ID[id].name}
-                          {cur ? ` (leaves ${cur.name})` : ""}
+                          {cur ? ` (leaves ${TASKS.find((x) => x.id === cur)!.name})` : " (idle)"}
                         </option>
                       );
                     })}

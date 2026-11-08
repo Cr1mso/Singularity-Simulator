@@ -1,5 +1,5 @@
 import { ASPECTS, SPECIALTY_BY_ASPECT, TIERS, tasksFor, type Aspect } from "../../content/aspects";
-import { TASK_BY_ID } from "../../content/tasks";
+import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
 import { ELITE_BY_ID } from "../../content/elites";
 import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
 import {
@@ -12,7 +12,9 @@ import {
   holder,
   passOnCandidate,
   rates,
+  setEliteTask,
   setPosition,
+  whyNotEliteTask,
   totalStaff,
   whyNotHireCandidate,
   whyNotPosition,
@@ -57,12 +59,12 @@ export function StaffView({ game, update }: Props) {
               );
             })}
           </dl>
-          <p className="muted small">Leadership positions cover several kinds of work at once. Change who holds them from each person's card below.</p>
+          <p className="muted small">A title makes its holder better at the work in its area, but everyone still works on one thing at a time. Change titles and work on each person's card below.</p>
         </section>
 
         <section className="side-card">
           <h3>Recruiter leads</h3>
-          <p className="muted small">{(r.recruit * 100).toFixed(1)}% chance a day of finding someone. Only elite staff with networking recruit: whoever holds President, and any Headhunter. Most finds are common employees; uncommon and rare ones are worth more, and now and then it's an elite.</p>
+          <p className="muted small">{(r.recruit * 100).toFixed(1)}% chance a day of finding someone. Only elite staff with networking recruit: whoever you put on recruiting, like Daniel. Most finds are common employees; uncommon and rare ones are worth more, and now and then it's an elite.</p>
           {game.candidates.length === 0 && <p className="muted small">No leads right now.</p>}
           {game.candidates.length > 0 && (
             <ul className="elite-list">
@@ -196,7 +198,16 @@ export function StaffView({ game, update }: Props) {
                   </ul>
                   {el.perkText && <span className="elite-perk">{el.perkText}</span>}
                   <label className="small elite-task">
-                    Position{" "}
+                    Working on{" "}
+                    <select id={`task-of-${id}`} value={game.eliteTask[id] ?? ""} onChange={(ev) => update((g) => setEliteTask(g, id, (ev.target.value || null) as TaskId | null))}>
+                      <option value="">Idle</option>
+                      {TASKS.filter((t) => !whyNotEliteTask(game, id, t.id)).map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="small elite-task">
+                    Title{" "}
                     <select id={`pos-${id}`} value={game.positions[id] ?? ""} onChange={(ev) => update((g) => setPosition(g, id, ev.target.value || null))}>
                       <option value="">None</option>
                       {POSITIONS.map((p) => {
@@ -211,7 +222,7 @@ export function StaffView({ game, update }: Props) {
                       })}
                     </select>
                   </label>
-                  <span className="muted small">{money(el.salary)}/mo · Aspects they use in their position level up with practice.</span>
+                  <span className="muted small">{money(el.salary)}/mo · Aspects they use in their work level up with practice.</span>
                 </li>
               );
             })}

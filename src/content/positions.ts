@@ -1,27 +1,20 @@
-// Positions elite staff can hold. Leadership positions cover several kinds of work at once and
-// only one person can hold each. Anyone can be a specialist in a single kind of work they have a skill in.
+// Leadership titles. Only one person can hold each. A title doesn't do any work by itself: every elite works on
+// exactly one task at a time, and a title makes them better at it when that task is in the title's area.
 import type { TaskId } from "./tasks";
 
 export interface Position {
   id: string;
   name: string;
-  tasks: TaskId[]; // the work this position contributes to
+  tasks: TaskId[]; // the work this title boosts
   unique: boolean; // only one person can hold it
-  mult: number; // multiplies the holder's skill on each task
+  mult: number; // multiplies the holder's skill when they work on one of `tasks`
   description: string;
 }
 
 export const POSITIONS: Position[] = [
-  { id: "president", name: "President", tasks: ["pr", "fundraising", "recruiting"], unique: true, mult: 1, description: "Runs the business side: public relations, fundraising and recruiting." },
-  { id: "chief_scientist", name: "Chief Scientist", tasks: ["ml", "data", "training", "alignment"], unique: true, mult: 1, description: "Runs the research side: ML research, data, training and alignment." },
-  { id: "head_alignment", name: "Head of Alignment", tasks: ["alignment"], unique: true, mult: 1.5, description: "Owns alignment. Their alignment skill counts one and a half times." },
-  { id: "ml", name: "ML researcher", tasks: ["ml"], unique: false, mult: 1, description: "Works on ML research." },
-  { id: "data", name: "Data engineer", tasks: ["data"], unique: false, mult: 1, description: "Works on data gathering." },
-  { id: "training", name: "Training engineer", tasks: ["training"], unique: false, mult: 1, description: "Works on model training." },
-  { id: "alignment", name: "Alignment researcher", tasks: ["alignment"], unique: false, mult: 1, description: "Works on alignment research." },
-  { id: "pr", name: "Communications lead", tasks: ["pr"], unique: false, mult: 1, description: "Works on public relations." },
-  { id: "fundraising", name: "Dealmaker", tasks: ["fundraising"], unique: false, mult: 1, description: "Works on fundraising." },
-  { id: "recruiting", name: "Headhunter", tasks: ["recruiting"], unique: false, mult: 1, description: "Works on recruiting." },
+  { id: "president", name: "President", tasks: ["pr", "fundraising", "recruiting"], unique: true, mult: 1.25, description: "Runs the business side. +25% when working on public relations, fundraising or recruiting." },
+  { id: "chief_scientist", name: "Chief Scientist", tasks: ["ml", "data", "training", "alignment"], unique: true, mult: 1.25, description: "Runs the research side. +25% when working on ML research, data, training or alignment." },
+  { id: "head_alignment", name: "Head of Alignment", tasks: ["alignment"], unique: true, mult: 1.5, description: "Owns alignment. +50% when working on alignment." },
 ];
 
 export const POSITION_BY_ID: Record<string, Position> = Object.fromEntries(POSITIONS.map((p) => [p.id, p]));
