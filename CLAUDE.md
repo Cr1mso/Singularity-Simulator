@@ -27,4 +27,4 @@ Don't check GitHub for updates before working. When the work is done:
 - Keep rules in the engine and display in the UI.
 - All company and people names are fictional (for example Moodol, not Google).
 - The home screen is light; everything in-game is dark.
-- Games autosave to local storage (`src/ui/save.ts`). If you change the shape of `GameState`, bump `SAVE_VERSION` in `src/engine/game.ts` so old saves are ignored instead of breaking the game.
+- Games autosave to local storage (`src/ui/save.ts`). If you change the shape of `GameState`, bump `SAVE_VERSION` in `src/engine/game.ts`. Old saves are upgraded by `upgradeSave` (missing fields come from a fresh game), so a run in progress survives updates; if a change needs more than that, add it to `upgradeSave` rather than dropping saves.

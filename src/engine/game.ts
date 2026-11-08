@@ -347,6 +347,31 @@ export function createGame(
 /** Elites you start with are part of the founding team and hold a bigger slice. */
 const FOUNDING_TEAM_STAKE = 0.08;
 
+/**
+ * Bring a save from an older version of the game up to date: anything the old save doesn't have
+ * is taken from a fresh game with the same start, founder and company. Returns null if it can't be played.
+ */
+export function upgradeSave(start: StartCondition, saved: Partial<GameState>): GameState | null {
+  try {
+    if (!saved.date || !saved.founderName || !saved.companyName) return null;
+    const fresh = createGame(start, saved.founderName, saved.companyName, saved.race?.difficulty ?? "medium");
+    const merged: Record<string, unknown> = { ...fresh };
+    for (const [k, v] of Object.entries(saved)) {
+      const base = (fresh as unknown as Record<string, unknown>)[k];
+      const isRecord = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
+      merged[k] = isRecord(base) && isRecord(v) ? { ...(base as object), ...(v as object) } : v;
+    }
+    const game = merged as unknown as GameState;
+    for (const id of fresh.algorithms) if (!game.algorithms.includes(id)) game.algorithms = [id, ...game.algorithms];
+    game.models = game.models.map((m) => ({ ...m, features: m.features ?? [] }));
+    if (game.training) game.training = { ...game.training, features: game.training.features ?? [] };
+    tick(game); // make sure it runs
+    return game;
+  } catch {
+    return null;
+  }
+}
+
 function startingOwners(start: StartCondition, founderName: string): Owner[] {
   const elites: Owner[] = start.elites.map((id) => ({ id: `elite:${id}`, name: ELITE_BY_ID[id]?.name ?? id, kind: "elite", share: Math.max(eliteEquity(id), FOUNDING_TEAM_STAKE) }));
   const taken = STARTING_POOL + elites.reduce((n, o) => n + o.share, 0);

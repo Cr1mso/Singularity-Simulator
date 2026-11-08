@@ -93,7 +93,7 @@ export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
             </p>
             {selected.unlocked ? (
               <button id="start-continue" className="primary-btn" onClick={() => onChoose(selected)}>
-                Continue
+                Next
               </button>
             ) : (
               <p className="locked-note">

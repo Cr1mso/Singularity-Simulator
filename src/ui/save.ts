@@ -1,6 +1,6 @@
 // Autosave: one saved game, kept in this browser's local storage.
 import { STARTS } from "../content/starts";
-import { SAVE_VERSION, type GameState } from "../engine/game";
+import { SAVE_VERSION, upgradeSave, type GameState } from "../engine/game";
 
 const KEY = "sis.save";
 
@@ -15,8 +15,10 @@ export function loadGame(): GameState | null {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const file = JSON.parse(raw) as SaveFile;
-    if (file.version !== SAVE_VERSION || !file.game?.date || !STARTS.some((s) => s.id === file.game.startId)) return null;
-    return file.game;
+    const start = STARTS.find((s) => s.id === file.game?.startId);
+    if (!start || !file.game?.date) return null;
+    // Older saves are upgraded so updates to the game don't wipe a run in progress.
+    return file.version === SAVE_VERSION ? file.game : upgradeSave(start, file.game);
   } catch {
     return null;
   }

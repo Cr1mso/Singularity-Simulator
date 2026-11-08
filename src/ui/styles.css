@@ -60,12 +60,13 @@ h1, h2, h3, h4 { font-family: var(--f-display); font-weight: 600; letter-spacing
 .backdrop { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* ---------- Loading ---------- */
-.loading { position: relative; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #12201f 0%, var(--ink) 70%); }
+.loading { position: relative; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, var(--glow, #12201f) 0%, var(--ink) 70%); }
 .loading-inner {
-  position: relative; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  position: relative; z-index: 0; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center;
   gap: 56px; padding-block: 48px; padding-left: var(--gutter-l); padding-right: var(--gutter-r);
 }
-.quote { margin: 0; max-width: 40rem; text-align: center; }
+.quote { position: relative; margin: 0; max-width: 40rem; text-align: center; }
+.quote::before { content: ""; position: absolute; inset: -40px -60px; z-index: -1; background: radial-gradient(ellipse at center, var(--glow, #12201f) 35%, transparent 72%); }
 .quote blockquote {
   margin: 0; font-family: var(--f-quote); font-style: italic; font-weight: 500;
   font-size: clamp(22px, 3.2vw, 32px); line-height: 1.35; color: var(--text);
@@ -644,6 +645,7 @@ kbd {
 
 /* ---------- Themes (Settings → Visual) ---------- */
 html[data-theme="light"] {
+  --glow: #f8faf9;
   --ink: #e9eef0; --panel: #f8faf9; --panel-2: #eef2f1; --edge: #c9d3d2;
   --land: #f3efe4; --land-hi: #e4dcc6; --land-edge: #b4b9ae; --sea: #c9dde6; --grid-line: rgba(60, 90, 110, 0.12);
   --text: #1d2a2f; --muted: #5d6c70; --brass: #9a7426; --brass-dim: #c3a86c; --signal: #1f7f72;
@@ -652,6 +654,7 @@ html[data-theme="light"] {
   color-scheme: light;
 }
 html[data-theme="color"] {
+  --glow: #1a3155;
   --ink: #12233d; --panel: #18304f; --panel-2: #1f3b60; --edge: #335584;
   --land: #e9c46a; --land-hi: #fff2c4; --land-edge: #3d4a5c; --sea: #2c6fae; --grid-line: rgba(255, 255, 255, 0.1);
   --text: #f1f4fa; --muted: #a9b8cf; --brass: #ffb74d; --brass-dim: #b07d34; --signal: #4dd0c1;
@@ -661,6 +664,7 @@ html[data-theme="color"] {
 html[data-theme="color"] .map-country { fill: var(--c, var(--land)); }
 html[data-theme="color"] .map-country.is-hover { fill: #fff2c4; }
 html[data-theme="parchment"] {
+  --glow: #f6ecd2;
   --ink: #e6d7b5; --panel: #f1e5c8; --panel-2: #e8d9b6; --edge: #c2a97a;
   --land: #ead9ae; --land-hi: #dcc48c; --land-edge: #8a6d42; --sea: #cbbd94; --grid-line: rgba(110, 80, 40, 0.18);
   --text: #3a2b17; --muted: #75603f; --brass: #8b3a1f; --brass-dim: #b48a5c; --signal: #2d5f6e;
@@ -669,6 +673,7 @@ html[data-theme="parchment"] {
   color-scheme: light;
 }
 html[data-theme="contrast"] {
+  --glow: #000;
   --ink: #000; --panel: #000; --panel-2: #111; --edge: #8a8a8a;
   --land: #1c1c1c; --land-hi: #3a3a3a; --land-edge: #e6e6e6; --sea: #000; --grid-line: rgba(255, 255, 255, 0.18);
   --text: #fff; --muted: #d0d0d0; --brass: #ffd400; --brass-dim: #ffd400; --signal: #00e5ff;
