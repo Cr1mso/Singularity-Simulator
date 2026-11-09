@@ -20,7 +20,8 @@ import { ModelsView } from "./ModelsView";
 import { FundingView } from "./FundingView";
 import { WorkView } from "./WorkView";
 import { StaffView } from "./StaffView";
-import { LevelsView } from "./LevelsView";
+import { ResearchView } from "./ResearchView";
+import { OperationsView } from "./OperationsView";
 import { PlaceView, type PlaceId } from "./PlaceView";
 import { PublicModels } from "../components/PublicModels";
 import { ENVY, GSM } from "../../content/chips";
@@ -29,7 +30,7 @@ import { GOVERNMENTS } from "../../content/governments";
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq" } | { kind: "staff" } | { kind: "work" } | { kind: "research" } | { kind: "models" } | { kind: "funding" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
+type View = { kind: "map" } | { kind: "hq" } | { kind: "staff" } | { kind: "work" } | { kind: "research" } | { kind: "ops" } | { kind: "models" } | { kind: "funding" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
 
 interface Props {
   start: StartCondition;
@@ -204,7 +205,10 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           Work
         </button>
         <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
-          Levels
+          Research
+        </button>
+        <button id="tab-ops" className={`viewtab ${view.kind === "ops" ? "is-active" : ""}`} onClick={() => setView({ kind: "ops" })}>
+          Operations{game.campaign ? " ●" : ""}
         </button>
         <button id="tab-models" className={`viewtab ${view.kind === "models" ? "is-active" : ""}`} onClick={() => setView({ kind: "models" })}>
           AI models{game.training ? " ●" : ""}
@@ -223,7 +227,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         {view.kind === "hq" && <HqView game={game} update={act} onOpenWork={() => setView({ kind: "staff" })} />}
         {view.kind === "staff" && <StaffView game={game} update={act} />}
         {view.kind === "work" && <WorkView game={game} update={act} goTo={(kind) => setView({ kind })} />}
-        {view.kind === "research" && <LevelsView game={game} />}
+        {view.kind === "research" && <ResearchView game={game} update={act} />}
+        {view.kind === "ops" && <OperationsView game={game} update={act} goTo={(kind) => setView({ kind })} />}
         {view.kind === "models" && <ModelsView game={game} update={act} />}
         {view.kind === "funding" && <FundingView game={game} update={act} />}
         {view.kind === "place" && <PlaceView id={view.id} game={game} onBack={() => setView({ kind: "map" })} />}

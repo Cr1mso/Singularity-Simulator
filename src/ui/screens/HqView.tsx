@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { BUILDINGS, BUILDING_ORDER, MAX_PLOTS } from "../../content/buildings";
-import { TASK_BY_ID } from "../../content/tasks";
+import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
+import { TIERS } from "../../content/aspects";
 import {
+  buildingUse,
+  hireAt,
+  whyNotHireAt,
   build,
   buyLand,
   desks,
@@ -108,16 +112,16 @@ function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: Gam
         <h3>{def.name}</h3>
         <p className="muted small">{def.description}</p>
         <dl className="rate-list">
-          <div><dt>Desks</dt><dd>{def.desks}</dd></div>
-          {def.task && <div><dt>Desks for</dt><dd>{TASK_BY_ID[def.task].name}</dd></div>}
+          <div><dt>Desks in use</dt><dd>{buildingUse(game.staff, b.id).desks} / {def.desks}</dd></div>
+          <div><dt>Security posts in use</dt><dd>{buildingUse(game.staff, b.id).posts} / {def.posts}</dd></div>
+          <div><dt>Desks for</dt><dd className="plain">{def.roles === "any" ? "Any kind of work" : def.roles.map((t) => TASK_BY_ID[t].name).join(", ")}</dd></div>
           {def.upkeep > 0 && <div><dt>Upkeep</dt><dd>{money(def.upkeep)}/mo</dd></div>}
           {def.effect && <div><dt>Effect</dt><dd className="plain">{def.effect}</dd></div>}
         </dl>
-        {b.type === "hq" && (
-          <button id="open-work" className="hq-btn" onClick={onOpenWork}>
-            Manage work →
-          </button>
-        )}
+        <HireForm buildingId={b.id} roles={def.roles === "any" ? TASKS.map((t) => t.id).filter((t) => t !== "security") : def.roles} game={game} update={update} />
+        <button id="open-work" className="link-btn" onClick={onOpenWork}>
+          See your staff →
+        </button>
       </section>
     );
   }
@@ -136,7 +140,7 @@ function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: Gam
                 <button id={`build-${type}`} className="build-option" disabled={!!why} title={why ?? def.description} onClick={() => update((g) => build(g, type, plot))}>
                   <span>{def.name}</span>
                   <span className="muted small">
-                    {money(def.cost)} · {def.buildDays} days · {def.desks} desks{def.task ? ` · faster ${TASK_BY_ID[def.task].name.toLowerCase()}` : def.effect ? ` · ${def.effect.toLowerCase()}` : ""}
+                    {money(def.cost)} · {def.buildDays} days · {def.desks} desks for {def.roles === "any" ? "anyone" : def.roles.map((t) => TASK_BY_ID[t].name.toLowerCase()).join(" and ")} · {def.posts} security posts{def.effect ? ` · ${def.effect.toLowerCase()}` : ""}
                   </span>
                 </button>
               </li>
@@ -167,5 +171,33 @@ function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: Gam
       <h3>Not for sale yet</h3>
       <p className="muted small">Buy the plots next to your campus first.</p>
     </section>
+  );
+}
+
+/** Hire someone into this building: pick the work, then how experienced. */
+function HireForm({ buildingId, roles, game, update }: { buildingId: number; roles: TaskId[]; game: GameState; update: Props["update"] }) {
+  const options: TaskId[] = [...roles, "security"];
+  const [pick, setPick] = useState<TaskId>(options[0]);
+  const task = options.includes(pick) ? pick : options[0];
+  return (
+    <div className="hire-form">
+      <h4 className="sub-head">Hire here</h4>
+      <select id="hire-role" value={task} onChange={(e) => setPick(e.target.value as TaskId)} aria-label="Kind of work">
+        {options.map((t) => (
+          <option key={t} value={t}>{TASK_BY_ID[t].name}{t === "security" ? " (security post)" : ""}</option>
+        ))}
+      </select>
+      <div className="btn-row">
+        {TIERS.map((t) => {
+          const why = whyNotHireAt(game, buildingId, task, t.level);
+          return (
+            <button key={t.level} id={`hire-${t.level}`} className="hq-btn ghost small-btn" style={{ borderColor: t.color }} disabled={!!why} title={why ?? `${money(t.salary)} a month.`} onClick={() => update((g) => hireAt(g, buildingId, task, t.level))}>
+              {t.name} · {money(t.hireCost)}
+            </button>
+          );
+        })}
+      </div>
+      {whyNotHireAt(game, buildingId, task, 1) && <span className="why small">{whyNotHireAt(game, buildingId, task, 1)}</span>}
+    </div>
   );
 }

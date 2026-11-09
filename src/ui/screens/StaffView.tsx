@@ -1,3 +1,4 @@
+import { BUILDINGS } from "../../content/buildings";
 import { useState } from "react";
 import { ASPECTS, SPECIALTIES, SPECIALTY_BY_ASPECT, TIERS, tasksFor, type Aspect } from "../../content/aspects";
 import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
@@ -9,9 +10,8 @@ import {
   eliteAspectProgress,
   fireEmployee,
   assignEmployee,
+  whyNotAssign,
   hireCandidate,
-  hireEmployee,
-  whyNotHireEmployee,
   holder,
   passOnCandidate,
   pctText,
@@ -34,7 +34,6 @@ interface Props {
 
 export function StaffView({ game, update }: Props) {
   const r = rates(game);
-  const [hireAspect, setHireAspect] = useState<Aspect>("research");
 
   return (
     <div className="panelview">
@@ -70,25 +69,10 @@ export function StaffView({ game, update }: Props) {
 
         <section className="side-card">
           <h3>Hire employees</h3>
-          <p className="muted small">Hire as many people as you have desks for. Build more on your campus for more desks.</p>
-          <div className="hire-form">
-            <select id="hire-specialty" value={hireAspect} onChange={(e) => setHireAspect(e.target.value as Aspect)}>
-              {SPECIALTIES.map((sp) => (
-                <option key={sp.aspect} value={sp.aspect}>{sp.singular} ({tasksFor(sp.aspect).map((t) => TASK_BY_ID[t].name).join(", ")})</option>
-              ))}
-            </select>
-            <div className="btn-row">
-              {TIERS.map((t) => {
-                const w = whyNotHireEmployee(game, t.level);
-                return (
-                  <button key={t.level} id={`hire-${t.level}`} className="hq-btn ghost small-btn" style={{ borderColor: t.color }} disabled={!!w} title={w ?? `Works at level ${t.level}. ${money(t.salary)} a month.`} onClick={() => update((g) => hireEmployee(g, hireAspect, t.level))}>
-                    {t.name} · {money(t.hireCost)}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="muted small">Salaries: {TIERS.map((t) => `${t.name.toLowerCase()} ${money(t.salary)}/mo`).join(", ")}.</span>
-          </div>
+          <p className="muted small">
+            Hire people in Campus: pick a building, then the work. Headquarters takes anyone; other buildings take the people they're built for, and every building has a few
+            security posts. Salaries: {TIERS.map((t) => `${t.name.toLowerCase()} ${money(t.salary)}/mo`).join(", ")}.
+          </p>
 
           <h3 className="sub-h3">Elite leads</h3>
           <p className="muted small">Recruiting only hunts for elites. This week: {(r.recruit * 100).toFixed(1)}% chance of a find. Put people with networking on recruiting, like Daniel; hype and public trust help. Objectives and poaching from rival labs are other ways to land an elite.</p>
@@ -181,12 +165,16 @@ export function StaffView({ game, update }: Props) {
                     const tier = TIERS[p.level - 1];
                     return (
                       <tr key={p.id}>
-                        <td>{SPECIALTY_BY_ASPECT[p.aspect]?.singular ?? p.aspect}</td>
+                        <td>
+                          {SPECIALTY_BY_ASPECT[p.aspect]?.singular ?? p.aspect}
+                          <br />
+                          <span className="muted small">{BUILDINGS[game.buildings.find((b) => b.id === p.building)?.type ?? "hq"].name}</span>
+                        </td>
                         <td><span className="rarity" style={{ color: tier.color }}>{tier.name}</span></td>
                         <td>
                           <select id={`emp-${p.id}`} value={p.task ?? ""} onChange={(ev) => update((g) => assignEmployee(g, p.id, (ev.target.value || null) as typeof p.task))}>
                             <option value="">Idle</option>
-                            {tasksFor(p.aspect).map((t) => (
+                            {tasksFor(p.aspect).filter((t) => t === p.task || !whyNotAssign(game, p.id, t)).map((t) => (
                               <option key={t} value={t}>{TASK_BY_ID[t].name}</option>
                             ))}
                           </select>

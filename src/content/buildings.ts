@@ -8,7 +8,9 @@ export interface BuildingDef {
   type: BuildingType;
   name: string;
   description: string;
-  task: TaskId | null; // the kind of work its desks are meant for
+  task: TaskId | null; // the main kind of work its desks are meant for
+  roles: TaskId[] | "any"; // the work people at its desks can do (security staff use posts instead)
+  posts: number; // security posts
   cost: number; // construction cost
   buildDays: number; // construction time in game days
   desks: number; // people it can hold
@@ -19,6 +21,8 @@ export interface BuildingDef {
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   hq: {
     type: "hq",
+    roles: "any",
+    posts: 2,
     name: "Headquarters",
     description: "Your main office. Nothing special, but every kind of work can happen here.",
     task: null,
@@ -29,8 +33,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   ml_lab: {
     type: "ml_lab",
+    roles: ["ml", "alignment"],
+    posts: 2,
     name: "Research Lab",
-    description: "Whiteboards, quiet rooms and good coffee. Room for more ML researchers.",
+    description: "Whiteboards, quiet rooms and good coffee. Room for ML and alignment researchers.",
     task: "ml",
     cost: 400_000,
     buildDays: 60,
@@ -39,8 +45,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   datacenter: {
     type: "datacenter",
+    roles: ["data", "training"],
+    posts: 4,
     name: "Data Center",
-    description: "Racks of storage and scrapers. Room for more data people.",
+    description: "Racks of storage and scrapers. Room for data gatherers and the technicians who run training.",
     task: "data",
     cost: 500_000,
     buildDays: 75,
@@ -49,6 +57,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   alignment_center: {
     type: "alignment_center",
+    roles: ["alignment"],
+    posts: 2,
     name: "Alignment Center",
     description: "Where people try to understand what the models are really doing. Room for more alignment researchers.",
     task: "alignment",
@@ -59,8 +69,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   marketing_pod: {
     type: "marketing_pod",
-    name: "PR Studio",
-    description: "A podcast set and a demo stage. Room for more PR people.",
+    roles: ["pr", "fundraising"],
+    posts: 1,
+    name: "Marketing Center",
+    description: "A podcast set, a demo stage and a room for pitching investors. Room for PR and fundraising people.",
     task: "pr",
     cost: 150_000,
     buildDays: 30,
@@ -69,6 +81,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   recruiting_office: {
     type: "recruiting_office",
+    roles: ["recruiting"],
+    posts: 1,
     name: "Recruiting Office",
     description: "Headhunters and a very nice interview room. Room for more recruiters.",
     task: "recruiting",
@@ -79,6 +93,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   power_plant: {
     type: "power_plant",
+    roles: ["training"],
+    posts: 4,
     name: "Power Plant",
     description: "Your own power. Stop paying the grid for every training run.",
     task: null,

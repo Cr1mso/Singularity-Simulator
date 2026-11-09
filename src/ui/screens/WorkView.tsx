@@ -1,3 +1,4 @@
+import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { TASK_ASPECTS, ASPECT_NAME, TIERS } from "../../content/aspects";
 import { ELITE_BY_ID } from "../../content/elites";
 import { ROUNDS } from "../../content/funding";
@@ -5,6 +6,7 @@ import { POSITION_BY_ID } from "../../content/positions";
 import { TASKS, type TaskId } from "../../content/tasks";
 import {
   addWorker,
+  whyNotAssign,
   alignLevel,
   canWorkOn,
   aiEffort,
@@ -52,7 +54,7 @@ export function WorkView({ game, update, goTo }: Props) {
       <div className="task-grid">
         {TASKS.map((t) => {
           const workers = game.staff.filter((p) => p.task === t.id);
-          const canHelp = game.staff.filter((p) => p.task === null && canWorkOn(p, t.id)).length;
+          const canHelp = game.staff.filter((p) => p.task === null && canWorkOn(p, t.id) && !whyNotAssign(game, p.id, t.id)).length;
           const contributors = game.elites.filter((id) => eliteContribution(game, id, t.id) > 0);
           const assignable = game.elites.filter((id) => game.eliteTask[id] !== t.id && !whyNotEliteTask(game, id, t.id));
           const byTier = TIERS.map((tier) => workers.filter((p) => p.level === tier.level).length);
@@ -86,7 +88,7 @@ export function WorkView({ game, update, goTo }: Props) {
                     className="clock-btn"
                     disabled={canHelp === 0}
                     aria-label={`Put a worker on ${t.name}`}
-                    title={canHelp === 0 ? "No idle employee has a specialty for this. Take someone off other work, or recruit." : undefined}
+                    title={canHelp === 0 ? "No idle employee can do this where they sit. Hire someone in Campus, or free someone up." : undefined}
                     onClick={() => update((g) => addWorker(g, t.id))}
                   >
                     +
@@ -140,17 +142,12 @@ export function WorkView({ game, update, goTo }: Props) {
 function TaskDetail({ task, game, r, goTo }: { task: TaskId; game: GameState; r: ReturnType<typeof rates>; goTo: Props["goTo"] }) {
   switch (task) {
     case "ml":
-      return (
-        <p className="small task-detail">
-          ML level {mlLevel(game)} · {(r.mlDiscovery * 100).toFixed(2)}% daily chance of a discovery{" "}
-          <button className="link-btn small" onClick={() => goTo("research")}>Levels →</button>
-        </p>
-      );
     case "alignment":
+    case "security":
       return (
         <p className="small task-detail">
-          Alignment level {alignLevel(game)} · {(r.alignDiscovery * 100).toFixed(2)}% daily chance of a discovery{" "}
-          <button className="link-btn small" onClick={() => goTo("research")}>Levels →</button>
+          {game.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === task).length} discoveries so far · pick what to focus on in{" "}
+          <button className="link-btn small" onClick={() => goTo("research")}>Research →</button>
         </p>
       );
     case "data":
