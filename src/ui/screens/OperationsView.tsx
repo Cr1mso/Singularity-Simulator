@@ -99,7 +99,7 @@ export function OperationsView({ game, update }: Props) {
         <h3>Events</h3>
         <div className="op-row">
           <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
-            {pctText(recruitEventChance(game))} chance an elite wants to talk afterwards. Better with recruiters and hype. Once a month.
+            {pctText(recruitEventChance(game))} chance an executive wants to talk afterwards. Better with recruiters and hype. Once a month.
           </Action>
           <Action id="event-fund" why={whyNotFundEvent(game)} onClick={() => update(hostFundEvent)} label={`Investor dinner · ${money(FUND_EVENT_COST)}`}>
             {pctText(fundEventChance(game))} chance angels put in about {money(fundEventDeal(game).amount)} for 3% of the company. Better with fundraisers and hype. Every two

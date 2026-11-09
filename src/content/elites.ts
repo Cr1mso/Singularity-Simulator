@@ -1,6 +1,33 @@
-// Elite employees. Recruiters find them. Each has character tags and levels in several skill aspects
-// (see aspects.ts), which grow as they work. All names are fictional.
-import type { Aspect } from "./aspects";
+// Executives: the stars of your company. Recruiters find them. Every executive has the same five stats,
+// from 0 to 10, which set how good they are at each kind of work. All names are fictional.
+import type { TaskId } from "./tasks";
+
+export type Stat = "intelligence" | "loyalty" | "charisma" | "creativity" | "morality";
+
+export const STATS: { id: Stat; name: string; description: string }[] = [
+  { id: "intelligence", name: "Intelligence", description: "Raw brainpower. Counts for almost every kind of work, most of all research and training." },
+  { id: "loyalty", name: "Loyalty", description: "Sticks with you and keeps your secrets. Counts for security and for keeping training runs on track." },
+  { id: "charisma", name: "Charisma", description: "Wins people over. Counts for public relations, fundraising and recruiting." },
+  { id: "creativity", name: "Creativity", description: "New ideas. Counts for ML research, data and public relations." },
+  { id: "morality", name: "Morality", description: "Cares about doing the right thing. Counts for alignment research." },
+];
+
+/** How much each stat counts towards an executive's skill at each kind of work. Weights add up to 1. */
+export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
+  ml: { intelligence: 0.7, creativity: 0.3 },
+  data: { intelligence: 0.5, creativity: 0.5 },
+  training: { intelligence: 0.7, loyalty: 0.3 },
+  alignment: { intelligence: 0.4, morality: 0.6 },
+  security: { intelligence: 0.4, loyalty: 0.6 },
+  pr: { charisma: 0.7, creativity: 0.3 },
+  fundraising: { charisma: 0.6, intelligence: 0.4 },
+  recruiting: { charisma: 0.6, intelligence: 0.4 },
+};
+
+/** An executive's skill at a kind of work, 0 to 10. */
+export function skillAt(e: Elite, task: TaskId): number {
+  return Object.entries(TASK_STATS[task]).reduce((n, [stat, w]) => n + e.stats[stat as Stat] * (w ?? 0), 0);
+}
 
 export interface Perk {
   costCut?: number; // fraction off monthly costs, e.g. 0.1 = 10%
@@ -13,7 +40,7 @@ export interface Elite {
   origin: string;
   title: string;
   tags: string[]; // character tags
-  aspects: Partial<Record<Aspect, number>>; // starting levels, 1–10
+  stats: Record<Stat, number>; // 0–10
   bio: string;
   perkText?: string;
   perk?: Perk;
@@ -30,7 +57,7 @@ export const ELITES: Elite[] = [
     origin: "United States",
     title: "Operator and dealmaker",
     tags: ["Operator", "Dealmaker", "Workaholic"],
-    aspects: { negotiation: 8, charisma: 7, networking: 7, data: 2 },
+    stats: { intelligence: 6, loyalty: 7, charisma: 8, creativity: 6, morality: 5 },
     bio: "Can sell a vision, close a round and hire a team before lunch. Doesn't pretend to understand the math.",
     salary: 22_000,
     signingBonus: 200_000,
@@ -42,7 +69,7 @@ export const ELITES: Elite[] = [
     origin: "Russia",
     title: "Prodigy researcher",
     tags: ["Prodigy", "Night owl", "Secretive"],
-    aspects: { research: 9, math: 8, coding: 7, infra: 6, data: 4, safety: 4 },
+    stats: { intelligence: 10, loyalty: 3, charisma: 3, creativity: 6, morality: 9 },
     bio: "Sees where the field is going years before anyone else. Quiet, intense, and occasionally alarming.",
     salary: 25_000,
     signingBonus: 250_000,
@@ -56,7 +83,7 @@ export const ELITES: Elite[] = [
     origin: "United Kingdom",
     title: "Deep learning pioneer",
     tags: ["Pioneer", "Patient", "Worried"],
-    aspects: { research: 10, math: 8, safety: 5, coding: 4, charisma: 4 },
+    stats: { intelligence: 10, loyalty: 6, charisma: 4, creativity: 8, morality: 9 },
     bio: "Kept believing in neural networks through decades when nobody else did. Lately he lies awake wondering if he was right.",
     salary: 45_000,
     signingBonus: 1_200_000,
@@ -68,7 +95,7 @@ export const ELITES: Elite[] = [
     origin: "France",
     title: "Convolutional net legend",
     tags: ["Contrarian", "Optimist", "Prolific poster"],
-    aspects: { research: 9, math: 7, coding: 6, charisma: 5 },
+    stats: { intelligence: 9, loyalty: 6, charisma: 6, creativity: 8, morality: 4 },
     bio: "Thinks most AI fears are overblown and says so, loudly, several times a day.",
     salary: 42_000,
     signingBonus: 1_000_000,
@@ -80,7 +107,7 @@ export const ELITES: Elite[] = [
     origin: "France and Canada",
     title: "Learning theorist",
     tags: ["Pioneer", "Conscientious", "Professor"],
-    aspects: { research: 8, math: 8, safety: 6, networking: 4 },
+    stats: { intelligence: 9, loyalty: 7, charisma: 4, creativity: 7, morality: 9 },
     bio: "Built half the theory the field runs on. Increasingly spends his time on what could go wrong.",
     salary: 38_000,
     signingBonus: 800_000,
@@ -92,7 +119,7 @@ export const ELITES: Elite[] = [
     origin: "United Kingdom (Greek Cypriot)",
     title: "Games-playing visionary",
     tags: ["Visionary", "Grandmaster", "Competitive"],
-    aspects: { research: 8, math: 6, negotiation: 7, charisma: 6 },
+    stats: { intelligence: 9, loyalty: 6, charisma: 7, creativity: 9, morality: 6 },
     bio: "Was a chess prodigy, then a game designer, then a neuroscientist. Wants to solve intelligence, then everything else.",
     salary: 40_000,
     signingBonus: 900_000,
@@ -104,7 +131,7 @@ export const ELITES: Elite[] = [
     origin: "India",
     title: "Architecture designer",
     tags: ["Architect", "Understated"],
-    aspects: { research: 7, math: 7, coding: 7 },
+    stats: { intelligence: 8, loyalty: 8, charisma: 3, creativity: 8, morality: 6 },
     bio: "Co-wrote one of the most cited papers of the decade, then quietly went back to work.",
     salary: 28_000,
     signingBonus: 350_000,
@@ -116,7 +143,7 @@ export const ELITES: Elite[] = [
     origin: "Germany",
     title: "Scaling-law obsessive",
     tags: ["Scaling-pilled", "Spreadsheet wizard"],
-    aspects: { research: 6, math: 7, infra: 6, coding: 6 },
+    stats: { intelligence: 8, loyalty: 6, charisma: 3, creativity: 6, morality: 5 },
     bio: "Has a spreadsheet that predicts the future. It keeps being right.",
     salary: 20_000,
     signingBonus: 150_000,
@@ -130,7 +157,7 @@ export const ELITES: Elite[] = [
     origin: "China and United States",
     title: "Dataset builder",
     tags: ["Meticulous", "Human-centered"],
-    aspects: { data: 9, research: 6, coding: 5, charisma: 4 },
+    stats: { intelligence: 7, loyalty: 7, charisma: 5, creativity: 6, morality: 8 },
     bio: "Proved that the right dataset matters as much as the right model, by labeling fourteen million images.",
     salary: 30_000,
     signingBonus: 400_000,
@@ -142,7 +169,7 @@ export const ELITES: Elite[] = [
     origin: "Israel and United States",
     title: "Scaling engineer",
     tags: ["10x engineer", "Terse"],
-    aspects: { infra: 9, coding: 9, research: 7 },
+    stats: { intelligence: 9, loyalty: 5, charisma: 2, creativity: 7, morality: 4 },
     bio: "Writes the kernel, the trainer and the paper in one weekend. Thinks bigger is almost always better.",
     salary: 35_000,
     signingBonus: 600_000,
@@ -154,7 +181,7 @@ export const ELITES: Elite[] = [
     origin: "Italy",
     title: "Infrastructure wizard",
     tags: ["Infrastructure", "Frugal"],
-    aspects: { infra: 8, coding: 7, data: 6 },
+    stats: { intelligence: 7, loyalty: 8, charisma: 3, creativity: 5, morality: 6 },
     bio: "Makes everything run on half the hardware.",
     perkText: "−10% monthly costs",
     perk: { costCut: 0.1 },
@@ -170,7 +197,7 @@ export const ELITES: Elite[] = [
     origin: "Nigeria",
     title: "Interpretability pioneer",
     tags: ["Interpretability", "Cautious"],
-    aspects: { safety: 9, math: 7, research: 5, charisma: 3 },
+    stats: { intelligence: 8, loyalty: 6, charisma: 3, creativity: 6, morality: 9 },
     bio: "Can tell you what a neural network is thinking, most of the time.",
     salary: 22_000,
     signingBonus: 200_000,
@@ -182,7 +209,7 @@ export const ELITES: Elite[] = [
     origin: "United States",
     title: "Alignment theorist",
     tags: ["Theorist", "Probabilistic", "Gentle"],
-    aspects: { safety: 8, math: 8, research: 6 },
+    stats: { intelligence: 9, loyalty: 7, charisma: 4, creativity: 7, morality: 9 },
     bio: "Invented half the ideas for keeping a smarter-than-human system honest. Gives careful odds on everything.",
     salary: 30_000,
     signingBonus: 400_000,
@@ -194,7 +221,7 @@ export const ELITES: Elite[] = [
     origin: "Canada",
     title: "Interpretability researcher",
     tags: ["Visual thinker", "Self-taught"],
-    aspects: { safety: 8, research: 6, coding: 6 },
+    stats: { intelligence: 7, loyalty: 6, charisma: 4, creativity: 9, morality: 7 },
     bio: "Draws beautiful diagrams of what individual neurons are doing. Skipped university entirely.",
     salary: 26_000,
     signingBonus: 300_000,
@@ -206,7 +233,7 @@ export const ELITES: Elite[] = [
     origin: "Germany",
     title: "Alignment team lead",
     tags: ["Principled", "Team builder"],
-    aspects: { safety: 7, research: 6, networking: 4 },
+    stats: { intelligence: 7, loyalty: 3, charisma: 5, creativity: 5, morality: 10 },
     bio: "Will leave any lab that stops taking safety seriously, and will say exactly why on his way out.",
     salary: 26_000,
     signingBonus: 300_000,
@@ -218,7 +245,7 @@ export const ELITES: Elite[] = [
     origin: "United States",
     title: "Prophet of caution",
     tags: ["Autodidact", "Uncompromising", "Fan fiction author"],
-    aspects: { safety: 9, math: 6, charisma: 5 },
+    stats: { intelligence: 8, loyalty: 2, charisma: 5, creativity: 8, morality: 9 },
     bio: "Has been warning about this for twenty years. Thinks your odds are terrible, and will tell you so.",
     salary: 24_000,
     signingBonus: 250_000,
@@ -230,7 +257,7 @@ export const ELITES: Elite[] = [
     origin: "Senegal",
     title: "Red-team lead",
     tags: ["Red-teamer", "Blunt"],
-    aspects: { safety: 7, coding: 5, data: 4 },
+    stats: { intelligence: 7, loyalty: 6, charisma: 4, creativity: 6, morality: 8 },
     bio: "Breaks models for a living, so that nobody else can.",
     salary: 19_000,
     signingBonus: 140_000,
@@ -242,7 +269,7 @@ export const ELITES: Elite[] = [
     origin: "United States (Italian)",
     title: "Safety-minded research director",
     tags: ["Mission-driven", "Essayist"],
-    aspects: { research: 7, safety: 7, negotiation: 6, charisma: 4 },
+    stats: { intelligence: 8, loyalty: 7, charisma: 5, creativity: 6, morality: 7 },
     bio: "Believes the only way to make AI safe is to be at the frontier building it.",
     salary: 34_000,
     signingBonus: 500_000,
@@ -256,7 +283,7 @@ export const ELITES: Elite[] = [
     origin: "Mexico",
     title: "Viral launch whisperer",
     tags: ["Showrunner", "Charismatic"],
-    aspects: { charisma: 9, negotiation: 5, networking: 4 },
+    stats: { intelligence: 5, loyalty: 5, charisma: 10, creativity: 8, morality: 4 },
     bio: "Every product she touches trends for a week.",
     salary: 18_000,
     signingBonus: 120_000,
@@ -268,7 +295,7 @@ export const ELITES: Elite[] = [
     origin: "Japan",
     title: "Knows everyone",
     tags: ["Connector", "Conference regular"],
-    aspects: { networking: 9, charisma: 4, negotiation: 3 },
+    stats: { intelligence: 5, loyalty: 7, charisma: 8, creativity: 5, morality: 6 },
     bio: "Former conference organizer with the best contact list in AI.",
     salary: 16_000,
     signingBonus: 80_000,
@@ -280,7 +307,7 @@ export const ELITES: Elite[] = [
     origin: "Bulgaria",
     title: "Policy whisperer",
     tags: ["Policy insider", "Diplomat"],
-    aspects: { negotiation: 7, charisma: 6, networking: 3 },
+    stats: { intelligence: 6, loyalty: 6, charisma: 8, creativity: 5, morality: 6 },
     bio: "Has lunch with people who write laws.",
     perkText: "+5 public trust when hired",
     perk: { trustBonus: 5 },
@@ -294,7 +321,7 @@ export const ELITES: Elite[] = [
     origin: "Albania",
     title: "Chief of operations",
     tags: ["Operator", "Calm under fire"],
-    aspects: { networking: 6, negotiation: 6, infra: 5, charisma: 5 },
+    stats: { intelligence: 7, loyalty: 9, charisma: 6, creativity: 5, morality: 7 },
     bio: "Ships the product, runs the company and keeps the peace when the board gets ideas.",
     salary: 28_000,
     signingBonus: 350_000,
@@ -306,7 +333,7 @@ export const ELITES: Elite[] = [
     origin: "United States (German)",
     title: "Superconnector investor",
     tags: ["Connector", "Investor", "Board member"],
-    aspects: { negotiation: 9, networking: 8, charisma: 6 },
+    stats: { intelligence: 7, loyalty: 4, charisma: 8, creativity: 5, morality: 3 },
     bio: "Sits on more boards than anyone can count. One phone call from him moves a funding round.",
     salary: 30_000,
     signingBonus: 500_000,
@@ -318,7 +345,7 @@ export const ELITES: Elite[] = [
     origin: "United Kingdom",
     title: "Policy and communications chief",
     tags: ["Storyteller", "Policy wonk", "Newsletter writer"],
-    aspects: { charisma: 8, networking: 5, safety: 4 },
+    stats: { intelligence: 6, loyalty: 6, charisma: 9, creativity: 7, morality: 7 },
     bio: "Former journalist who explains AI to governments, one weekly newsletter at a time.",
     perkText: "+3 public trust when hired",
     perk: { trustBonus: 3 },
@@ -328,7 +355,7 @@ export const ELITES: Elite[] = [
   },
 ];
 
-/** Share of the company an elite takes when they join. Stars cost more stock. */
+/** Share of the company an executive takes when they join. Stars cost more stock. */
 export function eliteEquity(id: string): number {
   const e = ELITES.find((x) => x.id === id);
   return e ? Math.min(0.06, Math.max(0.005, Math.round(e.signingBonus / 20_000) / 1000)) : 0;

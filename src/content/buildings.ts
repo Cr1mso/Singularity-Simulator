@@ -1,4 +1,4 @@
-// Campus buildings. Every company starts with a Headquarters, where only you and your elite staff work.
+// Campus buildings. Every company starts with a Headquarters, where only you and your executives work.
 // Other buildings add desks: room to employ more people for one kind of work. Money values are in dollars.
 import type { TaskId } from "./tasks";
 
@@ -26,7 +26,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     roles: [],
     posts: 0,
     name: "Headquarters",
-    description: "Your main office, where you and your elite staff work. Regular employees work in the other buildings.",
+    description: "Your main office, where you and your executives work. Regular employees work in the other buildings.",
     task: null,
     cost: 0,
     buildDays: 0,

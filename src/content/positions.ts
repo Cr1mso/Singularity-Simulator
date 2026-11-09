@@ -1,4 +1,4 @@
-// Leadership titles. Only one person can hold each. A title doesn't do any work by itself: every elite works on
+// Leadership titles. Only one person can hold each. A title doesn't do any work by itself: every executive works on
 // exactly one task at a time, and a title makes them better at it when that task is in the title's area.
 import type { TaskId } from "./tasks";
 

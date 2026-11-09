@@ -62,12 +62,12 @@ export function maxReputation(state: GameState): GameState {
   return note({ ...state, hype: 100, publicTrust: 100, scrutiny: 0 }, "hype and trust maxed, scrutiny cleared.");
 }
 
-/** Hire a random elite who is available now, for free. */
+/** Hire a random executive who is available now, for free. */
 export function giveElite(state: GameState): GameState {
   const pool = elitePool(state);
   if (pool.length === 0) return state;
   const id = pool[Math.floor(Math.random() * pool.length)];
-  return note(hireElite(state, id, true), "hired an elite for free.");
+  return note(hireElite(state, id, true), "hired an executive for free.");
 }
 
 /** Jump ahead some days. Pop-ups from the skipped time are dropped. */

@@ -15,7 +15,7 @@ import {
 } from "../../engine/game";
 import { flops, money } from "../format";
 
-type Tab = "hq" | "staff" | "ops";
+type Tab = "hq" | "ops";
 
 interface Props {
   game: GameState;
@@ -94,7 +94,7 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
           ))}
           {game.elites.map((id) => (
             <li key={id} className="money-row">
-              <span>{ELITE_BY_ID[id]?.name ?? id} <span className="muted small">elite salary</span></span>
+              <span>{ELITE_BY_ID[id]?.name ?? id} <span className="muted small">executive salary</span></span>
               <span className="mono bad">−{money(ELITE_BY_ID[id]?.salary ?? 0)}</span>
             </li>
           ))}

@@ -17,7 +17,7 @@ import {
 import { ASPECT_NAME, aspectLevel, aspectXpFor, DEFAULT_SPECIALTY, PROMOTION_DAYS, SPECIALTIES, SPECIALTY_BY_ASPECT, TASK_ASPECTS, TIERS, tasksFor, type Aspect } from "../content/aspects";
 import { BUILDING_BONUS, BUILDING_ORDER, BUILDINGS, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
 import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
-import { ELITE_BY_ID, ELITES, eliteEquity, type Perk } from "../content/elites";
+import { ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk } from "../content/elites";
 import {
   GPU_DAYS_PER_TB,
   GPU_PRICE_2017,
@@ -68,7 +68,7 @@ export interface Building {
   racks: number; // server racks for GPUs
 }
 
-/** Someone your recruiters found: an elite, or a regular employee of some rarity. */
+/** Someone your recruiters found: an executive, or a regular employee of some rarity. */
 export type Candidate =
   | { kind: "elite"; id: number; eliteId: string; expires: string; free?: boolean } // free: no signing bonus (an objective reward)
   | { kind: "employee"; id: number; aspect: Aspect; level: number; expires: string };
@@ -226,10 +226,10 @@ export interface GameState {
   nextBuildingId: number;
   staff: Employee[]; // regular employees
   nextPersonId: number; // for employees and candidates
-  elites: string[]; // hired elite ids
-  positions: Record<string, string | null>; // elite id -> leadership title
-  eliteTask: Record<string, TaskId | null>; // elite id -> the one task they work on
-  eliteXp: Record<string, Partial<Record<Aspect, number>>>; // elite id -> aspect experience
+  elites: string[]; // hired executive ids
+  positions: Record<string, string | null>; // executive id -> leadership title
+  eliteTask: Record<string, TaskId | null>; // executive id -> the one task they work on
+  eliteXp: Record<string, Partial<Record<Aspect, number>>>; // executive id -> aspect experience
   candidates: Candidate[]; // people your recruiters have found
   algorithms: string[]; // discovered algorithm ids, in order of discovery
   models: Model[]; // newest first
@@ -317,9 +317,8 @@ function mapTasks<T>(fn: (t: TaskId) => T): Record<TaskId, T> {
 }
 
 function initialXp(eliteId: string): Partial<Record<Aspect, number>> {
-  const out: Partial<Record<Aspect, number>> = {};
-  for (const [a, lvl] of Object.entries(ELITE_BY_ID[eliteId]?.aspects ?? {}) as [Aspect, number][]) out[a] = aspectXpFor(lvl);
-  return out;
+  void eliteId;
+  return {}; // executives have fixed stats now; kept so the save shape stays the same
 }
 
 export function visibleRivals(state: GameState): Rival[] {
@@ -425,12 +424,12 @@ export function createGame(
   const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + 1)); // always a free plot to build on
   const eliteXp: GameState["eliteXp"] = {};
   for (const id of start.elites) eliteXp[id] = initialXp(id);
-  // Elites start with their given title and task, or on what they're best at.
+  // Executives start with their given title and task, or on what they're best at.
   const positions: Record<string, string | null> = {};
   const eliteTask: Record<string, TaskId | null> = {};
   for (const id of start.elites) {
     positions[id] = start.positions?.[id] ?? null;
-    eliteTask[id] = start.work?.[id] ?? bestTaskFrom(eliteXp[id]);
+    eliteTask[id] = start.work?.[id] ?? bestTaskFor(id);
   }
   return {
     startId: start.id,
@@ -496,7 +495,7 @@ export function createGame(
   };
 }
 
-/** Elites you start with are part of the founding team and hold a bigger slice. */
+/** Executives you start with are part of the founding team and hold a bigger slice. */
 const FOUNDING_TEAM_STAKE = 0.08;
 
 /**
@@ -538,7 +537,7 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
       }
     }
     game.buildings = game.buildings.map((b) => ({ ...b }));
-    settleStaff(game); // regular staff move out of Headquarters, which is for elites now
+    settleStaff(game); // regular staff move out of Headquarters, which is for executives now
     game.models = game.models.map((m) => ({
       ...m,
       features: m.features ?? [],
@@ -570,7 +569,7 @@ function startFarms(gpus: number): Farm[] {
 function startingOwners(start: StartCondition, founderName: string): Owner[] {
   const elites: Owner[] = start.elites.map((id) => ({ id: `elite:${id}`, name: ELITE_BY_ID[id]?.name ?? id, kind: "elite", share: Math.max(eliteEquity(id), FOUNDING_TEAM_STAKE) }));
   const taken = STARTING_POOL + elites.reduce((n, o) => n + o.share, 0);
-  return [{ id: "founder", name: founderName || "You", kind: "founder", share: 1 - taken }, ...elites, { id: "pool", name: "Stock pool for elite hires", kind: "pool", share: STARTING_POOL }];
+  return [{ id: "founder", name: founderName || "You", kind: "founder", share: 1 - taken }, ...elites, { id: "pool", name: "Stock pool for executive hires", kind: "pool", share: STARTING_POOL }];
 }
 
 function yearsDays(fromYear: number, toYear: number): number {
@@ -855,37 +854,22 @@ export function passOnCandidate(state: GameState, candidateId: number): GameStat
   return { ...state, candidates: state.candidates.filter((c) => c.id !== candidateId) };
 }
 
-// ---------- Elite skills ----------
+// ---------- Executive skills ----------
 
-function bestTaskFrom(xp: Partial<Record<Aspect, number>> | undefined): TaskId {
-  return TASKS.map((t) => t.id).sort((a, b) => taskSkillFrom(xp, b) - taskSkillFrom(xp, a))[0];
+/** What an executive is best at. */
+function bestTaskFor(eliteId: string): TaskId {
+  const e = ELITE_BY_ID[eliteId];
+  return TASKS.map((t) => t.id).sort((x, y) => (e ? skillAt(e, y) - skillAt(e, x) : 0))[0];
 }
 
-function taskSkillFrom(xp: Partial<Record<Aspect, number>> | undefined, task: TaskId): number {
-  const aspects = TASK_ASPECTS[task];
-  return aspects.reduce((n, a) => n + (xp?.[a] !== undefined ? aspectLevel(xp[a]!) : 0), 0) / aspects.length;
-}
-
-/** An elite's current level in an aspect (0 if they don't have it). */
-export function eliteAspect(state: GameState, eliteId: string, aspect: Aspect): number {
-  const xp = state.eliteXp[eliteId]?.[aspect];
-  return xp === undefined ? 0 : aspectLevel(xp);
-}
-
-/** Progress toward an elite's next level in an aspect, 0 to 1. */
-export function eliteAspectProgress(state: GameState, eliteId: string, aspect: Aspect): number {
-  const xp = state.eliteXp[eliteId]?.[aspect] ?? 0;
-  const lvl = aspectLevel(xp);
-  if (lvl >= 10) return 1;
-  return (xp - aspectXpFor(lvl)) / (aspectXpFor(lvl + 1) - aspectXpFor(lvl));
-}
-
-/** An elite's skill at a kind of work: the average of the aspects it uses. */
+/** An executive's skill at a kind of work, from their five stats. */
 export function taskSkill(state: GameState, eliteId: string, task: TaskId): number {
-  return taskSkillFrom(state.eliteXp[eliteId], task);
+  void state;
+  const e = ELITE_BY_ID[eliteId];
+  return e ? skillAt(e, task) : 0;
 }
 
-/** Whether an elite has the skills for a position: skill 3+ in at least half of its kinds of work
+/** Whether an executive has the skills for a position: skill 3+ in at least half of its kinds of work
  * (Head of Alignment needs alignment skill 6+). */
 export function qualifies(state: GameState, eliteId: string, pos: Position): boolean {
   if (pos.minSkill !== undefined) return pos.tasks.some((t) => taskSkill(state, eliteId, t) >= pos.minSkill!);
@@ -912,7 +896,7 @@ export function setPosition(state: GameState, eliteId: string, positionId: strin
   return { ...state, positions: { ...state.positions, [eliteId]: positionId } };
 }
 
-/** What an elite adds to a task (before building and deployment bonuses). Elites work on one task at a time; a title boosts its area. */
+/** What an executive adds to a task (before building and deployment bonuses). Executives work on one task at a time; a title boosts its area. */
 export function eliteContribution(state: GameState, eliteId: string, task: TaskId): number {
   if (state.eliteTask[eliteId] !== task) return 0;
   const pos = POSITION_BY_ID[state.positions[eliteId] ?? ""];
@@ -925,7 +909,7 @@ export function whyNotEliteTask(state: GameState, eliteId: string, task: TaskId)
   return null;
 }
 
-/** Put an elite on one task (taking them off whatever they were doing), or on nothing (null). */
+/** Put an executive on one task (taking them off whatever they were doing), or on nothing (null). */
 export function setEliteTask(state: GameState, eliteId: string, task: TaskId | null): GameState {
   if (task && whyNotEliteTask(state, eliteId, task)) return state;
   return { ...state, eliteTask: { ...state.eliteTask, [eliteId]: task } };
@@ -966,7 +950,7 @@ export function levelPerks(state: GameState) {
     hype: 1, // hype from PR
     incidentShield: 1, // trust lost in incidents
     valuation: 1, // investor offers
-    recruit: 1, // chance of finding an elite
+    recruit: 1, // chance of finding an executive
   };
 }
 
@@ -988,7 +972,7 @@ export function levelPerkText(state: GameState, task: TaskId): string {
     case "fundraising":
       return `Investor offers +${pct(p.valuation)}.`;
     case "recruiting":
-      return `+${pct(p.recruit)} chance a week of finding an elite.`;
+      return `+${pct(p.recruit)} chance a week of finding an executive.`;
     case "security":
       return `Blocks ${Math.round(securityDefense(state) * 100)}% of sabotage attempts at today's effort.`;
   }
@@ -1133,7 +1117,7 @@ export function buildingBonus(state: GameState, task: TaskId): number {
   return 1 + BUILDING_BONUS; // buildings add desks now, not speed
 }
 
-/** Effort per day on each task: each employee's level, each elite's skill and your AI employee, times building bonuses. */
+/** Effort per day on each task: each employee's level, each executive's skill and your AI employee, times building bonuses. */
 export function effort(state: GameState): Assignments {
   const out = emptyAssign();
   for (const t of TASKS) {
@@ -1188,9 +1172,9 @@ export function runwayMonths(state: GameState): number {
 
 // ---------- Daily rates, for display ----------
 
-// Recruiting hunts for elite staff. Once a week there's a small chance of a find: a little anyway, more per
+// Recruiting hunts for executive staff. Once a week there's a small chance of a find: a little anyway, more per
 // point of recruiting effort, all scaled by how attractive the company looks (hype and public trust).
-// Daniel on recruiting at the start finds an elite every few months. Regular employees are hired directly in Staff.
+// Daniel on recruiting at the start finds an executive every few months. Regular employees are hired directly in Campus.
 const RECRUIT_BASE = 0.01; // chance a week with nobody recruiting
 const RECRUIT_PER_EFFORT = 0.003;
 const MAX_LEADS = 6;
@@ -1206,7 +1190,7 @@ export function rates(state: GameState) {
     data: e.data * 0.1 * levelPerks(state).data, // TB per day
     xp: e, // experience per day on each task
     hype: e.pr * 0.04 * levelPerks(state).hype - 0.02,
-    recruit: Math.min(0.08, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state)), // chance per week of finding an elite
+    recruit: Math.min(0.08, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state)), // chance per week of finding an executive
   };
 }
 
@@ -1249,7 +1233,7 @@ export function build(state: GameState, type: BuildingType, plot: number): GameS
   };
 }
 
-// ---------- Elite employees ----------
+// ---------- Executive employees ----------
 
 export function whyNotHireElite(state: GameState, eliteId: string, free = false): string | null {
   const e = ELITE_BY_ID[eliteId];
@@ -1271,7 +1255,7 @@ export function hireElite(state: GameState, eliteId: string, free = false): Game
     owners: grant(state.owners, { id: `elite:${eliteId}`, name: e.name, kind: "elite", share: eliteEquity(eliteId) }),
     elites: [...state.elites, eliteId],
     positions: { ...state.positions, [eliteId]: null },
-    eliteTask: { ...state.eliteTask, [eliteId]: bestTaskFrom(initialXp(eliteId)) },
+    eliteTask: { ...state.eliteTask, [eliteId]: bestTaskFor(eliteId) },
     eliteXp: { ...state.eliteXp, [eliteId]: initialXp(eliteId) },
     candidates: state.candidates.filter((c) => !(c.kind === "elite" && c.eliteId === eliteId)),
     publicTrust: Math.min(100, state.publicTrust + (e.perk?.trustBonus ?? 0)),
@@ -1280,7 +1264,7 @@ export function hireElite(state: GameState, eliteId: string, free = false): Game
 }
 
 
-/** Elites who could still join you: available by now and not already yours or on your lead list. */
+/** Executives who could still join you: available by now and not already yours or on your lead list. */
 export function elitePool(state: GameState): string[] {
   return ELITES.filter((x) => x.availableFrom <= state.date && !state.elites.includes(x.id) && !state.candidates.some((c) => c.kind === "elite" && c.eliteId === x.id)).map(
     (x) => x.id,
@@ -1318,7 +1302,7 @@ export function whyNotPoach(state: GameState, rivalId: string): string | null {
   return null;
 }
 
-/** Try to lure someone away from a rival. Costs money win or lose; success gives a rare employee or, sometimes, an elite lead. */
+/** Try to lure someone away from a rival. Costs money win or lose; success gives a rare employee or, sometimes, an executive lead. */
 export function poach(state: GameState, rivalId: string): GameState {
   if (whyNotPoach(state, rivalId)) return state;
   const rival = RIVALS.find((r) => r.id === rivalId)!;
@@ -1341,11 +1325,11 @@ export function poach(state: GameState, rivalId: string): GameState {
   if (pool.length && kind < 0.4) {
     const id = pool[Math.floor(pick * pool.length)];
     next.candidates = [...state.candidates, { kind: "elite", id: state.nextPersonId, eliteId: id, expires: addDays(state.date, 30) }];
-    next.news = addNews(next, `${ELITE_BY_ID[id].name} is ready to leave ${rival.name} for you. Make an offer in Staff.`);
+    next.news = addNews(next, `${ELITE_BY_ID[id].name} is ready to leave ${rival.name} for you. Make an offer in Campus.`);
   } else {
     const aspect = pickSpecialty(pick);
     next.candidates = [...state.candidates, { kind: "employee", id: state.nextPersonId, aspect, level: 3, expires: addDays(state.date, 30) }];
-    next.news = addNews(next, `A rare ${SPECIALTY_BY_ASPECT[aspect].singular} at ${rival.name} wants to join you. Make an offer in Staff.`);
+    next.news = addNews(next, `A rare ${SPECIALTY_BY_ASPECT[aspect].singular} at ${rival.name} wants to join you. Make an offer in Campus.`);
   }
   next.nextPersonId = state.nextPersonId + 1;
   return next;
@@ -1790,12 +1774,12 @@ export function recruitEventChance(state: GameState): number {
 
 export function whyNotRecruitEvent(state: GameState): string | null {
   if (state.cash < RECRUIT_EVENT_COST) return "Not enough cash.";
-  if (!elitePool(state).length) return "Every elite you could find is already working for you or on your list.";
+  if (!elitePool(state).length) return "Every executive you could find is already working for you or on your list.";
   if (state.candidates.length >= MAX_LEADS) return "Your lead list is full. Hire or pass on someone first.";
   return readyText(state, "recruitEvent");
 }
 
-/** A party for the best people in the field. Sometimes an elite wants to talk afterwards. */
+/** A party for the best people in the field. Sometimes an executive wants to talk afterwards. */
 export function hostRecruitEvent(state: GameState): GameState {
   if (whyNotRecruitEvent(state)) return state;
   let [roll, seed] = rand(state.seed);
@@ -1807,7 +1791,7 @@ export function hostRecruitEvent(state: GameState): GameState {
     const found = pool[Math.floor(pick * pool.length)];
     out.candidates = [...state.candidates, { kind: "elite", id: state.nextPersonId, eliteId: found, expires: addDays(state.date, 60) }];
     out.nextPersonId = state.nextPersonId + 1;
-    out.news = addNews(state, `Your recruiting event went well: ${ELITE_BY_ID[found].name} wants to talk. See Staff.`);
+    out.news = addNews(state, `Your recruiting event went well: ${ELITE_BY_ID[found].name} wants to talk. See Campus.`);
   } else out.news = addNews(state, "Your recruiting event had good food and nobody special. Maybe next time.");
   return out;
 }
@@ -2398,7 +2382,7 @@ export function whyNotGrowPool(state: GameState): string | null {
 /** Issue new shares into the pool, so you can give stock to more elites. Everyone else is diluted. */
 export function growPool(state: GameState): GameState {
   if (whyNotGrowPool(state)) return state;
-  return { ...state, owners: dilute(state.owners, { id: "pool", name: "Stock pool for elite hires", kind: "pool", share: POOL_STEP }) };
+  return { ...state, owners: dilute(state.owners, { id: "pool", name: "Stock pool for executive hires", kind: "pool", share: POOL_STEP }) };
 }
 
 // ---------- Going public ----------
@@ -2594,23 +2578,7 @@ export function tick(state: GameState): GameState {
   const earned = pointsPerDay(state, e);
   for (const f of ["ml", "alignment", "data", "security"] as Field[]) next.points[f] = (state.points[f] ?? 0) + earned[f];
 
-  // elite staff get better at what they do
-  const eliteXp = { ...state.eliteXp };
-  for (const id of state.elites) {
-    const task = state.eliteTask[id];
-    if (!task) continue;
-    const used = new Set(TASK_ASPECTS[task]);
-    const xp = { ...eliteXp[id] };
-    for (const a of used) {
-      if (xp[a] === undefined) continue; // you can't learn an aspect from nothing on the job
-      const before = aspectLevel(xp[a]!);
-      xp[a] = xp[a]! + 1;
-      const after = aspectLevel(xp[a]!);
-      if (after > before) next.news = addNews(next, `${ELITE_BY_ID[id].name} reached ${ASPECT_NAME[a]} ${after}.`);
-    }
-    eliteXp[id] = xp;
-  }
-  next.eliteXp = eliteXp;
+
 
   // researchers at work slowly move up, from college grad to PhD to postdoc
   let promoted = 0;
@@ -2755,7 +2723,7 @@ export function tick(state: GameState): GameState {
     }
   }
 
-  // recruiting hunts for elites only: once a week there's a chance of a find
+  // recruiting hunts for executives only: once a week there's a chance of a find
   if (new Date(date + "T00:00:00Z").getUTCDay() === 1) {
     let roll: number, pickRoll: number;
     [roll, next.seed] = rand(next.seed);
@@ -2945,7 +2913,7 @@ export interface Reward {
   data?: number; // TB
   hype?: number;
   trust?: number;
-  elite?: boolean; // an elite who'll join with no signing bonus
+  elite?: boolean; // an executive who'll join with no signing bonus
 }
 
 export interface Objective {
@@ -2962,7 +2930,7 @@ export function rewardText(r: Reward): string {
   if (r.data) parts.push(`${r.data} TB of data`);
   if (r.hype) parts.push(`+${r.hype} hype`);
   if (r.trust) parts.push(`+${r.trust} public trust`);
-  if (r.elite) parts.push("an elite hire, no signing bonus");
+  if (r.elite) parts.push("an executive hire, no signing bonus");
   return parts.join(", ");
 }
 
@@ -2970,10 +2938,10 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
   { id: "train", text: "Train your first model", hint: "Set up a training run in AI Models.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
   { id: "release", text: "Release a model", hint: "Release it from AI Models. Investors only look at released models.", reward: { hype: 5 }, done: (s) => s.models.some((m) => m.released) },
   { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet in Investors. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 },
-  { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Staff. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
+  { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Campus. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
   { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => b.type !== "hq" && b.daysLeft === 0) },
   { id: "discovery", text: "Research an upgrade", hint: "Research earns points. Spend them on upgrades in the Research tab.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
-  { id: "elite", text: "Hire elite staff", hint: "Some objectives reward an elite, recruiting very rarely finds one, and you can poach from rival labs.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel"].includes(id)) || s.elites.length > 2 },
+  { id: "elite", text: "Hire executive staff", hint: "Some objectives reward an executive, recruiting very rarely finds one, and you can poach from rival labs.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel"].includes(id)) || s.elites.length > 2 },
   { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
   { id: "seriesA", text: "Raise a Series A", hint: "Investors want a released model with intelligence 80 or more.", reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 },
   { id: "align5", text: "Research 3 alignment upgrades", hint: "Put people on alignment research and spend the points in Research.", reward: { trust: 5 }, done: (s) => s.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === "alignment").length >= 3 },

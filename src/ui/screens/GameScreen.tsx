@@ -18,7 +18,6 @@ import { fill, longDate, money } from "../format";
 import { HqView } from "./HqView";
 import { RivalView } from "./RivalView";
 import { FundingView } from "./FundingView";
-import { StaffView } from "./StaffView";
 import { ResearchView } from "./ResearchView";
 import { OperationsView } from "./OperationsView";
 import { PlaceView, type PlaceId } from "./PlaceView";
@@ -29,7 +28,7 @@ import { GOVERNMENTS } from "../../content/governments";
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq" } | { kind: "staff" } | { kind: "research" } | { kind: "ops" } | { kind: "funding" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
+type View = { kind: "map" } | { kind: "hq" } | { kind: "research" } | { kind: "ops" } | { kind: "funding" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
 
 interface Props {
   start: StartCondition;
@@ -204,10 +203,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
           World map
         </button>
         <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
-          Campus
-        </button>
-        <button id="tab-staff" className={`viewtab ${view.kind === "staff" ? "is-active" : ""}`} onClick={() => setView({ kind: "staff" })}>
-          Staff{game.candidates.length ? ` (${game.candidates.length})` : ""}
+          Campus{game.candidates.length ? ` (${game.candidates.length})` : ""}
         </button>
         <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
           Research
@@ -226,8 +222,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
 
       <div className="view">
         {view.kind === "map" && <WorldMap markers={markers} />}
-        {view.kind === "hq" && <HqView game={game} update={act} onOpenWork={() => setView({ kind: "staff" })} />}
-        {view.kind === "staff" && <StaffView game={game} update={act} />}
+        {view.kind === "hq" && <HqView game={game} update={act} />}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
         {view.kind === "ops" && <OperationsView game={game} update={act} />}
         {view.kind === "funding" && <FundingView game={game} update={act} />}
@@ -277,7 +272,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               {runway === Infinity ? "∞" : `${Math.max(0, runway).toFixed(0)} mo`}
             </dd>
           </div>
-          <div title="Employees, including elite staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
+          <div title="Employees, including executive staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
           <div title="Your best model's intelligence. The average person is 100.">
             <dt>
               Best model
@@ -385,7 +380,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               <div><dt>Cash</dt><dd>{money(game.cash)}</dd></div>
               <div><dt>Monthly costs</dt><dd>{money(monthlyCosts(game).total)}</dd></div>
               <div><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-              <div><dt>Elite staff</dt><dd>{game.elites.map((id) => ELITE_BY_ID[id]?.name.split(" ")[0]).join(", ") || "None"}</dd></div>
+              <div><dt>Executives</dt><dd>{game.elites.map((id) => ELITE_BY_ID[id]?.name.split(" ")[0]).join(", ") || "None"}</dd></div>
             </dl>
             <p className="briefing-goal">
               <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't

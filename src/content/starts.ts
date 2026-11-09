@@ -19,9 +19,9 @@ export interface StartCondition {
   land: number; // plots owned at HQ
   buildings: BuildingType[]; // the first is always "hq"
   team: Partial<Record<TaskId, number[]>>; // employees per kind of work: [basic, intermediate, advanced]
-  elites: string[]; // elite employee ids you start with
-  positions?: Record<string, string>; // elite id -> leadership title at the start
-  work?: Record<string, TaskId>; // elite id -> the one task they start on
+  elites: string[]; // executive employee ids you start with
+  positions?: Record<string, string>; // executive id -> leadership title at the start
+  work?: Record<string, TaskId>; // executive id -> the one task they start on
   fundingStage?: number; // index into ROUNDS of the next round you can raise (default 0)
   gpus: number;
   publicTrust: number; // 0-100
@@ -118,7 +118,7 @@ export const STARTS: StartCondition[] = [
       "{company} is a five-person lab in Toronto with almost no money and almost no hardware. Infini's lawyers have already sent a letter reminding you of your old employment contracts.",
       "Investors will take your calls. Infini will be watching every move you make.",
     ],
-    strengths: ["Elite research team", "Investors are interested"],
+    strengths: ["Executive research team", "Investors are interested"],
     weaknesses: ["Very little cash and compute", "Infini is hostile from day one"],
   },
   {

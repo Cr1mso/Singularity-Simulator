@@ -1,4 +1,4 @@
-// Skill aspects. Every kind of work draws on one or two aspects. Elite staff have levels in
+// Skill aspects. Every kind of work draws on one or two aspects. Executives have levels in
 // several aspects and level them up by working; regular employees have one aspect, capped at level 3.
 import type { TaskId } from "./tasks";
 
@@ -30,7 +30,7 @@ export const TASK_ASPECTS: Record<TaskId, Aspect[]> = {
   recruiting: ["networking"],
 };
 
-/** Elite aspects top out here. */
+/** Executive aspects top out here. */
 export const MAX_ELITE_LEVEL = 10;
 
 /** Experience (days of work) to go from level 1 to level L. */

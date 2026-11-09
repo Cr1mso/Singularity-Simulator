@@ -37,16 +37,16 @@ import {
   type GameState,
 } from "../../engine/game";
 import { Campus, type PlotState } from "../components/Campus";
+import { Executives } from "../components/Executives";
 import { ComputeCard } from "./ModelsView";
 import { flops, money } from "../format";
 
 interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
-  onOpenWork: () => void;
 }
 
-export function HqView({ game, update, onOpenWork }: Props) {
+export function HqView({ game, update }: Props) {
   const [selected, setSelected] = useState<number | null>(null); // a plot
   const [site, setSite] = useState<number | null>(null); // a data center, by facility id
   const costs = monthlyCosts(game);
@@ -81,13 +81,13 @@ export function HqView({ game, update, onOpenWork }: Props) {
 
       <aside className="hq-side">
         {selected === null && site === null ? (
-          <Overview game={game} costs={costs} update={update} onOpenWork={onOpenWork} onOpenSite={setSite} />
+          <Overview game={game} costs={costs} update={update} onOpenSite={setSite} onOpenHq={() => setSelected(game.buildings.find((b) => b.type === "hq")?.plot ?? 0)} />
         ) : (
           <>
             <button id="campus-overview" className="link-btn" onClick={() => (setSelected(null), setSite(null))}>
               ← Campus overview
             </button>
-            {site !== null ? <SitePanel id={site} game={game} update={update} /> : <Inspector plot={selected!} game={game} update={update} onOpenWork={onOpenWork} />}
+            {site !== null ? <SitePanel id={site} game={game} update={update} /> : <Inspector plot={selected!} game={game} update={update} />}
           </>
         )}
       </aside>
@@ -96,7 +96,7 @@ export function HqView({ game, update, onOpenWork }: Props) {
 }
 
 /** Details and actions for the selected plot. */
-function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: GameState; update: Props["update"]; onOpenWork: () => void }) {
+function Inspector({ plot, game, update }: { plot: number; game: GameState; update: Props["update"] }) {
   const b = game.buildings.find((x) => x.plot === plot);
   const title = `Plot ${plot + 1}`;
 
@@ -121,9 +121,6 @@ function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: Gam
         <h3>{def.name}</h3>
         <p className="muted small">{def.description}</p>
         <FacilityBody id={b.id} game={game} update={update} />
-        <button id="open-work" className="link-btn" onClick={onOpenWork}>
-          See your staff →
-        </button>
       </section>
     );
   }
@@ -256,16 +253,7 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
           <dl className="rate-list">
             <div><dt>Desks in use</dt><dd>{game.elites.length} / {f.desks}</dd></div>
           </dl>
-          <h4 className="sub-head">Who works here</h4>
-          {game.elites.length === 0 ? (
-            <p className="muted small">Just you. Only elite staff work at Headquarters; recruiting, objectives and poaching find them.</p>
-          ) : (
-            <dl className="rate-list">
-              {game.elites.map((e) => (
-                <div key={e}><dt>{ELITE_BY_ID[e]?.name ?? e}</dt><dd className="plain">{ELITE_BY_ID[e]?.title}</dd></div>
-              ))}
-            </dl>
-          )}
+          <Executives game={game} update={update} />
           <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>
         </>
       ) : (
@@ -333,7 +321,7 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
 }
 
 /** The whole campus at a glance: people, desks, compute, research and costs. */
-function Overview({ game, costs, update, onOpenWork, onOpenSite }: { game: GameState; costs: ReturnType<typeof monthlyCosts>; update: Props["update"]; onOpenWork: () => void; onOpenSite: (id: number) => void }) {
+function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameState; costs: ReturnType<typeof monthlyCosts>; update: Props["update"]; onOpenSite: (id: number) => void; onOpenHq: () => void }) {
   const pts = pointsPerDay(game);
   const r = rates(game);
   const byTask = TASKS.map((t) => ({ t, n: game.staff.filter((p) => p.task === t.id).length + game.elites.filter((id) => game.eliteTask[id] === t.id).length })).filter((x) => x.n > 0);
@@ -344,7 +332,8 @@ function Overview({ game, costs, update, onOpenWork, onOpenSite }: { game: GameS
       <section className="side-card" id="campus-stats">
         <h3>Campus overview</h3>
         <dl className="rate-list">
-          <div><dt>Employees</dt><dd>{game.staff.length}{game.elites.length ? ` + ${game.elites.length} elite` : ""}</dd></div>
+          <div><dt>Employees</dt><dd>{game.staff.length}</dd></div>
+          <div><dt>Executives</dt><dd>{game.elites.length}</dd></div>
           <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
           <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
           <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
@@ -357,7 +346,9 @@ function Overview({ game, costs, update, onOpenWork, onOpenSite }: { game: GameS
           {idle > 0 && <div><dt>Idle</dt><dd>{idle}</dd></div>}
         </dl>
         <p className="muted small">Click a building to hire people, buy server racks and fill them with GPUs.</p>
-        <button className="link-btn" onClick={onOpenWork}>See your staff →</button>
+        <button id="open-hq" className="link-btn" onClick={onOpenHq}>
+          Executives{game.candidates.length ? ` and ${game.candidates.length} ${game.candidates.length === 1 ? "lead" : "leads"}` : ""} at Headquarters →
+        </button>
       </section>
 
       <ComputeCard game={game} update={update} onOpen={onOpenSite} />
@@ -379,7 +370,7 @@ function Overview({ game, costs, update, onOpenWork, onOpenSite }: { game: GameS
         <h3>Monthly costs</h3>
         <dl className="rate-list">
           <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
-          <div><dt>Elite salaries</dt><dd>{money(costs.elites)}</dd></div>
+          <div><dt>Executive salaries</dt><dd>{money(costs.elites)}</dd></div>
           {costs.research > 0 && <div><dt>Power for your model doing research</dt><dd>{money(costs.research)}</dd></div>}
           <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
           {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}

@@ -1,4 +1,4 @@
-// A simple drawn portrait for an elite, made up from their id so it's the same every time.
+// A simple drawn portrait for an executive, made up from their id so it's the same every time.
 
 const SKIN = ["#f5d6c0", "#eac3a2", "#d9a77f", "#c08a5f", "#9a6a45", "#6f4a2f", "#4e3322"];
 const HAIR = ["#1d1a17", "#3b2a1e", "#6a4527", "#a8743f", "#d9b26b", "#9d9d9d", "#e8e4dc", "#7a2f1e"];

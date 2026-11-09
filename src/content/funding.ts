@@ -58,7 +58,7 @@ export const DEMAND_EXPONENT = 3; // how strongly users flock to the smartest mo
 
 // ---------- Stock ----------
 
-/** Share of the company set aside at founding for elite staff. */
+/** Share of the company set aside at founding for executive staff. */
 export const STARTING_POOL = 0.1;
 /** How much one "grow the pool" adds, and the most the pool can hold. */
 export const POOL_STEP = 0.05;

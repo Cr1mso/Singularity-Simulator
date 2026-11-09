@@ -51,7 +51,7 @@ export function RivalView({ rival, game, update, onBack }: { rival: Rival; game:
             Try to poach · {money(poachCost(game, rival))}
           </button>
           <span className="muted small">
-            {Math.round(poachChance(game) * 100)}% chance someone bites: a rare employee, or sometimes an elite. You pay either way.
+            {Math.round(poachChance(game) * 100)}% chance someone bites: a rare employee, or sometimes an executive. You pay either way.
           </span>
           {why && <span className="why small">{why}</span>}
         </div>

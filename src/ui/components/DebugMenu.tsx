@@ -63,7 +63,7 @@ export function DebugMenu({ game, update, onReload, onClose }: Props) {
     {
       title: "People and reputation",
       actions: [
-        { id: "elite", label: "Hire a random elite", run: giveElite },
+        { id: "elite", label: "Hire a random executive", run: giveElite },
         { id: "rep", label: "Max hype and trust, no scrutiny", run: maxReputation },
       ],
     },

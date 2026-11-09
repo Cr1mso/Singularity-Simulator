@@ -1,4 +1,4 @@
-// The kinds of people you can hire: one kind for each job, all equally good at it. Elites are the stars.
+// The kinds of people you can hire: one kind for each job, all equally good at it. Executives are the stars.
 import type { Aspect } from "./aspects";
 import type { TaskId } from "./tasks";
 

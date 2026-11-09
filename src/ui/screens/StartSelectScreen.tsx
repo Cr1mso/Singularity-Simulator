@@ -86,7 +86,7 @@ export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
               {selected.buildings.map((t) => BUILDINGS[t].name).join(", ")}
               {selected.elites.length > 0 && (
                 <>
-                  <span className="muted"> · Elite staff: </span>
+                  <span className="muted"> · Executive staff: </span>
                   {selected.elites.map((id) => ELITE_BY_ID[id]?.name).join(", ")}
                 </>
               )}
