@@ -11,16 +11,18 @@ export interface BuildingDef {
   task: TaskId | null; // the main kind of work its desks are meant for
   roles: TaskId[] | "any"; // the work people at its desks can do (security staff use posts instead)
   posts: number; // security posts
+  maxRacks: number; // server racks it can hold
   cost: number; // construction cost
   buildDays: number; // construction time in game days
   desks: number; // people it can hold
-  upkeep: number; // per month
+  upkeep: number; // per month (no longer charged: you pay wages and power instead)
   effect?: string; // anything special it does, for display
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   hq: {
     type: "hq",
+    maxRacks: 4,
     roles: "any",
     posts: 2,
     name: "Headquarters",
@@ -33,6 +35,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   ml_lab: {
     type: "ml_lab",
+    maxRacks: 3,
     roles: ["ml", "alignment"],
     posts: 2,
     name: "Research Lab",
@@ -41,22 +44,24 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     cost: 400_000,
     buildDays: 60,
     desks: 20,
-    upkeep: 10_000,
+    upkeep: 0,
   },
   datacenter: {
     type: "datacenter",
-    roles: ["data", "training"],
+    maxRacks: 0,
+    roles: ["data"],
     posts: 4,
-    name: "Data Center",
-    description: "Racks of storage and scrapers. Room for data gatherers and the technicians who run training.",
+    name: "Data Lab",
+    description: "Storage, scrapers and the people who run them. Room for data engineers.",
     task: "data",
     cost: 500_000,
     buildDays: 75,
     desks: 10,
-    upkeep: 20_000,
+    upkeep: 0,
   },
   alignment_center: {
     type: "alignment_center",
+    maxRacks: 2,
     roles: ["alignment"],
     posts: 2,
     name: "Alignment Center",
@@ -65,10 +70,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     cost: 300_000,
     buildDays: 45,
     desks: 16,
-    upkeep: 8_000,
+    upkeep: 0,
   },
   marketing_pod: {
     type: "marketing_pod",
+    maxRacks: 0,
     roles: ["pr", "fundraising"],
     posts: 1,
     name: "Marketing Center",
@@ -77,10 +83,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     cost: 150_000,
     buildDays: 30,
     desks: 10,
-    upkeep: 5_000,
+    upkeep: 0,
   },
   recruiting_office: {
     type: "recruiting_office",
+    maxRacks: 0,
     roles: ["recruiting"],
     posts: 1,
     name: "Recruiting Office",
@@ -89,10 +96,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     cost: 120_000,
     buildDays: 30,
     desks: 8,
-    upkeep: 4_000,
+    upkeep: 0,
   },
   power_plant: {
     type: "power_plant",
+    maxRacks: 0,
     roles: ["training"],
     posts: 4,
     name: "Power Plant",
@@ -101,7 +109,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     cost: 30_000_000,
     buildDays: 240,
     desks: 2,
-    upkeep: 150_000,
+    upkeep: 0,
     effect: "Training power costs 60% less",
   },
 };
@@ -118,3 +126,7 @@ export const SALARY = 12_000; // per month
 
 /** The most plots any company can own. */
 export const MAX_PLOTS = 12;
+
+/** GPUs one server rack holds, and what an empty rack costs. */
+export const RACK_SLOTS = 32;
+export const RACK_COST = 25_000;

@@ -1,5 +1,5 @@
 import { ELITE_BY_ID } from "../../content/elites";
-import { TIERS } from "../../content/aspects";
+import { ROLES } from "../../content/roles";
 import {
   gpusToServe,
   freeGpus,
@@ -7,6 +7,7 @@ import {
   modelServed,
   monthlyCosts,
   monthlyNet,
+  roleOf,
   runwayMonths,
   servingPower,
   setServing,
@@ -14,7 +15,7 @@ import {
 } from "../../engine/game";
 import { flops, money } from "../format";
 
-type Tab = "hq" | "staff" | "models";
+type Tab = "hq" | "staff" | "ops";
 
 interface Props {
   game: GameState;
@@ -30,7 +31,7 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
   const runway = runwayMonths(game);
   const released = game.models.filter((m) => m.released);
   const free = Math.max(0, freeGpus(game));
-  const tierCount = TIERS.map((t, i) => ({ name: ["Entry-level", "Mid-level", "Senior"][i], salary: t.salary, n: game.staff.filter((p) => p.level === i + 1).length })).filter((t) => t.n > 0);
+  const tierCount = ROLES.map((r) => ({ name: r.name, plural: r.plural, salary: r.salary, n: game.staff.filter((p) => roleOf(p).id === r.id).length })).filter((t) => t.n > 0);
   const jump = (tab: Tab) => {
     goTo(tab);
     onClose();
@@ -48,7 +49,7 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
         <h4 className="sub-head">Coming in (per month)</h4>
         {released.length === 0 ? (
           <p className="muted small">
-            Nothing yet. Release a model to start earning. <button className="link-btn" onClick={() => jump("models")}>AI models →</button>
+            Nothing yet. Release a model to start earning. <button className="link-btn" onClick={() => jump("ops")}>Operations →</button>
           </p>
         ) : (
           <ul className="money-list">
@@ -87,7 +88,7 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
         <ul className="money-list">
           {tierCount.map((t) => (
             <li key={t.name} className="money-row">
-              <span>{t.n} {t.name.toLowerCase()} {t.n === 1 ? "employee" : "employees"} <span className="muted small">at {money(t.salary)}</span></span>
+              <span>{t.n} {t.n === 1 ? t.name : t.plural} <span className="muted small">at {money(t.salary)}</span></span>
               <span className="mono bad">−{money(t.n * t.salary)}</span>
             </li>
           ))}
@@ -99,8 +100,8 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
           ))}
           {(tierCount.length > 0 || game.elites.length > 0) && (
             <li className="money-row sub">
-              <span className="muted small">Hire, fire or reassign people in Staff.</span>
-              <button className="link-btn" onClick={() => jump("staff")}>Staff →</button>
+              <span className="muted small">Hire or let people go in each building on your Campus.</span>
+              <button className="link-btn" onClick={() => jump("hq")}>Campus →</button>
             </li>
           )}
           {costs.buildings > 0 && (
@@ -111,13 +112,13 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
           )}
           {costs.farms > 0 && (
             <li className="money-row">
-              <span>Server farm upkeep <button className="link-btn" onClick={() => jump("models")}>AI models →</button></span>
+              <span>Data center upkeep <button className="link-btn" onClick={() => jump("ops")}>Operations →</button></span>
               <span className="mono bad">−{money(costs.farms)}</span>
             </li>
           )}
           {costs.research > 0 && (
             <li className="money-row">
-              <span>Power for the model helping researchers <button className="link-btn" onClick={() => jump("models")}>AI models →</button></span>
+              <span>Power for the model helping researchers <button className="link-btn" onClick={() => jump("ops")}>Operations →</button></span>
               <span className="mono bad">−{money(costs.research)}</span>
             </li>
           )}

@@ -74,7 +74,7 @@ type Draft = Omit<Algorithm, "track" | "field" | "rarity" | "cost">;
 const BY_TRACK: Record<string, Draft[]> = {
   arch: [
     { id: "deeplearning", year: 2012, name: "Deep learning", stage: "pre", starting: true, description: "Neural networks trained on GPUs. Every lab starts here." },
-    { id: "transformer", year: 2017, name: "Transformer architecture", stage: "pre", scoreMult: 1.6, paramCap: 10, dataCap: 4, description: "Attention is all you need. Models that scale with size and data like nothing before." },
+    { id: "transformer", starting: true, year: 2017, name: "Transformer architecture", stage: "pre", scoreMult: 1.6, paramCap: 10, dataCap: 4, description: "Attention is all you need. Models that scale with size and data like nothing before." },
     { id: "pretraining", year: 2018, name: "Generative pretraining", stage: "pre", scoreMult: 1.15, description: "Train on all the text first, then teach the task. One model, many jobs." },
     { id: "parallel", year: 2019, name: "Model parallelism", stage: "pre", paramCap: 10, description: "Split one model across many chips. Billions of parameters become possible." },
     { id: "moe", family: "moe", year: 2021, name: "Mixture of experts I", stage: "pre", scoreMult: 1.2, paramCap: 10, serveMult: 1.5, description: "Only wake up the parts of the model you need." },
@@ -82,7 +82,7 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "longctx", year: 2023, name: "Long context", stage: "pre", scoreMult: 1.1, feature: true, demandMult: 1.2, description: "Read a whole book at once." },
     { id: "moe2", family: "moe", year: 2024, name: "Mixture of experts II", stage: "pre", scoreMult: 1.25, paramCap: 10, serveMult: 2, description: "Hundreds of fine-grained experts. Huge models that run cheaply." },
     { id: "hybrid", requires: ["flash2"], year: 2025, name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, description: "Mix attention with faster memory layers. Scale keeps paying off." },
-    { id: "continual", year: 2027, name: "Continual learning", stage: "pre", scoreMult: 1.4, description: "Models that keep learning after training, like people do. Not invented yet." },
+    { id: "continual", year: 2027, name: "Continual learning", stage: "post", scoreMult: 1.4, description: "Models that keep learning after training, like people do. Not invented yet." },
     { id: "selfdesign", requires: ["selfplay"], year: 2029, name: "Self-designed architectures", stage: "pre", scoreMult: 1.5, riskMult: 1.3, description: "Your models design the next model. Nobody fully understands the result." },
   ],
   efficiency: [
@@ -109,7 +109,7 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "world", year: 2027, name: "Learning from the physical world", stage: "pre", scoreMult: 1.2, dataCap: 10, description: "Robots and sensors everywhere, feeding the model reality itself." },
   ],
   rl: [
-    { id: "ppo", year: 2017, name: "Proximal policy optimization", stage: "post", scoreMult: 1.05, description: "A simple, stable way to train by reward." },
+    { id: "ppo", starting: true, year: 2017, name: "Reinforcement learning", stage: "post", scoreMult: 1.05, description: "Train by reward after pretraining. Every lab starts with it." },
     { id: "rlhf", year: 2019, name: "Learning from human feedback", stage: "post", scoreMult: 1.15, alignBonus: 10, description: "People rate answers and the model learns what they like." },
     { id: "instruct", year: 2021, name: "Instruction tuning", stage: "post", scoreMult: 1.2, alignBonus: 5, description: "Teach the model to follow instructions instead of rambling." },
     { id: "reasoning", family: "reasoning", requires: ["cot"], year: 2024, name: "Reasoning by reinforcement I", stage: "post", scoreMult: 1.5, riskMult: 1.15, description: "Reward the model for getting hard problems right and it learns to reason." },

@@ -859,3 +859,15 @@ html[data-theme="contrast"] {
 .spy-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--edge); }
 .spy-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .op-links { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+
+/* Train and Deploy windows */
+.modal.wide-modal { width: min(64rem, 100%); }
+.modal.wide-modal .pv-grid { max-width: none; }
+.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.modal.wide-modal .tbl { font-size: 13px; }
+.hire-tbl td { vertical-align: middle; }
+@media (min-width: 761px) {
+  .hq { grid-template-columns: minmax(0, 1fr) 25rem; }
+  .hq-main { position: sticky; top: 0; }
+}
+.hire-tbl td:first-child { line-height: 1.25; }

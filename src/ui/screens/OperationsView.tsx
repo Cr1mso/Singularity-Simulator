@@ -1,4 +1,7 @@
 import type React from "react";
+import { useState } from "react";
+import { DeployWindow, TrainWindow } from "./ModelsView";
+import { effort, iqText } from "../../engine/game";
 import {
   AGENT_COST,
   campaignCost,
@@ -28,17 +31,18 @@ import {
 } from "../../engine/game";
 import { longDate, money } from "../format";
 
-type Tab = "models" | "funding" | "research";
-
 interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
-  goTo: (tab: Tab) => void;
 }
 
 /** Things you can do that aren't someone's daily job: campaigns, events and spying. */
-export function OperationsView({ game, update, goTo }: Props) {
+export function OperationsView({ game, update }: Props) {
   const c = game.campaign;
+  const [open, setOpen] = useState<"train" | "deploy" | null>(null);
+  const run = game.training;
+  const released = game.models.filter((m) => m.released).length;
+  const inResearch = game.models.find((m) => m.id === game.deployedModelId);
   return (
     <div className="panelview">
       <header className="hq-head">
@@ -47,6 +51,30 @@ export function OperationsView({ game, update, goTo }: Props) {
           <h2>Operations</h2>
         </div>
       </header>
+      {open === "train" && <TrainWindow game={game} update={update} onClose={() => setOpen(null)} />}
+      {open === "deploy" && <DeployWindow game={game} update={update} onClose={() => setOpen(null)} />}
+
+      <section className="side-card" id="ai-models">
+        <h3>AI models</h3>
+        <div className="op-row">
+          <div className="op-action">
+            <button id="open-train" className="hq-btn" onClick={() => setOpen("train")}>Train a model</button>
+            <span className="muted small">
+              {run
+                ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left${effort(game).training <= 0 ? " (paused: no technicians)" : ""}.`
+                : "Pretrain a new model, or post-train one you have with reinforcement learning."}
+            </span>
+          </div>
+          <div className="op-action">
+            <button id="open-deploy" className="hq-btn" onClick={() => setOpen("deploy")}>Deploy a model</button>
+            <span className="muted small">
+              {game.models.length === 0
+                ? "No models yet."
+                : `${game.models.length} ${game.models.length === 1 ? "model" : "models"}, ${released} released${inResearch ? `. ${inResearch.name} (${iqText(inResearch.score)}) is doing research` : ""}.`}
+            </span>
+          </div>
+        </div>
+      </section>
 
       <section className="side-card">
         <h3>Public relations campaigns</h3>
@@ -86,7 +114,7 @@ export function OperationsView({ game, update, goTo }: Props) {
           Reconnaissance tells you what a lab is really working on, and whether it has a spy in your lab. An agent undercover may smuggle out research every month, until
           they're caught. Each mission works {pctText(spyChance(game))} of the time; when it doesn't, it's a scandal. Rival labs send spies to you too: your security team
           catches each one with a {pctText(moleCatchChance(game))} chance a month.{" "}
-          <button className="link-btn small" onClick={() => goTo("research")}>Security research →</button>
+          Security research makes both likelier to go your way.
         </p>
         <ul className="spy-list">
           {visibleRivals(game).map((r) => {
@@ -113,20 +141,6 @@ export function OperationsView({ game, update, goTo }: Props) {
         </ul>
       </section>
 
-      <section className="side-card">
-        <h3>Elsewhere</h3>
-        <ul className="op-links">
-          <li>
-            Train a model, post-train it, run alignment tests and release it in <button className="link-btn" onClick={() => goTo("models")}>AI models →</button>
-          </li>
-          <li>
-            Raise a seed round, Series A to D, or go public in <button className="link-btn" onClick={() => goTo("funding")}>Investors →</button>
-          </li>
-          <li>
-            Choose what your researchers focus on in <button className="link-btn" onClick={() => goTo("research")}>Research →</button>
-          </li>
-        </ul>
-      </section>
     </div>
   );
 }

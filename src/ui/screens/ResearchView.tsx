@@ -47,7 +47,7 @@ export function ResearchView({ game, update }: Props) {
   const pos = (id: string) => {
     const a = ALGORITHM_BY_ID[id];
     const row = tracks.findIndex((t) => t.id === a.track);
-    const col = trackIndex(id) - (ALGORITHMS.some((x) => x.track === a.track && x.starting) ? 1 : 0); // starting upgrades aren't shown
+    const col = trackIndex(id) - ALGORITHMS.filter((x) => x.track === a.track && x.starting).length; // starting upgrades aren't shown
     return { x: LABEL_W + col * (NODE_W + GAP_X), y: row * (NODE_H + GAP_Y) };
   };
   const cols = Math.max(...nodes.map((a) => (pos(a.id).x - LABEL_W) / (NODE_W + GAP_X))) + 1;

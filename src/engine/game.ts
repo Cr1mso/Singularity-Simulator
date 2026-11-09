@@ -15,7 +15,8 @@ import {
   type Field,
 } from "../content/algorithms";
 import { ASPECT_NAME, aspectLevel, aspectXpFor, DEFAULT_SPECIALTY, PROMOTION_DAYS, SPECIALTIES, SPECIALTY_BY_ASPECT, TASK_ASPECTS, TIERS, tasksFor, type Aspect } from "../content/aspects";
-import { BUILDING_BONUS, BUILDINGS, MAX_PLOTS, type BuildingType } from "../content/buildings";
+import { BUILDING_BONUS, BUILDINGS, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
+import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
 import { ELITE_BY_ID, ELITES, eliteEquity, type Perk } from "../content/elites";
 import {
   GPU_DAYS_PER_TB,
@@ -38,7 +39,7 @@ import {
 } from "../content/funding";
 import { POSITION_BY_ID, POSITIONS, type Position } from "../content/positions";
 import { RIVAL_BY_ID, RIVALS, type Rival } from "../content/rivals";
-import { FARM_BY_KIND, FARM_SITES, FARMS, type FarmKind } from "../content/farms";
+import { FARM_BY_KIND, FARM_SITES, FARMS, OLD_FARM_KINDS, type FarmKind } from "../content/farms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
 import { WORLD_EVENTS, type WorldEvent } from "../content/events";
 import { SEIZE_IQ } from "../content/governments";
@@ -64,6 +65,7 @@ export interface Building {
   type: BuildingType;
   plot: number; // index into the HQ plot grid
   daysLeft: number; // construction days remaining; 0 = open
+  racks: number; // server racks for GPUs
 }
 
 /** Someone your recruiters found: an elite, or a regular employee of some rarity. */
@@ -104,6 +106,7 @@ export interface Model {
   roll: number; // hidden roll against that risk
   tested: number | null; // how aligned it looked in its last alignment test
   flagged: boolean; // an alignment test caught it being misaligned
+  post: string[]; // post-training methods it has had
 }
 
 /** Post-training: the methods to use, and how much to lean towards capability (1) or safety (0). */
@@ -197,7 +200,9 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
+
+export type AiField = "ml" | "alignment" | "security";
 
 export interface GameState {
   startId: string;
@@ -229,8 +234,10 @@ export interface GameState {
   algorithms: string[]; // discovered algorithm ids, in order of discovery
   models: Model[]; // newest first
   deployedModelId: number | null; // your model working as an AI employee
-  researchGpus: number; // GPUs running copies of it
-  aiTask: TaskId; // what your AI employee works on
+  researchGpus: number; // GPUs running copies of it, all fields together
+  aiSplit: Record<AiField, number>; // GPUs running copies on each kind of research
+  gpuHome: Record<number, number>; // GPUs you bought for each place (facility id); see gpusAt
+  aiTask: TaskId; // what rented rival models work on
   rivalDates: Record<string, string>; // when labs that appear by events (not by date) entered the race
   eventsFired: string[]; // world events that have happened
   rental: { rivalId: string; copies: number } | null; // a rival's public model you pay to use as AI employees
@@ -404,11 +411,13 @@ export function createGame(
   let dateRoll: number;
   [dateRoll, seed] = rand(seed);
   const siDate = addDays(`${d.from}-01-01`, Math.floor(dateRoll * yearsDays(d.from, d.to)));
-  const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0 }));
+  const hqRacks = Math.min(BUILDINGS.hq.maxRacks, Math.max(1, Math.ceil(start.gpus / RACK_SLOTS)));
+  const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0, racks: type === "hq" ? hqRacks : 0 }));
   const staff: Employee[] = [];
   for (const t of TASKS.map((x) => x.id)) {
     (start.team[t] ?? []).forEach((n, i) => {
-      for (let k = 0; k < n; k++) staff.push({ id: staff.length + 1, aspect: DEFAULT_SPECIALTY[t], level: i + 1, task: t, days: 0, building: 0 });
+      const level = GRADED_TASKS.includes(t) ? i + 1 : roleFor(t, 1).level;
+      for (let k = 0; k < n; k++) staff.push({ id: staff.length + 1, aspect: roleFor(t, level).aspect, level, task: t, days: 0, building: 0 });
     });
   }
   placeStaff(buildings, staff);
@@ -453,6 +462,8 @@ export function createGame(
     models: [],
     deployedModelId: null,
     researchGpus: 0,
+    aiSplit: { ml: 0, alignment: 0, security: 0 },
+    gpuHome: {},
     aiTask: "ml",
     rivalDates: {},
     eventsFired: [],
@@ -464,7 +475,7 @@ export function createGame(
     owners: startingOwners(start, founderName),
     ipo: null,
     isPublic: false,
-    farms: startFarms(start.gpus),
+    farms: startFarms(start.gpus - hqRacks * RACK_SLOTS),
     chips: [{ gen: chipGenAt(start.startDate), count: start.gpus }],
     chipsLeft: marketShare(chipGenAt(start.startDate)),
     chipShock: 1,
@@ -503,7 +514,27 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
     const game = merged as unknown as GameState;
     for (const id of fresh.algorithms) if (!game.algorithms.includes(id)) game.algorithms = [id, ...game.algorithms];
     game.algorithms = game.algorithms.filter((id) => ALGORITHM_BY_ID[id]);
-    game.staff = game.staff.map((p) => ({ ...p, building: p.building ?? 0 }));
+    game.staff = game.staff.map((p) => {
+      const task = p.task ?? tasksFor(p.aspect)[0] ?? null; // nobody sits idle any more: each role has one job
+      return { ...p, task, building: p.building ?? 0, level: task && !GRADED_TASKS.includes(task) ? roleFor(task, 1).level : p.level };
+    });
+    game.models = game.models.map((m) => ({ ...m, post: m.post ?? [] }));
+    if (!saved.aiSplit) {
+      const field: AiField = game.aiTask === "alignment" || game.aiTask === "security" ? game.aiTask : "ml";
+      game.aiSplit = { ml: 0, alignment: 0, security: 0, [field]: game.researchGpus ?? 0 };
+    }
+    const oldFarms = game.farms as unknown as { id: number; kind: string; site: number | null; daysLeft: number }[];
+    const hadSlots = !game.buildings.some((b) => typeof b.racks === "number");
+    game.farms = oldFarms.map((f) => ({ ...f, kind: (OLD_FARM_KINDS[f.kind] ?? f.kind) as FarmKind, site: f.site ?? 0 }));
+    game.buildings = game.buildings.map((b) => ({ ...b, racks: b.racks ?? (b.type === "hq" ? 1 : 0) }));
+    if (hadSlots) {
+      // older saves kept every GPU in data centers: make sure the racks hold them all
+      const short = game.chips.reduce((n, c) => n + c.count, 0) - (gpuSlots(game) + slotsComing(game));
+      if (short > 0) {
+        const def = FARMS.find((f) => f.racks * RACK_SLOTS >= short) ?? FARMS[FARMS.length - 1];
+        game.farms = [...game.farms, { id: game.farms.length + 1, kind: def.kind, site: 0, daysLeft: 0 }];
+      }
+    }
     placeStaff(game.buildings, game.staff);
     game.models = game.models.map((m) => ({
       ...m,
@@ -528,8 +559,9 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
 
 /** The data center a start comes with: the smallest one that holds its GPUs. */
 function startFarms(gpus: number): Farm[] {
-  const def = FARMS.find((f) => f.slots >= gpus) ?? FARMS[FARMS.length - 1];
-  return [{ id: 1, kind: def.kind, site: def.slots >= 1024 ? 0 : null, daysLeft: 0 }];
+  if (gpus <= 0) return [];
+  const def = FARMS.find((f) => f.racks * RACK_SLOTS >= gpus) ?? FARMS[FARMS.length - 1];
+  return [{ id: 1, kind: def.kind, site: 0, daysLeft: 0 }];
 }
 
 function startingOwners(start: StartCondition, founderName: string): Owner[] {
@@ -562,65 +594,139 @@ export function posts(state: GameState): number {
   return state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].posts, 0);
 }
 
-/** Can people at this kind of building do this work? Security works from posts in any building. */
+/** A place people work and GPUs live: a campus building (positive id) or a data center (negative id). */
+export interface Facility {
+  id: number;
+  name: string;
+  roles: TaskId[] | "any"; // work its desks are for (security uses posts everywhere)
+  desks: number;
+  posts: number;
+  racks: number;
+  maxRacks: number;
+  ready: boolean;
+}
+
+export function facilities(state: Pick<GameState, "buildings" | "farms">): Facility[] {
+  const campus = state.buildings.map((b) => {
+    const def = BUILDINGS[b.type];
+    return { id: b.id, name: def.name, roles: def.roles, desks: def.desks, posts: def.posts, racks: b.racks ?? 0, maxRacks: def.maxRacks, ready: b.daysLeft === 0 };
+  });
+  const sites = state.farms.map((f) => {
+    const def = FARM_BY_KIND[f.kind];
+    return { id: -f.id, name: def.name, roles: ["training"] as TaskId[], desks: def.desks, posts: def.posts, racks: def.racks, maxRacks: def.racks, ready: f.daysLeft === 0 };
+  });
+  return [...campus, ...sites];
+}
+
+export function facility(state: Pick<GameState, "buildings" | "farms">, id: number): Facility | undefined {
+  return facilities(state).find((f) => f.id === id);
+}
+
+/** Can people at this place do this work? Security works from posts anywhere. */
+export function facilityAllows(f: Facility, task: TaskId | null): boolean {
+  return task === null || task === "security" || f.roles === "any" || f.roles.includes(task);
+}
+
+/** Can people at this kind of building do this work? */
 export function buildingAllows(type: BuildingType, task: TaskId | null): boolean {
   const roles = BUILDINGS[type].roles;
   return task === null || task === "security" || roles === "any" || roles.includes(task);
 }
 
-/** Desks and security posts used in one building. */
+/** Roles you can hire at a place. */
+export function rolesAt(f: Facility): Role[] {
+  return ROLES.filter((r) => facilityAllows(f, r.task));
+}
+
+/** Desks and security posts used in one place. */
 export function buildingUse(staff: Employee[], buildingId: number): { desks: number; posts: number } {
   const here = staff.filter((p) => p.building === buildingId);
   const guards = here.filter((p) => p.task === "security").length;
   return { desks: here.length - guards, posts: guards };
 }
 
-/** Is there room in this building for someone doing this work? */
-function hasRoom(buildings: Building[], staff: Employee[], b: Building, task: TaskId | null): boolean {
-  if (b.daysLeft > 0 || !buildingAllows(b.type, task)) return false;
-  const use = buildingUse(staff, b.id);
-  return task === "security" ? use.posts < BUILDINGS[b.type].posts : use.desks < BUILDINGS[b.type].desks;
+function hasRoom(f: Facility, staff: Employee[], task: TaskId | null): boolean {
+  if (!f.ready || !facilityAllows(f, task)) return false;
+  const use = buildingUse(staff, f.id);
+  return task === "security" ? use.posts < f.posts : use.desks < f.desks;
 }
 
-/** A building with room for this work: a matching specialist building first, then Headquarters. */
-function findSeat(buildings: Building[], staff: Employee[], task: TaskId | null): Building | undefined {
-  const open = buildings.filter((b) => hasRoom(buildings, staff, b, task));
-  return open.find((b) => b.type !== "hq") ?? open[0];
+/** A place with room for this work: a specialist building first, then Headquarters. */
+function findSeat(places: Facility[], staff: Employee[], task: TaskId | null): Facility | undefined {
+  const open = places.filter((f) => hasRoom(f, staff, task));
+  return open.find((f) => f.roles !== "any") ?? open[0];
 }
 
-/** Give everyone without a building a seat (over capacity in Headquarters if there's no room anywhere). */
-function placeStaff(buildings: Building[], staff: Employee[]): void {
+/** Give everyone without a place a seat (over capacity in Headquarters if there's no room anywhere). */
+function placeStaff(buildings: Building[], staff: Employee[], farms: Farm[] = []): void {
+  const places = facilities({ buildings, farms });
   const hq = buildings.find((b) => b.type === "hq") ?? buildings[0];
   for (const p of staff) {
-    if (p.building && buildings.some((b) => b.id === p.building)) continue;
-    p.building = (findSeat(buildings, staff, p.task) ?? hq)?.id ?? 0;
+    if (p.building && places.some((f) => f.id === p.building)) continue;
+    p.building = findSeat(places, staff, p.task)?.id ?? hq?.id ?? 0;
   }
 }
 
-export function whyNotHireAt(state: GameState, buildingId: number, task: TaskId, level: number): string | null {
-  const b = state.buildings.find((x) => x.id === buildingId);
-  if (!b) return "No such building.";
-  if (b.daysLeft > 0) return "It isn't finished yet.";
-  if (!buildingAllows(b.type, task)) return `Nobody can do ${TASK_BY_ID[task].name.toLowerCase()} here.`;
-  if (!hasRoom(state.buildings, state.staff, b, task)) return task === "security" ? "Every security post here is taken." : "Every desk here is taken.";
-  if (state.cash < TIERS[level - 1].hireCost) return "Not enough cash.";
+/** The role someone fills. */
+export function roleOf(p: Employee): Role {
+  return roleFor(p.task, p.level);
+}
+
+/** How many of a role work at a place. */
+export function countAt(state: GameState, facilityId: number, roleId: string): number {
+  return state.staff.filter((p) => p.building === facilityId && roleOf(p).id === roleId).length;
+}
+
+/** Monthly wages of everyone at a place. */
+export function wagesAt(state: GameState, facilityId: number): number {
+  return state.staff.filter((p) => p.building === facilityId).reduce((n, p) => n + roleOf(p).salary, 0);
+}
+
+export function whyNotHireRole(state: GameState, facilityId: number, roleId: string): string | null {
+  const f = facility(state, facilityId);
+  const role = ROLE_BY_ID[roleId];
+  if (!f || !role) return "Nobody to hire.";
+  if (!f.ready) return "It isn't finished yet.";
+  if (!facilityAllows(f, role.task)) return `Nobody here can do ${TASK_BY_ID[role.task].name.toLowerCase()}.`;
+  if (!hasRoom(f, state.staff, role.task)) return role.task === "security" ? "Every security post here is taken." : "Every desk here is taken.";
+  if (state.cash < role.hireCost) return "Not enough cash.";
   return null;
 }
 
-/** Hire someone into a building for one kind of work. */
-export function hireAt(state: GameState, buildingId: number, task: TaskId, level: number): GameState {
-  if (whyNotHireAt(state, buildingId, task, level)) return state;
-  const p: Employee = { id: state.nextPersonId, aspect: DEFAULT_SPECIALTY[task], level, task, days: 0, building: buildingId };
+/** Hire one person into a role at a place. */
+export function hireRole(state: GameState, facilityId: number, roleId: string): GameState {
+  if (whyNotHireRole(state, facilityId, roleId)) return state;
+  const role = ROLE_BY_ID[roleId];
+  const p: Employee = { id: state.nextPersonId, aspect: role.aspect, level: role.level, task: role.task, days: 0, building: facilityId };
+  return { ...state, cash: state.cash - role.hireCost, staff: [...state.staff, p], nextPersonId: state.nextPersonId + 1 };
+}
+
+/** Let one person in a role at a place go: the newest. */
+export function fireRole(state: GameState, facilityId: number, roleId: string): GameState {
+  const here = state.staff.filter((p) => p.building === facilityId && roleOf(p).id === roleId).sort((a, b) => a.days - b.days);
+  return here.length ? { ...state, staff: state.staff.filter((p) => p.id !== here[0].id) } : state;
+}
+
+export function whyNotBuyRack(state: GameState, buildingId: number): string | null {
+  const b = state.buildings.find((x) => x.id === buildingId);
+  if (!b) return "No such building.";
+  if (b.daysLeft > 0) return "It isn't finished yet.";
+  if (b.racks >= BUILDINGS[b.type].maxRacks) return BUILDINGS[b.type].maxRacks ? "No room for another rack here." : "This building can't hold server racks.";
+  if (state.cash < RACK_COST) return "Not enough cash.";
+  return null;
+}
+
+/** Add an empty server rack to a building. */
+export function buyRack(state: GameState, buildingId: number): GameState {
+  if (whyNotBuyRack(state, buildingId)) return state;
   return {
     ...state,
-    cash: state.cash - TIERS[level - 1].hireCost,
-    staff: [...state.staff, p],
-    nextPersonId: state.nextPersonId + 1,
-    news: addNews(state, `Hired a ${TIERS[level - 1].name.toLowerCase()} ${TASK_BY_ID[task].name.toLowerCase()} hand.`),
+    cash: state.cash - RACK_COST,
+    buildings: state.buildings.map((b) => (b.id === buildingId ? { ...b, racks: b.racks + 1 } : b)),
+    news: addNews(state, `Installed a server rack: room for ${RACK_SLOTS} more GPUs.`),
   };
 }
 
-/** Employees who could work on a task (their specialty fits it). */
 export function canWorkOn(p: Employee, task: TaskId): boolean {
   return tasksFor(p.aspect).includes(task);
 }
@@ -629,10 +735,10 @@ export function canWorkOn(p: Employee, task: TaskId): boolean {
 export function assignEmployee(state: GameState, employeeId: number, task: TaskId | null): GameState {
   const p = state.staff.find((x) => x.id === employeeId);
   if (!p || (task && !canWorkOn(p, task))) return state;
-  const b = state.buildings.find((x) => x.id === p.building);
-  if (b && !buildingAllows(b.type, task)) return state;
+  const f = facility(state, p.building);
+  if (f && !facilityAllows(f, task)) return state;
   const others = state.staff.filter((x) => x.id !== employeeId);
-  if (b && (task === "security") !== (p.task === "security") && !hasRoom(state.buildings, others, b, task)) return state;
+  if (f && (task === "security") !== (p.task === "security") && !hasRoom(f, others, task)) return state;
   return { ...state, staff: state.staff.map((x) => (x.id === employeeId ? { ...x, task } : x)) };
 }
 
@@ -641,8 +747,8 @@ export function whyNotAssign(state: GameState, employeeId: number, task: TaskId 
   const p = state.staff.find((x) => x.id === employeeId);
   if (!p) return "No such person.";
   if (task && !canWorkOn(p, task)) return "Not their specialty.";
-  const b = state.buildings.find((x) => x.id === p.building);
-  if (b && !buildingAllows(b.type, task)) return `Nobody in the ${BUILDINGS[b.type].name} can do that.`;
+  const f = facility(state, p.building);
+  if (f && !facilityAllows(f, task)) return `Nobody in the ${f.name} can do that.`;
   return assignEmployee(state, employeeId, task) === state ? "No free desk or post for that in their building." : null;
 }
 
@@ -670,8 +776,8 @@ export function whyNotHireCandidate(state: GameState, candidateId: number): stri
   const c = state.candidates.find((x) => x.id === candidateId);
   if (!c) return "This lead has gone cold.";
   if (c.kind === "elite") return whyNotHireElite(state, c.eliteId, c.free);
-  if (!findSeat(state.buildings, state.staff, tasksFor(c.aspect)[0] ?? null)) return "No free desk for them. Build more on your campus, or let someone go.";
-  if (state.cash < TIERS[c.level - 1].hireCost) return "Not enough cash.";
+  if (!findSeat(facilities(state), state.staff, tasksFor(c.aspect)[0] ?? null)) return "No free desk for them. Build more on your campus, or let someone go.";
+  if (state.cash < roleFor(tasksFor(c.aspect)[0] ?? null, c.level).hireCost) return "Not enough cash.";
   return null;
 }
 
@@ -681,11 +787,12 @@ export function hireCandidate(state: GameState, candidateId: number): GameState 
   if (!c || whyNotHireCandidate(state, candidateId)) return state;
   if (c.kind === "elite") return hireElite(state, c.eliteId, c.free);
   const task = tasksFor(c.aspect)[0] ?? null;
-  const seat = findSeat(state.buildings, state.staff, task);
-  const p: Employee = { id: state.nextPersonId, aspect: c.aspect, level: c.level, task, days: 0, building: seat?.id ?? 0 };
+  const seat = findSeat(facilities(state), state.staff, task);
+  const role = roleFor(task, c.level);
+  const p: Employee = { id: state.nextPersonId, aspect: c.aspect, level: role.level, task, days: 0, building: seat?.id ?? 0 };
   return {
     ...state,
-    cash: state.cash - TIERS[c.level - 1].hireCost,
+    cash: state.cash - role.hireCost,
     staff: [...state.staff, p],
     nextPersonId: state.nextPersonId + 1,
     candidates: state.candidates.filter((x) => x.id !== candidateId),
@@ -869,16 +976,25 @@ export function aiSkill(m: Model): number {
   return 3 * (toIq(m.score) / 100) ** 2;
 }
 
-/** Copies of your AI employee running on its GPUs. */
-export function aiCopies(state: GameState): number {
+/** The kinds of research your own model can do. */
+export const AI_FIELDS: AiField[] = ["ml", "alignment", "security"];
+
+/** Copies of your AI researcher running, on one field or all of them. */
+export function aiCopies(state: GameState, field?: AiField): number {
   const m = state.models.find((x) => x.id === state.deployedModelId);
-  return m ? (state.researchGpus * usersPerGpu(state, m)) / AI_USERS_EACH : 0;
+  const gpus = field ? state.aiSplit[field] : state.researchGpus;
+  return m ? (gpus * usersPerGpu(state, m)) / AI_USERS_EACH : 0;
 }
 
-/** Effort your AI employee adds to its task each day. */
-export function aiEffort(state: GameState): number {
+/** Research effort your model adds each day, on one field or all of them. */
+export function aiEffort(state: GameState, field?: AiField): number {
   const m = state.models.find((x) => x.id === state.deployedModelId);
-  return m ? aiCopies(state) * aiSkill(m) : 0;
+  return m ? aiCopies(state, field) * aiSkill(m) : 0;
+}
+
+/** Is your model doing ML research on itself? */
+function aiOnMl(state: GameState): boolean {
+  return state.deployedModelId !== null && state.aiSplit.ml > 0;
 }
 
 /** GPUs that run about ten copies of a model. */
@@ -894,17 +1010,23 @@ export function whyNotDeploy(state: GameState, modelId: number): string | null {
   return null;
 }
 
-/** Put a model to work as an employee, on enough GPUs for about ten copies (or as many as are free). */
+/** Use a model for your own research. Pick how many GPUs run it on each field with setAiGpus. */
 export function deployModel(state: GameState, modelId: number): GameState {
   if (whyNotDeploy(state, modelId)) return state;
   const m = state.models.find((x) => x.id === modelId)!;
-  const gpus = Math.min(freeGpus(state) + state.researchGpus, gpusForCopies(state, m));
   return {
     ...state,
     deployedModelId: modelId,
-    researchGpus: gpus,
-    news: addNews(state, `${m.name} has joined the team as an AI employee, running on ${gpus.toLocaleString("en-US")} GPUs.`),
+    news: addNews(state, `${m.name} is now doing research for ${state.companyName}.`),
   };
+}
+
+/** Set the GPUs running your model on one field of research. */
+export function setAiGpus(state: GameState, field: AiField, gpus: number): GameState {
+  if (state.deployedModelId === null) return state;
+  const n = Math.max(0, Math.min(state.aiSplit[field] + freeGpus(state), Math.round(gpus)));
+  const aiSplit = { ...state.aiSplit, [field]: n };
+  return { ...state, aiSplit, researchGpus: AI_FIELDS.reduce((t, f) => t + aiSplit[f], 0) };
 }
 
 // ---------- Renting rival models ----------
@@ -949,16 +1071,9 @@ export function setAiTask(state: GameState, task: TaskId): GameState {
   return AI_TASKS.includes(task) ? { ...state, aiTask: task } : state;
 }
 
-/** Change how many GPUs run your AI employee. */
-export function setResearchGpus(state: GameState, gpus: number): GameState {
-  if (state.deployedModelId === null) return state;
-  const n = Math.max(1, Math.min(state.researchGpus + freeGpus(state), Math.round(gpus)));
-  return { ...state, researchGpus: n };
-}
-
-/** Take the AI employee off work and free its GPUs. */
+/** Stop using your model for research and free its GPUs. */
 export function stopResearchUse(state: GameState): GameState {
-  return { ...state, deployedModelId: null, researchGpus: 0 };
+  return { ...state, deployedModelId: null, researchGpus: 0, aiSplit: { ml: 0, alignment: 0, security: 0 } };
 }
 
 /** Building speed-up for a task, e.g. 1.25 with one matching building. */
@@ -973,7 +1088,8 @@ export function effort(state: GameState): Assignments {
   for (const t of TASKS) {
     let e = state.staff.reduce((n, p) => n + (p.task === t.id ? p.level : 0), 0);
     for (const id of state.elites) e += eliteContribution(state, id, t.id);
-    if (state.aiTask === t.id) e += aiEffort(state) + rentalEffort(state);
+    if ((AI_FIELDS as TaskId[]).includes(t.id)) e += aiEffort(state, t.id as AiField);
+    if (state.aiTask === t.id) e += rentalEffort(state);
     out[t.id] = e * buildingBonus(state, t.id);
   }
   return out;
@@ -995,7 +1111,7 @@ export interface CostBreakdown {
 }
 
 export function monthlyCosts(state: GameState): CostBreakdown {
-  const salaries = state.staff.reduce((n, p) => n + TIERS[p.level - 1].salary, 0);
+  const salaries = state.staff.reduce((n, p) => n + roleOf(p).salary, 0);
   const elites = state.elites.reduce((n, id) => n + (ELITE_BY_ID[id]?.salary ?? 0), 0);
   const buildings = state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].upkeep, 0);
   const farms = state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].upkeep, 0);
@@ -1072,7 +1188,7 @@ export function whyNotBuild(state: GameState, type: BuildingType, plot: number):
 export function build(state: GameState, type: BuildingType, plot: number): GameState {
   if (whyNotBuild(state, type, plot)) return state;
   const def = BUILDINGS[type];
-  const b: Building = { id: state.nextBuildingId, type, plot, daysLeft: def.buildDays };
+  const b: Building = { id: state.nextBuildingId, type, plot, daysLeft: def.buildDays, racks: 0 };
   return {
     ...state,
     cash: state.cash - def.cost,
@@ -1206,9 +1322,9 @@ export function preAlgorithms(state: GameState): string[] {
   return activeAlgorithms(state).filter((id) => ALGORITHM_BY_ID[id]?.stage === "pre");
 }
 
-/** Discovered methods and features you can use in post-training. */
-export function postMethods(state: GameState): string[] {
-  return activeAlgorithms(state).filter((id) => ALGORITHM_BY_ID[id]?.stage === "post");
+/** Discovered methods and features you can use in post-training, leaving out any a model already has. */
+export function postMethods(state: GameState, m?: Model): string[] {
+  return activeAlgorithms(state).filter((id) => ALGORITHM_BY_ID[id]?.stage === "post" && !m?.post.includes(id));
 }
 
 /** Your algorithms, with lower tiers dropped when you have a higher tier of the same idea. */
@@ -1482,8 +1598,10 @@ export function postCost(state: GameState, m: Model, plan: PostPlan): number {
 /** What post-training does, worked out when it starts. Kept from the player until it finishes. */
 function postResult(m: Model, plan: PostPlan) {
   const methods = plan.methods.map((id) => ALGORITHM_BY_ID[id]).filter(Boolean);
-  const gain = 1.05 * methods.reduce((x, a) => x * (a.scoreMult ?? 1), 1);
-  const align = (20 + methods.reduce((n, a) => n + (a.alignBonus ?? 0), 0)) * (1.5 - plan.focus);
+  // a raw base model gains most from its first fine-tune; later rounds only add the new methods
+  const first = m.stage === "base";
+  const gain = (first ? 1.05 : 1) * methods.reduce((x, a) => x * (a.scoreMult ?? 1), 1);
+  const align = ((first ? 20 : 0) + methods.reduce((n, a) => n + (a.alignBonus ?? 0), 0)) * (1.5 - plan.focus);
   return {
     score: m.score * gain ** (0.5 + plan.focus),
     facade: Math.round(Math.min(99, m.facade + align)),
@@ -1495,8 +1613,8 @@ function postResult(m: Model, plan: PostPlan) {
 export function whyNotPostTrain(state: GameState, modelId: number, plan: PostPlan): string | null {
   const m = state.models.find((x) => x.id === modelId);
   if (!m) return "No such model.";
-  if (m.stage === "post") return "Already post-trained.";
-  if (m.released) return "It's already out. Post-train a model before you release it.";
+  if (m.stage === "post" && plan.methods.length === 0) return "Pick at least one method it hasn't been trained with.";
+  if (plan.methods.some((id) => m.post.includes(id))) return "It has already been trained with one of those methods.";
   if (state.training) return "Wait for the current training run to finish.";
   if (effort(state).training <= 0) return "Put someone on model training first.";
   if (plan.gpus < 1 || plan.gpus > freeGpus(state)) return "Not enough free GPUs.";
@@ -1833,24 +1951,24 @@ export function whyNotBuyFarm(state: GameState, kind: FarmKind): string | null {
 export function buyFarm(state: GameState, kind: FarmKind): GameState {
   if (whyNotBuyFarm(state, kind)) return state;
   const def = FARM_BY_KIND[kind];
-  const site = def.slots >= 1024 ? nextSite(state) : null;
+  const site = nextSite(state);
   const where = site !== null ? ` in ${FARM_SITES[site].city}` : "";
   return {
     ...state,
     cash: state.cash - farmCost(state, kind),
     farms: [...state.farms, { id: state.farms.length + 1, kind, site, daysLeft: def.days }],
-    news: addNews(state, `Started building a ${def.name.toLowerCase()}${where}: room for ${def.slots.toLocaleString("en-US")} GPUs, ready in ${def.days} days.`),
+    news: addNews(state, `Started building a ${def.name.toLowerCase()}${where}: ${def.racks.toLocaleString("en-US")} server racks with room for ${(def.racks * RACK_SLOTS).toLocaleString("en-US")} GPUs, ready in ${def.days} days.`),
   };
 }
 
-/** GPU slots in data centers that are up and running. */
-export function gpuSlots(state: GameState): number {
-  return state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].slots, 0);
+/** GPU slots in server racks that are up and running, on campus and in data centers. */
+export function gpuSlots(state: Pick<GameState, "buildings" | "farms">): number {
+  return facilities(state).filter((f) => f.ready).reduce((n, f) => n + f.racks * RACK_SLOTS, 0);
 }
 
 /** GPU slots still being built. */
-export function slotsComing(state: GameState): number {
-  return state.farms.filter((f) => f.daysLeft > 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].slots, 0);
+export function slotsComing(state: Pick<GameState, "buildings" | "farms">): number {
+  return facilities(state).filter((f) => !f.ready).reduce((n, f) => n + f.racks * RACK_SLOTS, 0);
 }
 
 /** GPUs you own, of every generation. */
@@ -1876,20 +1994,48 @@ function installChips(state: GameState, count: number): Pick<GameState, "chips" 
   return { chips, gpus: computeOf(chips) };
 }
 
-export function whyNotBuyGpus(state: GameState, count: number): string | null {
+/** Where your GPUs sit: first in the place you bought them for, then anywhere with room. Keyed by facility id. */
+export function gpusAt(state: Pick<GameState, "buildings" | "farms" | "chips" | "gpuHome">): Record<number, number> {
+  const places = facilities(state).filter((f) => f.ready);
+  let left = state.chips.reduce((n, c) => n + c.count, 0);
+  const out: Record<number, number> = {};
+  for (const f of places) {
+    const n = Math.min(state.gpuHome?.[f.id] ?? 0, f.racks * RACK_SLOTS, left);
+    out[f.id] = n;
+    left -= n;
+  }
+  for (const f of places) {
+    const n = Math.min(f.racks * RACK_SLOTS - out[f.id], left);
+    out[f.id] += n;
+    left -= n;
+  }
+  return out;
+}
+
+/** Empty GPU slots in one place, or everywhere. */
+export function freeSlotsAt(state: GameState, facilityId: number): number {
+  const f = facility(state, facilityId);
+  return f && f.ready ? Math.max(0, f.racks * RACK_SLOTS - (gpusAt(state)[facilityId] ?? 0)) : 0;
+}
+
+export function whyNotBuyGpus(state: GameState, count: number, facilityId?: number): string | null {
   if (count < 1) return "Pick how many.";
   if (count > state.chipsLeft) return state.chipsLeft < 1 ? "Envy is sold out until its next chip launches." : `Only ${Math.floor(state.chipsLeft).toLocaleString("en-US")} left on the market.`;
-  if (count > freeSlots(state)) return freeSlots(state) === 0 ? "Your data centers are full. Build another, or swap old GPUs for new ones." : "Not enough room in your data centers.";
+  const room = facilityId === undefined ? freeSlots(state) : freeSlotsAt(state, facilityId);
+  if (count > room) return room === 0 ? "Its racks are full. Add a rack, or swap old GPUs for new ones." : "Not enough room in its racks.";
   if (state.cash < chipPrice(state) * count) return "Not enough cash.";
   return null;
 }
 
-/** Buy Envy's newest GPUs to fill empty slots. */
-export function buyGpus(state: GameState, count: number): GameState {
-  if (whyNotBuyGpus(state, count)) return state;
+/** Buy Envy's newest GPUs to fill empty slots, in one place or wherever there's room. */
+export function buyGpus(state: GameState, count: number, facilityId?: number): GameState {
+  if (whyNotBuyGpus(state, count, facilityId)) return state;
   const gen = CHIP_GENS[chipGenAt(state.date)];
+  const gpuHome = { ...state.gpuHome };
+  if (facilityId !== undefined) gpuHome[facilityId] = (gpusAt(state)[facilityId] ?? 0) + count;
   return {
     ...state,
+    gpuHome,
     cash: state.cash - chipPrice(state) * count,
     chipsLeft: state.chipsLeft - count,
     ...installChips(state, count),
@@ -2269,7 +2415,7 @@ export function selfImproveRate(state: GameState): number {
 /** Days until your AI employee ascends at today's rate, or null if it isn't improving itself. */
 export function daysToAscend(state: GameState): number | null {
   const ai = state.models.find((m) => m.id === state.deployedModelId);
-  if (!ai || ai.score < SUPERINTELLIGENCE || state.aiTask !== "ml") return null;
+  if (!ai || ai.score < SUPERINTELLIGENCE || !aiOnMl(state)) return null;
   const r = selfImproveRate(state);
   return r > 0 ? Math.ceil(Math.log(ASCENSION / ai.score) / Math.log(1 + r)) : null;
 }
@@ -2345,7 +2491,12 @@ function applyWorldEvent(state: GameState, ev: WorldEvent): Partial<GameState> {
         return cut ? { ...m, serving: m.serving - cut } : m;
       });
       const rcut = Math.min(state.researchGpus, Math.max(0, over));
-      out.researchGpus = state.researchGpus - rcut;
+      if (rcut > 0) {
+        const keep = (state.researchGpus - rcut) / state.researchGpus;
+        const aiSplit = { ml: Math.floor(state.aiSplit.ml * keep), alignment: Math.floor(state.aiSplit.alignment * keep), security: Math.floor(state.aiSplit.security * keep) };
+        out.aiSplit = aiSplit;
+        out.researchGpus = aiSplit.ml + aiSplit.alignment + aiSplit.security;
+      }
     }
   }
   const text = ev.text.replace("{company}", state.companyName);
@@ -2410,16 +2561,16 @@ export function tick(state: GameState): GameState {
   }
   next.eliteXp = eliteXp;
 
-  // employees at work slowly get promoted, up to rare
+  // researchers at work slowly move up, from college grad to PhD to postdoc
   let promoted = 0;
   next.staff = state.staff.map((p) => {
-    if (!p.task || p.level >= 3) return p;
+    if (!p.task || !GRADED_TASKS.includes(p.task) || p.level >= 3) return p;
     const days = p.days + 1;
     if (days < PROMOTION_DAYS[p.level - 1]) return { ...p, days };
     promoted++;
     return { ...p, level: p.level + 1, days: 0 };
   });
-  if (promoted) next.news = addNews(next, `${promoted === 1 ? "One of your employees was" : `${promoted} employees were`} promoted.`);
+  if (promoted) next.news = addNews(next, `${promoted === 1 ? "One of your researchers was" : `${promoted} researchers were`} promoted.`);
 
   // training runs only move forward while someone is on training
   if (state.training && e.training > 0) {
@@ -2445,6 +2596,7 @@ export function tick(state: GameState): GameState {
           misaligned,
           risk: run.risk,
           features: [...new Set([...old.features, ...run.features])],
+          post: [...old.post, ...run.plan.algorithms],
           tested: null,
           flagged: false,
         };
@@ -2466,6 +2618,7 @@ export function tick(state: GameState): GameState {
           serving: 0,
           incidents: 0,
           features: run.features,
+          post: [],
           stage: "base",
           tested: null,
           flagged: false,
@@ -2482,7 +2635,7 @@ export function tick(state: GameState): GameState {
 
   // a superintelligence working on ML research improves itself, and ascends at intelligence 1,000,000
   const ai = next.models.find((m) => m.id === next.deployedModelId);
-  if (ai && ai.score >= SUPERINTELLIGENCE && next.aiTask === "ml") {
+  if (ai && ai.score >= SUPERINTELLIGENCE && aiOnMl(next)) {
     const grown = ai.score * (1 + selfImproveRate(next));
     next.models = next.models.map((m) => (m.id === ai.id ? { ...m, score: grown } : m));
     for (const mark of [1_000, 10_000, 100_000])
@@ -2519,7 +2672,7 @@ export function tick(state: GameState): GameState {
     if (f.daysLeft === 0) return f;
     if (f.daysLeft === 1) {
       const def = FARM_BY_KIND[f.kind];
-      next.news = addNews(next, `Your ${def.name.toLowerCase()}${f.site !== null ? ` in ${FARM_SITES[f.site].city}` : ""} is ready: room for ${def.slots.toLocaleString("en-US")} GPUs. Fill it in AI models.`);
+      next.news = addNews(next, `Your ${def.name.toLowerCase()}${f.site !== null ? ` in ${FARM_SITES[f.site].city}` : ""} is ready: room for ${(def.racks * RACK_SLOTS).toLocaleString("en-US")} GPUs. Buy GPUs for it in Campus.`);
     }
     return { ...f, daysLeft: f.daysLeft - 1 };
   });
@@ -2722,6 +2875,13 @@ export function tick(state: GameState): GameState {
 
   // monthly bills on the 1st
   if (date.endsWith("-01")) next.cash = next.cash - monthlyCosts(next).total;
+
+  // out of money: the company is bankrupt
+  if (next.cash < 0) {
+    const text = `${state.companyName} ran out of money and went bankrupt. The lights are off, the GPUs are sold, and the race goes on without you.`;
+    next.gameOver = { date, text, won: false };
+    next.news = addNews(next, text);
+  }
 
   return next;
 }

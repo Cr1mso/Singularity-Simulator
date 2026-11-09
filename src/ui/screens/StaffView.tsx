@@ -1,6 +1,6 @@
-import { BUILDINGS } from "../../content/buildings";
+import { ROLES, roleFor } from "../../content/roles";
 import { useState } from "react";
-import { ASPECTS, SPECIALTIES, SPECIALTY_BY_ASPECT, TIERS, tasksFor, tierName, type Aspect } from "../../content/aspects";
+import { ASPECTS, SPECIALTIES, TIERS, tasksFor, type Aspect } from "../../content/aspects";
 import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
 import { ELITE_BY_ID, eliteEquity } from "../../content/elites";
 import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
@@ -9,8 +9,8 @@ import {
   eliteAspect,
   eliteAspectProgress,
   fireEmployee,
-  assignEmployee,
-  whyNotAssign,
+  facility,
+  roleOf,
   hireCandidate,
   holder,
   passOnCandidate,
@@ -70,8 +70,9 @@ export function StaffView({ game, update }: Props) {
         <section className="side-card">
           <h3>Hire employees</h3>
           <p className="muted small">
-            Hire people in Campus: pick a building, then the work. Headquarters takes anyone; other buildings take the people they're built for, and every building has a few
-            security posts. Researchers are college grads, PhDs or postdocs; everyone else is junior, mid-level or senior. Salaries: {TIERS.map((t) => money(t.salary)).join(", ")} a month by grade.
+            Hire people in Campus: click a building and use the + and − next to each role. Headquarters takes anyone; other buildings take the people they're built for, and
+            every building has a few security posts. Researchers start as college grads, PhDs or postdocs and move up with time. Salaries run from{" "}
+            {money(Math.min(...ROLES.map((x) => x.salary)))} to {money(Math.max(...ROLES.map((x) => x.salary)))} a month.
           </p>
 
           <h3 className="sub-h3">Elite leads</h3>
@@ -89,17 +90,13 @@ export function StaffView({ game, update }: Props) {
                 );
                 if (c.kind === "employee") {
                   const tier = TIERS[c.level - 1];
-                  const sp = SPECIALTY_BY_ASPECT[c.aspect];
+                  const role = roleFor(tasksFor(c.aspect)[0] ?? null, c.level);
                   return (
                     <li key={c.id} className="elite is-lead" style={{ borderLeftColor: tier.color }}>
-                      <span className="elite-name">
-                        <span className="rarity" style={{ color: tier.color }}>{tierName(tier.level, sp.aspect)}</span> {sp.singular}
-                      </span>
+                      <span className="elite-name">{role.name}</span>
+                      <span className="muted small">Works on {TASK_BY_ID[role.task].name.toLowerCase()}</span>
                       <span className="muted small">
-                        Level {c.level} · can work on {tasksFor(c.aspect).map((t) => TASK_BY_ID[t].name).join(" or ")}
-                      </span>
-                      <span className="muted small">
-                        {money(tier.hireCost)} to hire · {money(tier.salary)}/mo · lead goes cold {longDate(c.expires)}
+                        {money(role.hireCost)} to hire · {money(role.salary)}/mo · lead goes cold {longDate(c.expires)}
                       </span>
                       {why && <span className="why small">{why}</span>}
                       {actions}
@@ -151,35 +148,25 @@ export function StaffView({ game, update }: Props) {
             <table className="tbl hire-tbl">
               <thead>
                 <tr>
-                  <th>Specialty</th>
-                  <th>Rarity</th>
-                  <th>Working on</th>
+                  <th>Role</th>
+                  <th>Works in</th>
                   <th>Salary</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {[...game.staff]
-                  .sort((a, b) => a.aspect.localeCompare(b.aspect) || b.level - a.level)
+                  .sort((a, b) => ROLES.indexOf(roleOf(a)) - ROLES.indexOf(roleOf(b)))
                   .map((p) => {
-                    const tier = TIERS[p.level - 1];
+                    const role = roleOf(p);
                     return (
                       <tr key={p.id}>
                         <td>
-                          {SPECIALTY_BY_ASPECT[p.aspect]?.singular ?? p.aspect}
-                          <br />
-                          <span className="muted small">{BUILDINGS[game.buildings.find((b) => b.id === p.building)?.type ?? "hq"].name}</span>
+                          {role.name}
+                          {p.task === null && <span className="muted small"> · idle</span>}
                         </td>
-                        <td><span className="rarity" style={{ color: tier.color }}>{tierName(p.level, p.aspect)}</span></td>
-                        <td>
-                          <select id={`emp-${p.id}`} value={p.task ?? ""} onChange={(ev) => update((g) => assignEmployee(g, p.id, (ev.target.value || null) as typeof p.task))}>
-                            <option value="">Idle</option>
-                            {tasksFor(p.aspect).filter((t) => t === p.task || !whyNotAssign(game, p.id, t)).map((t) => (
-                              <option key={t} value={t}>{TASK_BY_ID[t].name}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="mono">{money(tier.salary)}/mo</td>
+                        <td className="muted small">{facility(game, p.building)?.name ?? "Headquarters"}</td>
+                        <td className="mono">{money(role.salary)}/mo</td>
                         <td>
                           <button className="hq-btn ghost small-btn" onClick={() => update((g) => fireEmployee(g, p.id))}>Let go</button>
                         </td>

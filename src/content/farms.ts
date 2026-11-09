@@ -1,25 +1,29 @@
-// Data centers: buildings that hold GPUs. Build one first, then fill its slots with Envy chips.
-// Each takes time to build and costs upkeep every month once it's running.
-export type FarmKind = "closet" | "rack" | "farm" | "hyperscale" | "gigawatt" | "supercluster";
+// Data centers: sites away from your campus, built full of server racks. Fill the racks with Envy GPUs.
+// Each takes time to build. Hire technicians to run them and security to guard them.
+export type FarmKind = "small" | "medium" | "large" | "hyperscale" | "gigawatt";
 
 export interface FarmDef {
   kind: FarmKind;
   name: string;
-  slots: number; // GPUs it can hold
+  racks: number; // server racks it comes with
   buildCost: number; // land, power, cooling and wiring
   days: number; // build time
-  upkeep: number; // per month once running
+  upkeep: number; // no longer charged
+  desks: number; // for technicians
+  posts: number; // for security
   description: string;
 }
 
 export const FARMS: FarmDef[] = [
-  { kind: "closet", name: "Server closet", slots: 32, buildCost: 15_000, days: 5, upkeep: 1_000, description: "A few racks in a rented cupboard." },
-  { kind: "rack", name: "Colocation cage", slots: 128, buildCost: 80_000, days: 14, upkeep: 6_000, description: "Rented space in someone else's data center." },
-  { kind: "farm", name: "Data center", slots: 1_024, buildCost: 1_500_000, days: 60, upkeep: 50_000, description: "Your own building, wired for GPUs." },
-  { kind: "hyperscale", name: "Hyperscale campus", slots: 8_192, buildCost: 25_000_000, days: 150, upkeep: 400_000, description: "Several warehouses and a substation." },
-  { kind: "gigawatt", name: "Gigawatt site", slots: 65_536, buildCost: 500_000_000, days: 300, upkeep: 3_000_000, description: "A power plant's worth of data center in the desert." },
-  { kind: "supercluster", name: "Supercluster", slots: 524_288, buildCost: 4_000_000_000, days: 450, upkeep: 20_000_000, description: "A city-sized machine with its own power stations. For the endgame." },
+  { kind: "small", name: "Small data center", racks: 10, buildCost: 2_000_000, days: 45, upkeep: 0, desks: 4, posts: 2, description: "A converted warehouse near a substation." },
+  { kind: "medium", name: "Medium data center", racks: 30, buildCost: 8_000_000, days: 90, upkeep: 0, desks: 10, posts: 4, description: "A purpose-built hall with its own cooling." },
+  { kind: "large", name: "Large data center", racks: 100, buildCost: 30_000_000, days: 150, upkeep: 0, desks: 30, posts: 10, description: "Several halls and a private power line." },
+  { kind: "hyperscale", name: "Hyperscale campus", racks: 1_000, buildCost: 400_000_000, days: 300, upkeep: 0, desks: 100, posts: 30, description: "Warehouses as far as you can see. For the late game." },
+  { kind: "gigawatt", name: "Gigawatt site", racks: 10_000, buildCost: 4_000_000_000, days: 450, upkeep: 0, desks: 300, posts: 100, description: "A power plant's worth of machines in the desert. For the endgame." },
 ];
+
+/** Older saves used other kinds of data center. */
+export const OLD_FARM_KINDS: Record<string, FarmKind> = { closet: "small", rack: "small", farm: "medium", supercluster: "gigawatt" };
 
 export const FARM_BY_KIND = Object.fromEntries(FARMS.map((f) => [f.kind, f])) as Record<FarmKind, FarmDef>;
 
