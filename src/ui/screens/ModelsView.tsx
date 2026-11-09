@@ -4,7 +4,8 @@ import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../conte
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { TASK_BY_ID } from "../../content/tasks";
-import { SUPERINTELLIGENCE } from "../../content/difficulty";
+import { SUPERINTELLIGENCE, toIq } from "../../content/difficulty";
+import { SEIZE_IQ } from "../../content/governments";
 import {
   algorithmMult,
   alignLevel,
@@ -66,6 +67,9 @@ import {
   type TrainingPlan,
 } from "../../engine/game";
 import { flops, longDate, money } from "../format";
+import { ModelInfo } from "../components/ModelInfo";
+
+type InfoTarget = { name: string; owner: string; score: number } | null;
 
 interface Props {
   game: GameState;
@@ -112,9 +116,11 @@ export function ModelsView({ game, update }: Props) {
 
   const market = marketModels(game);
   const topRival = market.find((m) => !m.mine);
+  const [info, setInfo] = useState<InfoTarget>(null);
 
   return (
     <div className="panelview">
+      {info && <ModelInfo {...info} onClose={() => setInfo(null)} />}
       <header className="hq-head">
         <div>
           <p className="eyebrow">Training runs and models</p>
@@ -296,6 +302,11 @@ export function ModelsView({ game, update }: Props) {
 
         <section className="side-card pv-wide">
           <h3>Your models</h3>
+          {game.models.some((m) => toIq(m.score) >= 180) && (
+            <p className="why small">
+              Careful: if US agents find a model at intelligence {SEIZE_IQ} or more, the government seizes your lab. Keep scrutiny low and security high.
+            </p>
+          )}
           {game.models.length === 0 ? (
             <p className="muted small">No models yet. Finish a training run to get your first one, then release it so investors can see it.</p>
           ) : (
@@ -305,7 +316,7 @@ export function ModelsView({ game, update }: Props) {
               </thead>
               <tbody>
                 {game.models.map((m) => (
-                  <ModelRow key={m.id} m={m} game={game} update={update} />
+                  <ModelRow key={m.id} m={m} game={game} update={update} onInfo={() => setInfo({ name: m.name, owner: game.companyName, score: m.score })} />
                 ))}
               </tbody>
             </table>
@@ -333,7 +344,11 @@ export function ModelsView({ game, update }: Props) {
             <tbody>
               {market.map((row) => (
                 <tr key={row.key} className={row.mine ? "is-mine" : ""}>
-                  <td><span className="swatch" style={{ background: row.color || "var(--signal)" }} />{row.name}</td>
+                  <td>
+                    <span className="swatch" style={{ background: row.color || "var(--signal)" }} />
+                    {row.name}{" "}
+                    <button className="info-btn" aria-label={`What ${row.name} can do`} onClick={() => setInfo({ name: row.name, owner: row.owner, score: row.score })}>i</button>
+                  </td>
                   <td className="muted small">{row.owner}</td>
                   <td className="mono">{iqText(row.score)}</td>
                   <td className="mono">{fmtUsers(row.users)}</td>
@@ -347,7 +362,7 @@ export function ModelsView({ game, update }: Props) {
   );
 }
 
-function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Props["update"] }) {
+function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; update: Props["update"]; onInfo: () => void }) {
   const demand = modelDemand(game, m);
   const free = Math.max(0, freeGpus(game));
   const [pick, setPick] = useState<string | null>(null); // what's typed in the box; null = what it needs
@@ -364,7 +379,9 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
   return (
     <tr>
       <td>
-        {m.name} <span className="muted small">{SIZE_NAME[m.size] ?? ""}</span>
+        {m.name}{" "}
+        <button className="info-btn" id={`model-info-${m.id}`} aria-label={`What ${m.name} can do`} onClick={onInfo}>i</button>{" "}
+        <span className="muted small">{SIZE_NAME[m.size] ?? ""}</span>
         {m.misaligned && <span className="badge-bad">Misaligned</span>}
         {game.deployedModelId === m.id && <span className="badge-on">In research</span>}
         {m.features.length > 0 && (

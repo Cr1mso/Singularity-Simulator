@@ -1,4 +1,5 @@
-import { ASPECTS, SPECIALTY_BY_ASPECT, TIERS, tasksFor, type Aspect } from "../../content/aspects";
+import { useState } from "react";
+import { ASPECTS, SPECIALTIES, SPECIALTY_BY_ASPECT, TIERS, tasksFor, type Aspect } from "../../content/aspects";
 import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
 import { ELITE_BY_ID, eliteEquity } from "../../content/elites";
 import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
@@ -9,6 +10,8 @@ import {
   fireEmployee,
   assignEmployee,
   hireCandidate,
+  hireEmployee,
+  whyNotHireEmployee,
   holder,
   passOnCandidate,
   pctText,
@@ -22,6 +25,7 @@ import {
   type GameState,
 } from "../../engine/game";
 import { longDate, money } from "../format";
+import { Avatar } from "../components/Avatar";
 
 interface Props {
   game: GameState;
@@ -30,6 +34,7 @@ interface Props {
 
 export function StaffView({ game, update }: Props) {
   const r = rates(game);
+  const [hireAspect, setHireAspect] = useState<Aspect>("research");
 
   return (
     <div className="panelview">
@@ -64,8 +69,29 @@ export function StaffView({ game, update }: Props) {
         </section>
 
         <section className="side-card">
-          <h3>Recruiter leads</h3>
-          <p className="muted small">{(r.recruit * 100).toFixed(1)}% chance a day of finding someone. Put people with networking on recruiting, like Daniel. A few people apply anyway, and hype and public trust make everyone more likely to say yes. Most finds are common employees; recruiters themselves are rare, and elites are legendary. Objectives and poaching from rival labs are better ways to land an elite.</p>
+          <h3>Hire employees</h3>
+          <p className="muted small">Hire as many people as you have desks for. Build more on your campus for more desks.</p>
+          <div className="hire-form">
+            <select id="hire-specialty" value={hireAspect} onChange={(e) => setHireAspect(e.target.value as Aspect)}>
+              {SPECIALTIES.map((sp) => (
+                <option key={sp.aspect} value={sp.aspect}>{sp.singular} ({tasksFor(sp.aspect).map((t) => TASK_BY_ID[t].name).join(", ")})</option>
+              ))}
+            </select>
+            <div className="btn-row">
+              {TIERS.map((t) => {
+                const w = whyNotHireEmployee(game, t.level);
+                return (
+                  <button key={t.level} id={`hire-${t.level}`} className="hq-btn ghost small-btn" style={{ borderColor: t.color }} disabled={!!w} title={w ?? `Works at level ${t.level}. ${money(t.salary)} a month.`} onClick={() => update((g) => hireEmployee(g, hireAspect, t.level))}>
+                    {t.name} · {money(t.hireCost)}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="muted small">Salaries: {TIERS.map((t) => `${t.name.toLowerCase()} ${money(t.salary)}/mo`).join(", ")}.</span>
+          </div>
+
+          <h3 className="sub-h3">Elite leads</h3>
+          <p className="muted small">Recruiting only hunts for elites. This week: {(r.recruit * 100).toFixed(1)}% chance of a find. Put people with networking on recruiting, like Daniel; hype and public trust help. Objectives and poaching from rival labs are other ways to land an elite.</p>
           {game.candidates.length === 0 && <p className="muted small">No leads right now.</p>}
           {game.candidates.length > 0 && (
             <ul className="elite-list">
@@ -98,9 +124,15 @@ export function StaffView({ game, update }: Props) {
                 }
                 const el = ELITE_BY_ID[c.eliteId];
                 return (
-                  <li key={c.id} className="elite is-lead">
-                    <span className="elite-name"><span className="rarity elite-rarity">Elite</span> {el.name}</span>
-                    <span className="elite-title">{el.title} · {el.origin}</span>
+                  <li key={c.id} className="elite is-lead elite-card">
+                    <div className="card-head">
+                      <Avatar id={c.eliteId} size={56} />
+                      <div>
+                        <span className="elite-name"><span className="rarity elite-rarity">Elite</span> {el.name}</span>
+                        <span className="elite-title">{el.title} · {el.origin}</span>
+                      </div>
+                    </div>
+                    <p className="elite-bio">{el.bio}</p>
                     <span className="tag-row">
                       {el.tags.map((tag) => <span key={tag} className="ctag">{tag}</span>)}
                     </span>
@@ -130,7 +162,7 @@ export function StaffView({ game, update }: Props) {
             Assign them here or in Work.
           </p>
           {game.staff.length === 0 ? (
-            <p className="muted small">No employees yet. Recruiting finds them.</p>
+            <p className="muted small">No employees yet. Hire some above.</p>
           ) : (
             <table className="tbl hire-tbl">
               <thead>
@@ -173,18 +205,24 @@ export function StaffView({ game, update }: Props) {
 
         <section className="side-card pv-wide">
           <h3>Elite staff</h3>
-          {game.elites.length === 0 && <p className="muted small">No elite staff yet. Recruiting sometimes finds them.</p>}
+          {game.elites.length === 0 && <p className="muted small">No elite staff yet. Recruiting, objectives and poaching find them.</p>}
           <ul className="elite-grid">
             {game.elites.map((id) => {
               const el = ELITE_BY_ID[id];
               const pos = POSITION_BY_ID[game.positions[id] ?? ""];
               return (
-                <li key={id} className="elite">
-                  <span className="elite-name">
-                    {el.name}
-                    {pos && <span className="pos-badge">{pos.name}</span>}
-                  </span>
-                  <span className="elite-title">{el.title} · {el.origin}</span>
+                <li key={id} className="elite elite-card">
+                  <div className="card-head">
+                    <Avatar id={id} size={72} />
+                    <div>
+                      <span className="elite-name">
+                        {el.name}
+                        {pos && <span className="pos-badge">{pos.name}</span>}
+                      </span>
+                      <span className="elite-title">{el.title} · {el.origin}</span>
+                    </div>
+                  </div>
+                  <p className="elite-bio">{el.bio}</p>
                   <span className="tag-row">
                     {el.tags.map((tag) => <span key={tag} className="ctag">{tag}</span>)}
                   </span>

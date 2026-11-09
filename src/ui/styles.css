@@ -754,3 +754,43 @@ html[data-theme="contrast"] {
 .popup-chip { border-top-color: var(--good); }
 .popup-event { border-top-color: var(--bad); }
 .chip-list { margin-top: 8px; }
+.hire-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.hire-form select { font: inherit; font-size: 13px; background: var(--panel-2); color: var(--text); border: 1px solid var(--edge); padding: 4px 6px; }
+.sub-h3 { margin-top: 10px; }
+.elite-card .card-head { display: flex; gap: 12px; align-items: center; }
+.elite-card .card-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.avatar { flex-shrink: 0; border: 2px solid var(--brass-dim); border-radius: 4px; display: block; }
+.elite-bio { margin: 2px 0; font-size: 13px; line-height: 1.45; color: var(--text); font-style: italic; }
+.rent-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border: 1px solid var(--edge); padding: 8px 10px; background: var(--panel-2); }
+.marker-place .marker-dot { fill: var(--marker, var(--muted)); }
+.marker-place .marker-label rect { stroke: var(--marker, var(--muted)); stroke-dasharray: 3 2; }
+.marker-place .marker-label text { font-size: 12px; }
+
+/* Newspaper clipping shown when a release reaches a new capability */
+.modal.paper {
+  background: #f1ead8; color: #1c1a16; border: none; border-radius: 1px;
+  max-width: 520px; padding: 22px 26px 20px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55); transform: rotate(-0.6deg);
+  background-image: radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.45), transparent 60%), radial-gradient(ellipse at 80% 90%, rgba(120, 90, 40, 0.12), transparent 60%);
+  clip-path: polygon(0 1%, 4% 0, 12% 0.6%, 23% 0, 37% 0.8%, 52% 0, 66% 0.7%, 81% 0, 93% 0.5%, 100% 0, 99.4% 30%, 100% 62%, 99.5% 100%, 84% 99.3%, 70% 100%, 52% 99.4%, 35% 100%, 18% 99.2%, 0 100%, 0.5% 70%, 0 38%);
+}
+.paper-mast { margin: 0; text-align: center; font-family: "Old English Text MT", "UnifrakturMaguntia", var(--f-quote); font-size: 34px; font-weight: 700; line-height: 1.1; color: #111; }
+.paper-dateline { display: flex; justify-content: space-between; margin: 8px 0 12px; padding: 4px 0; border-top: 3px double #1c1a16; border-bottom: 1px solid #1c1a16; font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; font-family: Georgia, "Times New Roman", serif; }
+.paper-headline { font-family: Georgia, "Times New Roman", serif; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: 0; color: #111; }
+.paper-deck { margin: 10px 0 0; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 16px; color: #3a352c; }
+.paper-body { margin: 12px 0 16px; font-family: Georgia, "Times New Roman", serif; font-size: 15px; line-height: 1.5; }
+.paper-body::first-letter { float: left; font-size: 40px; line-height: 0.9; padding: 3px 5px 0 0; font-weight: 700; }
+.paper-btn { display: block; margin-left: auto; font: inherit; font-size: 13px; padding: 7px 14px; background: #1c1a16; color: #f1ead8; border: none; cursor: pointer; }
+.paper-btn:hover, .paper-btn:focus-visible { background: #3a352c; }
+@media (max-width: 560px) { .modal .paper-headline { font-size: 23px; } }
+
+/* What a model can do */
+.model-info { max-width: 560px; }
+.cap-list { list-style: none; padding: 0; margin: 6px 0 14px; display: flex; flex-direction: column; gap: 9px; }
+.cap-list li { display: flex; gap: 10px; align-items: flex-start; }
+.cap-mark { width: 16px; flex: none; text-align: center; }
+.cap-have .cap-mark { color: var(--good); }
+.cap-next { opacity: 0.55; }
+.modal.paper { gap: 0; border-top: none; }
+.modal .paper-headline { text-transform: none; font-size: 28px; }
+.paper-btn { align-self: flex-end; }

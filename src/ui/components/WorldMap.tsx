@@ -20,7 +20,7 @@ export interface Marker {
   lon: number;
   lat: number;
   label: string;
-  kind: "player" | "rival" | "farm";
+  kind: "player" | "rival" | "farm" | "place";
   color?: string;
   onClick?: () => void;
 }
@@ -75,7 +75,7 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
       ])
       .on("zoom", (e) => setTransform(e.transform));
     svg.call(z);
-    const hq = markers[0];
+    const hq = markers.find((m) => m.kind === "player") ?? markers[0];
     const pt = hq && projection([hq.lon, hq.lat]);
     if (pt) {
       const k = size.w < 700 ? 1.6 : 2.4;

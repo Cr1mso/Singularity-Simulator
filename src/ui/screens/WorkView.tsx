@@ -6,7 +6,6 @@ import { TASKS, type TaskId } from "../../content/tasks";
 import {
   addWorker,
   alignLevel,
-  buildingBonus,
   canWorkOn,
   aiEffort,
   effort,
@@ -56,7 +55,6 @@ export function WorkView({ game, update, goTo }: Props) {
           const canHelp = game.staff.filter((p) => p.task === null && canWorkOn(p, t.id)).length;
           const contributors = game.elites.filter((id) => eliteContribution(game, id, t.id) > 0);
           const assignable = game.elites.filter((id) => game.eliteTask[id] !== t.id && !whyNotEliteTask(game, id, t.id));
-          const bonus = buildingBonus(game, t.id);
           const byTier = TIERS.map((tier) => workers.filter((p) => p.level === tier.level).length);
           return (
             <section key={t.id} className="side-card task-card" id={`task-${t.id}`}>
@@ -129,7 +127,6 @@ export function WorkView({ game, update, goTo }: Props) {
                   </select>
                 )}
               </div>
-              {bonus > 1 && <p className="small good">Buildings: +{pct(bonus - 1)} effort</p>}
               {ai && game.aiTask === t.id && <p className="small good">AI employee {ai.name}: +{aiEffort(game).toFixed(1)} effort</p>}
               <TaskDetail task={t.id} game={game} r={r} goTo={goTo} />
             </section>

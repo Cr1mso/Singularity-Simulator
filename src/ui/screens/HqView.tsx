@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BUILDING_BONUS, BUILDINGS, BUILDING_ORDER, MAX_PLOTS } from "../../content/buildings";
+import { BUILDINGS, BUILDING_ORDER, MAX_PLOTS } from "../../content/buildings";
 import { TASK_BY_ID } from "../../content/tasks";
 import {
   build,
@@ -41,7 +41,7 @@ export function HqView({ game, update, onOpenWork }: Props) {
       <div className="hq-main">
         <header className="hq-head">
           <div>
-            <p className="eyebrow">{game.hq.city} · Headquarters campus</p>
+            <p className="eyebrow">{game.hq.city} · Your campus</p>
             <h2>{game.companyName}</h2>
           </div>
           <span className="muted small">
@@ -109,7 +109,7 @@ function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: Gam
         <p className="muted small">{def.description}</p>
         <dl className="rate-list">
           <div><dt>Desks</dt><dd>{def.desks}</dd></div>
-          {def.task && <div><dt>{TASK_BY_ID[def.task].name}</dt><dd>+{Math.round(BUILDING_BONUS * 100)}% faster</dd></div>}
+          {def.task && <div><dt>Desks for</dt><dd>{TASK_BY_ID[def.task].name}</dd></div>}
           {def.upkeep > 0 && <div><dt>Upkeep</dt><dd>{money(def.upkeep)}/mo</dd></div>}
           {def.effect && <div><dt>Effect</dt><dd className="plain">{def.effect}</dd></div>}
         </dl>

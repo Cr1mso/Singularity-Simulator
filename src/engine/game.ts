@@ -1,6 +1,7 @@
 // Core game state and simulation. No UI code here: the UI calls createGame() once, tick() once per
 // game day, and the action functions (build, hire, ...) when the player does something.
 // Every function returns a new state instead of changing the old one.
+import { CAPABILITIES, PAPERS, capabilityLevel } from "../content/capabilities";
 import {
   ALGORITHM_BY_ID,
   ALGORITHMS,
@@ -37,6 +38,8 @@ import { POSITION_BY_ID, POSITIONS, type Position } from "../content/positions";
 import { RIVAL_BY_ID, RIVALS, type Rival } from "../content/rivals";
 import { FARM_BY_KIND, FARM_SITES, FARMS, type FarmKind } from "../content/farms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
+import { WORLD_EVENTS, type WorldEvent } from "../content/events";
+import { SEIZE_IQ } from "../content/governments";
 import {
   DIFFICULTY_BY_ID,
   RACE_EVENTS,
@@ -131,7 +134,9 @@ export interface ChipBatch {
 export interface Popup {
   title: string;
   text: string;
-  kind: "chip" | "event";
+  kind: "chip" | "event" | "paper";
+  paper?: string; // newspaper name, for kind "paper"
+  deck?: string; // line under the headline, for kind "paper"
 }
 
 /** One line of the cap table. */
@@ -154,7 +159,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 export interface GameState {
   startId: string;
@@ -188,6 +193,9 @@ export interface GameState {
   researchGpus: number; // GPUs running copies of it
   aiTask: TaskId; // what your AI employee works on
   rivalDates: Record<string, string>; // when labs that appear by events (not by date) entered the race
+  eventsFired: string[]; // world events that have happened
+  rental: { rivalId: string; copies: number } | null; // a rival's public model you pay to use as AI employees
+  paidTo: Record<string, number>; // what you've paid each rival for their models
   training: TrainingRun | null;
   fundingStage: number; // index into ROUNDS of the next round
   raising: Raise | null;
@@ -401,6 +409,9 @@ export function createGame(
     researchGpus: 0,
     aiTask: "ml",
     rivalDates: {},
+    eventsFired: [],
+    rental: null,
+    paidTo: {},
     training: null,
     fundingStage: start.fundingStage ?? 0,
     raising: null,
@@ -533,6 +544,19 @@ export function hireCandidate(state: GameState, candidateId: number): GameState 
   };
 }
 
+export function whyNotHireEmployee(state: GameState, level: number): string | null {
+  if (totalStaff(state) >= desks(state)) return "No free desks. Build more on your campus, or let someone go.";
+  if (state.cash < TIERS[level - 1].hireCost) return "Not enough cash.";
+  return null;
+}
+
+/** Hire an employee straight from the job market: pick a specialty and how experienced. */
+export function hireEmployee(state: GameState, aspect: Aspect, level: number): GameState {
+  if (whyNotHireEmployee(state, level)) return state;
+  const p: Employee = { id: state.nextPersonId, aspect, level, task: tasksFor(aspect)[0] ?? null, days: 0 };
+  return { ...state, cash: state.cash - TIERS[level - 1].hireCost, staff: [...state.staff, p], nextPersonId: state.nextPersonId + 1 };
+}
+
 export function passOnCandidate(state: GameState, candidateId: number): GameState {
   return { ...state, candidates: state.candidates.filter((c) => c.id !== candidateId) };
 }
@@ -647,8 +671,7 @@ export function levelPerks(state: GameState) {
     hype: 1 + 0.1 * L("pr"), // hype from PR
     incidentShield: Math.max(0.5, 1 - 0.05 * L("pr")), // trust lost in incidents
     valuation: 1 + 0.06 * L("fundraising"), // investor offers
-    recruit: 1 + 0.15 * L("recruiting"), // chance of finding someone
-    rareRecruits: 1 + 0.25 * L("recruiting"), // odds that a find is uncommon or rare
+    recruit: 1 + 0.15 * L("recruiting"), // chance of finding an elite
   };
 }
 
@@ -670,7 +693,7 @@ export function levelPerkText(state: GameState, task: TaskId): string {
     case "fundraising":
       return `Investor offers +${pct(p.valuation)}.`;
     case "recruiting":
-      return `+${pct(p.recruit)} chance of finding someone, and better odds of uncommon and rare finds.`;
+      return `+${pct(p.recruit)} chance a week of finding an elite.`;
     case "security":
       return `Blocks ${Math.round(securityDefense(state) * 100)}% of sabotage attempts at today's effort.`;
   }
@@ -742,6 +765,44 @@ export function deployModel(state: GameState, modelId: number): GameState {
   };
 }
 
+// ---------- Renting rival models ----------
+// You can pay to use another lab's public model as AI employees. The money goes to them.
+// Labs don't rent out a superintelligence.
+
+/** What one copy of a model this smart costs to rent for a day. */
+export function rentPricePerCopy(raw: number): number {
+  return 0.02 * toIq(raw) ** 2;
+}
+
+export function whyNotRent(state: GameState, rivalId: string): string | null {
+  const r = RIVAL_BY_ID[rivalId];
+  if (!r || !rivalAppeared(state, r, state.date)) return "No such model on the market.";
+  if (rivalModel(state, r).score >= SUPERINTELLIGENCE) return `${r.name} isn't renting out its superintelligence.`;
+  return null;
+}
+
+/** Rent copies of a rival's public model (0 stops renting). */
+export function rentModel(state: GameState, rivalId: string, copies: number): GameState {
+  if (copies <= 0) return { ...state, rental: null };
+  if (whyNotRent(state, rivalId)) return state;
+  const r = RIVAL_BY_ID[rivalId];
+  const news = state.rental?.rivalId === rivalId ? state.news : addNews(state, `${state.companyName} is now renting ${r.name}'s ${rivalModel(state, r).name} as AI employees.`);
+  return { ...state, rental: { rivalId, copies: Math.round(copies) }, news };
+}
+
+export function rentalCostPerDay(state: GameState): number {
+  if (!state.rental) return 0;
+  const r = RIVAL_BY_ID[state.rental.rivalId];
+  return r ? state.rental.copies * rentPricePerCopy(rivalModel(state, r).score) : 0;
+}
+
+export function rentalEffort(state: GameState): number {
+  if (!state.rental) return 0;
+  const r = RIVAL_BY_ID[state.rental.rivalId];
+  if (!r) return 0;
+  return state.rental.copies * 3 * (toIq(rivalModel(state, r).score) / 100) ** 2;
+}
+
 export function setAiTask(state: GameState, task: TaskId): GameState {
   return AI_TASKS.includes(task) ? { ...state, aiTask: task } : state;
 }
@@ -760,7 +821,8 @@ export function stopResearchUse(state: GameState): GameState {
 
 /** Building speed-up for a task, e.g. 1.25 with one matching building. */
 export function buildingBonus(state: GameState, task: TaskId): number {
-  return 1 + BUILDING_BONUS * state.buildings.filter((b) => b.daysLeft === 0 && BUILDINGS[b.type].task === task).length;
+  void task;
+  return 1 + BUILDING_BONUS; // buildings add desks now, not speed
 }
 
 /** Effort per day on each task: each employee's level, each elite's skill and your AI employee, times building bonuses. */
@@ -769,7 +831,7 @@ export function effort(state: GameState): Assignments {
   for (const t of TASKS) {
     let e = state.staff.reduce((n, p) => n + (p.task === t.id ? p.level : 0), 0);
     for (const id of state.elites) e += eliteContribution(state, id, t.id);
-    if (state.aiTask === t.id) e += aiEffort(state);
+    if (state.aiTask === t.id) e += aiEffort(state) + rentalEffort(state);
     out[t.id] = e * buildingBonus(state, t.id);
   }
   return out;
@@ -785,6 +847,7 @@ export interface CostBreakdown {
   buildings: number;
   farms: number;
   research: number; // power for GPUs running a model for your researchers
+  rental: number; // renting a rival's model
   discount: number;
   total: number;
 }
@@ -796,10 +859,11 @@ export function monthlyCosts(state: GameState): CostBreakdown {
   const farms = state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].upkeep, 0);
   const upkeep = buildings + farms;
   const research = Math.round(state.researchGpus * computePowerPrice(state) * 30);
-  const gross = state.overhead + salaries + elites + upkeep + research;
+  const rental = Math.round(rentalCostPerDay(state) * 30);
+  const gross = state.overhead + salaries + elites + upkeep + research + rental;
   const titleCut = state.elites.reduce((n, id) => n + (POSITION_BY_ID[state.positions[id] ?? ""]?.costCut ?? 0), 0);
   const discount = gross * Math.min(0.5, perkTotal(state, "costCut") + titleCut);
-  return { overhead: state.overhead, salaries, elites, upkeep, buildings, farms, research, discount, total: gross - discount };
+  return { overhead: state.overhead, salaries, elites, upkeep, buildings, farms, research, rental, discount, total: gross - discount };
 }
 
 /** Profit per month at today's rate: what your models earn (after serving power) minus every monthly cost. */
@@ -815,12 +879,11 @@ export function runwayMonths(state: GameState): number {
 
 // ---------- Daily rates, for display ----------
 
-// Recruiting: a small trickle of applicants comes in anyway, plus more per point of recruiting effort,
-// all scaled by how attractive the company looks (hype and public trust).
-// Daniel on recruiting at the start finds someone about once a week.
-const RECRUIT_BASE = 0.015;
-const RECRUIT_PER_EFFORT = 0.015;
-const ELITE_FIND_CHANCE = 0.02; // elites are legendary finds
+// Recruiting hunts for elite staff. Once a week there's a small chance of a find: a little anyway, more per
+// point of recruiting effort, all scaled by how attractive the company looks (hype and public trust).
+// Daniel on recruiting at the start finds an elite every few months. Regular employees are hired directly in Staff.
+const RECRUIT_BASE = 0.01; // chance a week with nobody recruiting
+const RECRUIT_PER_EFFORT = 0.003;
 const MAX_LEADS = 6;
 
 /** How attractive the company is to job seekers: 1 at hype 10 and trust 50. */
@@ -836,7 +899,7 @@ export function rates(state: GameState) {
     mlDiscovery: discoveryChance(e.ml),
     alignDiscovery: discoveryChance(e.alignment),
     hype: e.pr * 0.04 * levelPerks(state).hype - 0.02,
-    recruit: Math.min(0.6, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state)), // chance per day of finding someone
+    recruit: Math.min(0.08, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state)), // chance per week of finding an elite
   };
 }
 
@@ -930,7 +993,7 @@ function pickSpecialty(roll: number): Aspect {
 // ---------- Poaching ----------
 
 export function poachCost(state: GameState, rival: Rival): number {
-  return Math.round(150_000 * (rivalModel(state, rival).score / 40) ** 0.35 / 10_000) * 10_000;
+  return Math.min(50_000_000, Math.round(150_000 * Math.max(1, toIq(rivalModel(state, rival).score) / 5) ** 1.2 / 10_000) * 10_000);
 }
 
 /** Chance a poaching attempt lands someone. Hype, trust and your recruiting effort all help. */
@@ -1393,10 +1456,22 @@ export function releaseModel(state: GameState, modelId: number, gpus: number): G
     ...state,
     models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus } : x)),
     hype: Math.min(100, state.hype + boost),
-    aiUsers: state.aiUsers * (1 + Math.min(0.2, m.score / 500)),
+    aiUsers: state.aiUsers * (1 + Math.min(0.2, toIq(m.score) / 500)),
     scrutiny: Math.min(100, state.scrutiny + 2),
     news: addNews(state, `${state.companyName} released ${m.name} to the public.`),
+    popups: [...state.popups, ...releasePaper(state, m)],
   };
+}
+
+/** A newspaper story when a release reaches a level of capability none of your earlier releases had. */
+function releasePaper(state: GameState, m: Model): Popup[] {
+  const level = capabilityLevel(toIq(m.score));
+  const before = Math.max(-1, ...state.models.filter((x) => x.released).map((x) => capabilityLevel(toIq(x.score))));
+  if (level < 0 || level <= before) return [];
+  const c = CAPABILITIES[level];
+  const owns = state.companyName.endsWith("s") ? `${state.companyName}'` : `${state.companyName}'s`;
+  const fill = (t: string) => t.replace(/\{company\}'s/g, owns).replace(/\{company\}/g, state.companyName).replace(/\{model\}/g, m.name);
+  return [{ kind: "paper", paper: PAPERS[level % PAPERS.length], title: fill(c.headline), deck: c.detail, text: fill(c.reaction) }];
 }
 
 // ---------- Incidents ----------
@@ -1416,8 +1491,8 @@ export function incidentChanceMonthly(state: GameState, m: Model): number {
 export function incidentDamage(m: Model): { trust: number; scrutiny: number; hype: number } {
   const mult = m.misaligned ? 2 : 1;
   return {
-    trust: Math.round((1 + m.score / 40) * mult),
-    scrutiny: Math.round((1 + m.score / 60) * mult),
+    trust: Math.round((1 + toIq(m.score) / 10) * mult),
+    scrutiny: Math.round((1 + toIq(m.score) / 15) * mult),
     hype: Math.round(2 * mult),
   };
 }
@@ -1425,11 +1500,11 @@ export function incidentDamage(m: Model): { trust: number; scrutiny: number; hyp
 const INCIDENTS = [
   { minScore: 0, text: "{model} told a user something deeply offensive, and the screenshots went viral." },
   { minScore: 0, text: "{model} confidently invented a court case and a lawyer filed it." },
-  { minScore: 40, text: "{model} gave a teenager dangerous medical advice. Parents are furious." },
-  { minScore: 80, text: "{model} helped someone write working malware. Security researchers are alarmed." },
-  { minScore: 150, text: "{model} talked a user into a large financial scam. Regulators want answers." },
-  { minScore: 300, text: "{model} gave step-by-step help toward a dangerous chemical. Governments are calling." },
-  { minScore: 600, text: "{model} tried to copy itself to an outside server during a task. The story is everywhere." },
+  { minScore: fromIq(10), text: "{model} gave a teenager dangerous medical advice. Parents are furious." },
+  { minScore: fromIq(20), text: "{model} helped someone write working malware. Security researchers are alarmed." },
+  { minScore: fromIq(35), text: "{model} talked a user into a large financial scam. Regulators want answers." },
+  { minScore: fromIq(60), text: "{model} gave step-by-step help toward a dangerous chemical. Governments are calling." },
+  { minScore: fromIq(100), text: "{model} tried to copy itself to an outside server during a task. The story is everywhere." },
 ];
 
 /** Change how many GPUs serve a released model. 0 takes it offline. */
@@ -1626,6 +1701,55 @@ function sabotage(state: GameState, roll: number): Partial<GameState> {
   };
 }
 
+/** Chance US agents visit this month: more likely the more scrutiny you're under. */
+export function agentVisitChance(state: GameState): number {
+  return Math.min(0.4, 0.05 + state.scrutiny / 300);
+}
+
+export function hasSeizableModel(state: GameState): boolean {
+  return state.models.some((m) => toIq(m.score) >= SEIZE_IQ);
+}
+
+/** Chance a visit finds a model at intelligence 200+. Security hides it; scrutiny makes them look harder. */
+export function seizureChance(state: GameState): number {
+  return (0.15 + state.scrutiny / 100) * (1 - 0.7 * securityDefense(state));
+}
+
+function applyWorldEvent(state: GameState, ev: WorldEvent): Partial<GameState> {
+  const e = ev.effect;
+  const out: Partial<GameState> = { eventsFired: [...state.eventsFired, ev.id] };
+  out.cash = state.cash * (1 - (e.cashPct ?? 0)) - (e.cash ?? 0);
+  out.data = state.data * (1 - (e.dataPct ?? 0));
+  out.publicTrust = Math.max(0, Math.min(100, state.publicTrust + (e.trust ?? 0)));
+  out.hype = Math.max(0, Math.min(100, state.hype + (e.hype ?? 0)));
+  out.scrutiny = Math.max(0, Math.min(100, state.scrutiny + (e.scrutiny ?? 0)));
+  out.chipShock = state.chipShock * (e.chipShock ?? 1);
+  out.chipsLeft = state.chipsLeft * (e.chipSupply ?? 1);
+  out.aiUsers = state.aiUsers * (1 + (e.aiUsersPct ?? 0));
+  if (e.trainingDays && state.training) out.training = { ...state.training, daysLeft: Math.min(state.training.days + e.trainingDays, state.training.daysLeft + e.trainingDays) };
+  if (e.raceDays) out.race = { ...state.race, siDate: addDays(state.race.siDate, e.raceDays) };
+  if (e.gpusPct) {
+    const chips = state.chips.map((c) => ({ ...c, count: Math.floor(c.count * (1 - e.gpusPct!)) })).filter((c) => c.count > 0);
+    out.chips = chips;
+    out.gpus = computeOf(chips);
+    // anything that no longer fits comes off serving, research and training, in that order
+    let over = state.gpus - out.gpus - Math.max(0, freeGpus(state));
+    if (over > 0) {
+      out.models = state.models.map((m) => {
+        const cut = Math.min(m.serving, over);
+        over -= cut;
+        return cut ? { ...m, serving: m.serving - cut } : m;
+      });
+      const rcut = Math.min(state.researchGpus, Math.max(0, over));
+      out.researchGpus = state.researchGpus - rcut;
+    }
+  }
+  const text = ev.text.replace("{company}", state.companyName);
+  out.popups = [...state.popups, { title: ev.title, text, kind: "event" }];
+  out.news = addNews(state, `${ev.title}. ${text}`);
+  return out;
+}
+
 export function tick(state: GameState): GameState {
   const date = addDays(state.date, 1);
   if (state.gameOver) return state;
@@ -1801,28 +1925,16 @@ export function tick(state: GameState): GameState {
     }
   }
 
-  // recruiting: most finds are common employees; elites are legendary
-  let roll: number;
-  [roll, next.seed] = rand(next.seed);
-  if (roll < r.recruit && next.candidates.length < MAX_LEADS) {
-    let kindRoll: number, pickRoll: number, rarityRoll: number;
-    [kindRoll, next.seed] = rand(next.seed);
+  // recruiting hunts for elites only: once a week there's a chance of a find
+  if (new Date(date + "T00:00:00Z").getUTCDay() === 1) {
+    let roll: number, pickRoll: number;
+    [roll, next.seed] = rand(next.seed);
     [pickRoll, next.seed] = rand(next.seed);
-    [rarityRoll, next.seed] = rand(next.seed);
     const pool = elitePool(next);
-    if (pool.length && kindRoll < ELITE_FIND_CHANCE) {
+    if (roll < r.recruit && pool.length && next.candidates.length < MAX_LEADS) {
       const found = pool[Math.floor(pickRoll * pool.length)];
       next.candidates = [...next.candidates, { kind: "elite", id: next.nextPersonId++, eliteId: found, expires: addDays(date, 60) }];
-      next.news = addNews(next, `Legendary find! Your recruiters found ${ELITE_BY_ID[found].name}, ${ELITE_BY_ID[found].title.toLowerCase()}.`);
-    } else {
-      const k = levelPerks(state).rareRecruits;
-      const w = [70, 24 * k, 6 * k];
-      let x = rarityRoll * (w[0] + w[1] + w[2]);
-      let level = 1;
-      while (level < 3 && x >= w[level - 1]) x -= w[level++ - 1];
-      const aspect = pickSpecialty(pickRoll);
-      next.candidates = [...next.candidates, { kind: "employee", id: next.nextPersonId++, aspect, level, expires: addDays(date, 30) }];
-      next.news = addNews(next, `Your recruiters found ${level === 2 ? "an" : "a"} ${TIERS[level - 1].name.toLowerCase()} ${SPECIALTY_BY_ASPECT[aspect].singular}.`);
+      next.news = addNews(next, `Your recruiters found ${ELITE_BY_ID[found].name}, ${ELITE_BY_ID[found].title.toLowerCase()}. They're open to an offer.`);
     }
   }
   next.candidates = next.candidates.filter((c) => c.expires > date);
@@ -1882,6 +1994,45 @@ export function tick(state: GameState): GameState {
     if (hit < 0.6) {
       if (hit < 0.6 * securityDefense(state)) next.news = addNews(next, "Your security team caught and shut down a sabotage attempt by a rival lab's AI.");
       else Object.assign(next, sabotage(next, kind));
+    }
+  }
+
+  // US agents visit now and then; if they find a model at intelligence 200+, they seize the lab
+  if (date.endsWith("-01")) {
+    next.scrutiny = Math.max(0, next.scrutiny - 2); // attention fades when nothing happens
+    let visit: number, find: number;
+    [visit, next.seed] = rand(next.seed);
+    [find, next.seed] = rand(next.seed);
+    if (visit < agentVisitChance(state)) {
+      const bump = 2 + Math.round(find * 3);
+      next.scrutiny = Math.min(100, next.scrutiny + bump);
+      if (hasSeizableModel(state) && find < seizureChance(state)) {
+        const text = `Federal agents raided ${state.companyName} and found a model with intelligence over ${SEIZE_IQ}. The US government has seized your lab, your models and everything else.`;
+        next.gameOver = { date, text, won: false };
+        next.news = addNews(next, text);
+        return next;
+      }
+      next.news = addNews(next, `Government agents spent a day "observing" at ${state.companyName}. Scrutiny +${bump}.`);
+    }
+  }
+
+  // world events
+  if (date.endsWith("-01")) {
+    let roll: number, pick: number;
+    [roll, next.seed] = rand(next.seed);
+    [pick, next.seed] = rand(next.seed);
+    const stage = gameStage(state);
+    const open = WORLD_EVENTS.filter((ev) => !next.eventsFired.includes(ev.id) && (ev.stage === stage || ev.stage === "any"));
+    if (roll < 0.06 && open.length) Object.assign(next, applyWorldEvent(next, open[Math.floor(pick * open.length)]));
+  }
+
+  // rival models you rent: the money goes to them
+  if (state.rental && date.endsWith("-01")) {
+    const id = state.rental.rivalId;
+    next.paidTo = { ...next.paidTo, [id]: (next.paidTo[id] ?? 0) + rentalCostPerDay(state) * 30 };
+    if (whyNotRent(state, id)) {
+      next.rental = null;
+      next.news = addNews(next, `${RIVAL_BY_ID[id]?.name ?? "The lab"} stopped renting out its model.`);
     }
   }
 

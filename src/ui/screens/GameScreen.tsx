@@ -21,11 +21,15 @@ import { FundingView } from "./FundingView";
 import { WorkView } from "./WorkView";
 import { StaffView } from "./StaffView";
 import { LevelsView } from "./LevelsView";
+import { PlaceView, type PlaceId } from "./PlaceView";
+import { PublicModels } from "../components/PublicModels";
+import { ENVY, GSM } from "../../content/chips";
+import { GOVERNMENTS } from "../../content/governments";
 
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq" } | { kind: "staff" } | { kind: "work" } | { kind: "research" } | { kind: "models" } | { kind: "funding" } | { kind: "rival"; id: string };
+type View = { kind: "map" } | { kind: "hq" } | { kind: "staff" } | { kind: "work" } | { kind: "research" } | { kind: "models" } | { kind: "funding" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
 
 interface Props {
   start: StartCondition;
@@ -46,9 +50,10 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
+  const [modelsOpen, setModelsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const popup = game.popups[0] ?? null;
-  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || !!popup || !!game.gameOver;
+  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || !!popup || !!game.gameOver;
   const running = !paused && !blocked;
 
   // Autosave (unless turned off in Settings): after every action you take, at the start of each game
@@ -139,6 +144,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
       if (settingsOpen || briefingOpen) return;
       if (e.key === "Escape") {
         if (moneyOpen) setMoneyOpen(false);
+        else if (modelsOpen) setModelsOpen(false);
         else setMenuOpen((m) => !m);
         return;
       }
@@ -150,7 +156,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
       else if (e.key === "+" || e.key === "=") setSpeed((s) => Math.min(5, s + 1));
       else if (e.key === "-") setSpeed((s) => Math.max(1, s - 1));
     },
-    [blocked, briefingOpen, settingsOpen, moneyOpen],
+    [blocked, briefingOpen, settingsOpen, moneyOpen, modelsOpen],
   );
 
   useEffect(() => {
@@ -169,6 +175,11 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         const site = FARM_SITES[f.site!];
         return { id: `farm-${f.id}`, lon: site.lon, lat: site.lat, label: `${game.companyName} ${FARM_BY_KIND[f.kind].name.toLowerCase()} · ${site.city}${f.daysLeft ? " (being set up)" : ""}`, kind: "farm" };
       }),
+    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: "Envy", kind: "place", color: "#7bd389", onClick: () => setView({ kind: "place", id: "envy" }) },
+    { id: "gsm", lon: GSM.hq.lon, lat: GSM.hq.lat, label: "GSM", kind: "place", color: "#7bd389", onClick: () => setView({ kind: "place", id: "gsm" }) },
+    ...GOVERNMENTS.map(
+      (g): Marker => ({ id: g.id, lon: g.seat.lon, lat: g.seat.lat, label: g.id === "us" ? "The Pentagon" : "Zhongnanhai", kind: "place", color: "#b0b8c4", onClick: () => setView({ kind: "place", id: g.id }) }),
+    ),
     { id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) },
     ...visibleRivals(game).map(
       (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),
@@ -184,7 +195,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           World map
         </button>
         <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
-          Headquarters
+          Campus
         </button>
         <button id="tab-staff" className={`viewtab ${view.kind === "staff" ? "is-active" : ""}`} onClick={() => setView({ kind: "staff" })}>
           Staff{game.candidates.length ? ` (${game.candidates.length})` : ""}
@@ -215,6 +226,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         {view.kind === "research" && <LevelsView game={game} />}
         {view.kind === "models" && <ModelsView game={game} update={act} />}
         {view.kind === "funding" && <FundingView game={game} update={act} />}
+        {view.kind === "place" && <PlaceView id={view.id} game={game} onBack={() => setView({ kind: "map" })} />}
         {rival && <RivalView rival={rival} game={game} update={act} onBack={() => setView({ kind: "map" })} />}
         {objectivesOpen && (
           <section className="objectives-panel" aria-label="Objectives">
@@ -261,7 +273,13 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
             </dd>
           </div>
           <div title="Employees, including elite staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-          <div title="Your best model's intelligence"><dt>Best model</dt><dd>{best ? iqText(best.score) : "None"}</dd></div>
+          <div title="Your best model's intelligence. The average person is 100.">
+            <dt>
+              Best model
+              <button id="models-info" className="info-btn" aria-label="All public models" onClick={() => setModelsOpen(true)}>i</button>
+            </dt>
+            <dd>{best ? iqText(best.score) : "None"}</dd>
+          </div>
           <div title="Profit per month at today's rate: model income minus power, salaries, upkeep and overhead">
             <dt>
               Profit
@@ -306,14 +324,30 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
 
       {popup && !game.gameOver && !briefingOpen && (
         <div className="modal-scrim">
-          <section className={`modal popup popup-${popup.kind}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
-            <p className="eyebrow">{popup.kind === "chip" ? "Envy" : "World news"} · {longDate(game.date)}</p>
-            <h2 id="popup-title">{popup.title}</h2>
-            <p>{popup.text}</p>
-            <button id="popup-ok" className="primary-btn" autoFocus onClick={() => setGame((g) => ({ ...g, popups: g.popups.slice(1) }))}>
-              {popup.kind === "chip" ? "Noted" : "Understood"}
-            </button>
-          </section>
+          {popup.kind === "paper" ? (
+            <section className="modal paper" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+              <p className="paper-mast">{popup.paper}</p>
+              <p className="paper-dateline">
+                <span>{longDate(game.date)}</span>
+                <span>Technology</span>
+              </p>
+              <h2 id="popup-title" className="paper-headline">{popup.title}</h2>
+              {popup.deck && <p className="paper-deck">{popup.deck}</p>}
+              <p className="paper-body">{popup.text}</p>
+              <button id="popup-ok" className="paper-btn" autoFocus onClick={() => setGame((g) => ({ ...g, popups: g.popups.slice(1) }))}>
+                Put down the paper
+              </button>
+            </section>
+          ) : (
+            <section className={`modal popup popup-${popup.kind}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
+              <p className="eyebrow">{popup.kind === "chip" ? "Envy" : "World news"} · {longDate(game.date)}</p>
+              <h2 id="popup-title">{popup.title}</h2>
+              <p>{popup.text}</p>
+              <button id="popup-ok" className="primary-btn" autoFocus onClick={() => setGame((g) => ({ ...g, popups: g.popups.slice(1) }))}>
+                {popup.kind === "chip" ? "Noted" : "Understood"}
+              </button>
+            </section>
+          )}
         </div>
       )}
       {game.gameOver && (
@@ -394,6 +428,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         </div>
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
       {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onClose={() => setMoneyOpen(false)} />}
     </main>
   );
