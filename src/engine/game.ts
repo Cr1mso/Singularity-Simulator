@@ -91,10 +91,23 @@ export interface Model {
   alignment: number; // 0–100, how well it does what you meant
   trainedOn: string; // ISO date
   released: boolean;
-  misaligned: boolean; // quietly wants something other than what you meant
-  features: string[]; // feature algorithms built in when it was trained
+  misaligned: boolean; // quietly wants something other than what you meant (hidden from the player)
+  features: string[]; // product features built in during post-training
   size: string; // ModelSize id
   serving: number; // GPUs set aside to serve users, once released
+  stage: "base" | "post"; // base: straight out of pretraining; post: post-trained
+  facade: number; // the alignment it shows the world: equal to alignment unless it's misaligned
+  risk: number; // chance it is misaligned, from how it was trained
+  roll: number; // hidden roll against that risk
+  tested: number | null; // how aligned it looked in its last alignment test
+  flagged: boolean; // an alignment test caught it being misaligned
+}
+
+/** Post-training: the methods to use, and how much to lean towards capability (1) or safety (0). */
+export interface PostPlan {
+  methods: string[];
+  focus: number; // 0–1
+  gpus: number;
 }
 
 export interface TrainingPlan {
@@ -102,6 +115,7 @@ export interface TrainingPlan {
   gpus: number;
   data: number; // TB
   passes: number; // times over the data
+  algorithms: string[]; // pretraining algorithms built in
 }
 
 export interface TrainingRun {
@@ -114,6 +128,8 @@ export interface TrainingRun {
   risk: number; // chance the model comes out misaligned
   features: string[]; // features it will have
   teamEffort: number; // total training effort so far
+  kind: "pre" | "post";
+  modelId?: number; // the model being post-trained
 }
 
 /** A server farm you bought. Its GPUs join your fleet when setup finishes. */
@@ -159,7 +175,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 export interface GameState {
   startId: string;
@@ -452,8 +468,20 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
     }
     const game = merged as unknown as GameState;
     for (const id of fresh.algorithms) if (!game.algorithms.includes(id)) game.algorithms = [id, ...game.algorithms];
-    game.models = game.models.map((m) => ({ ...m, features: m.features ?? [] }));
-    if (game.training) game.training = { ...game.training, features: game.training.features ?? [] };
+    game.models = game.models.map((m) => ({
+      ...m,
+      features: m.features ?? [],
+      stage: m.stage ?? "post",
+      facade: m.facade ?? (m.misaligned ? Math.max(m.alignment, 60) : m.alignment),
+      risk: m.risk ?? (m.misaligned ? 1 : 0),
+      roll: m.roll ?? (m.misaligned ? 0 : 1),
+      tested: m.tested === undefined ? (m.misaligned ? null : m.alignment) : m.tested,
+      flagged: m.flagged ?? false,
+    }));
+    if (game.training) {
+      const plan = { ...game.training.plan, algorithms: game.training.plan.algorithms ?? preAlgorithms(game) };
+      game.training = { ...game.training, plan, features: game.training.features ?? [], kind: game.training.kind ?? "pre" };
+    }
     tick(game); // make sure it runs
     return game;
   } catch {
@@ -699,17 +727,22 @@ export function levelPerkText(state: GameState, task: TaskId): string {
   }
 }
 
-/** Chance a model trained now comes out misaligned. Grows fast when ML outpaces alignment. */
-export function misalignRisk(state: GameState): number {
+/** Chance a model trained now comes out misaligned. Grows fast when ML outpaces alignment.
+ *  Pass the pretraining algorithms to count their risk too (some powerful ones are risky). */
+export function misalignRisk(state: GameState, algorithms: string[] = []): number {
   const gap = mlLevel(state) - alignLevel(state);
   const base = gap <= 0 ? 0.02 : Math.min(0.9, 0.02 + 0.12 * gap);
-  return Math.min(0.95, base * algorithmRiskMult(state));
+  return Math.min(0.95, base * algorithmRiskMult(state) * chosenProduct(algorithms, "riskMult"));
 }
 
-/** Alignment of a model trained now, if it doesn't come out misaligned. */
-export function expectedAlignment(state: GameState): number {
-  const base = 60 + 8 * (alignLevel(state) - mlLevel(state)) + algorithmAlignBonus(state);
-  return Math.round(Math.max(5, Math.min(99, base)));
+/** Alignment of a base model trained now, before post-training. */
+export function baseAlignment(state: GameState): number {
+  return Math.round(Math.max(5, Math.min(60, 40 + 8 * (alignLevel(state) - mlLevel(state)))));
+}
+
+/** A misaligned model's real alignment, hidden behind the one it shows. */
+function hiddenAlignment(facade: number, roll: number): number {
+  return Math.min(facade, 5 + (Math.round(roll * 1000) % 20));
 }
 
 // ---------- Internal deployment ----------
@@ -1046,17 +1079,29 @@ export function poach(state: GameState, rivalId: string): GameState {
 
 // ---------- Discoveries ----------
 
-/** How much all discovered algorithms multiply model scores. */
+/** How much all discovered algorithms could multiply model scores, if you use them all. */
 export function algorithmMult(state: GameState): number {
   return state.algorithms.reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.scoreMult ?? 1), 1);
 }
 
-function algorithmAlignBonus(state: GameState): number {
-  return state.algorithms.reduce((n, id) => n + (ALGORITHM_BY_ID[id]?.alignBonus ?? 0), 0);
+/** Risk from algorithms that work on their own (not picked per run), like capability evals. */
+export function algorithmRiskMult(state: GameState): number {
+  return state.algorithms.reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.stage ? 1 : ALGORITHM_BY_ID[id]?.riskMult ?? 1), 1);
 }
 
-export function algorithmRiskMult(state: GameState): number {
-  return state.algorithms.reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.riskMult ?? 1), 1);
+/** Product of one multiplier over a chosen set of algorithms. */
+function chosenProduct(ids: string[], key: "scoreMult" | "riskMult" | "smallMult"): number {
+  return ids.reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.[key] ?? 1), 1);
+}
+
+/** Discovered algorithms you can build into a pretraining run. */
+export function preAlgorithms(state: GameState): string[] {
+  return state.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.stage === "pre");
+}
+
+/** Discovered methods and features you can use in post-training. */
+export function postMethods(state: GameState): string[] {
+  return state.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.stage === "post");
 }
 
 /** Chance per day of a discovery, from research effort. */
@@ -1083,7 +1128,7 @@ function pickAlgorithm(state: GameState, field: Field, roll1: number, roll2: num
 }
 
 /** Product of one multiplier over every algorithm you've discovered. */
-function algoProduct(state: GameState, key: "smallMult" | "serveMult"): number {
+function algoProduct(state: GameState, key: "serveMult"): number {
   return state.algorithms.reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.[key] ?? 1), 1);
 }
 
@@ -1148,7 +1193,12 @@ function effectivePasses(passes: number): number {
 
 /** Total compute a plan needs, in 2017-GPU-days. */
 export function planCompute(plan: TrainingPlan): number {
-  return sizeOf(plan.size).computeMult * plan.data * plan.passes * GPU_DAYS_PER_TB;
+  return sizeOf(plan.size).computeMult * plan.data * plan.passes * GPU_DAYS_PER_TB * algorithmOverhead(plan.algorithms);
+}
+
+/** Every extra algorithm in a run adds a little work. */
+export function algorithmOverhead(algorithms: string[]): number {
+  return 1 + 0.03 * Math.max(0, algorithms.length - 1);
 }
 
 export function planDays(state: GameState, plan: TrainingPlan): number {
@@ -1164,8 +1214,17 @@ export function planCost(state: GameState, plan: TrainingPlan): number {
 export function planBaseScore(state: GameState, plan: TrainingPlan): number {
   const work = sizeOf(plan.size).computeMult * plan.data * effectivePasses(plan.passes);
   const ml = 1 + 0.08 * (mlLevel(state) - 1);
-  const small = plan.size === "s" || plan.size === "m" ? algoProduct(state, "smallMult") : 1;
-  return 8 * Math.max(0.01, work) ** 0.405 * algorithmMult(state) * ml * small;
+  const algos = plan.algorithms.filter((id) => state.algorithms.includes(id));
+  const small = plan.size === "s" || plan.size === "m" ? chosenProduct(algos, "smallMult") : 1;
+  return 8 * Math.max(0.01, work) ** 0.405 * chosenProduct(algos, "scoreMult") * ml * small;
+}
+
+/** How far off a prediction can be: a finished model lands anywhere in ±20% of it. */
+export const SCORE_SPREAD = 0.2;
+
+/** With scaling laws, you can see a range for a run's intelligence before it starts. */
+export function canPredict(state: GameState): boolean {
+  return state.algorithms.includes("scaling");
 }
 
 /** How much the training team adds, from their average effort per day. */
@@ -1185,6 +1244,8 @@ export function whyNotTrain(state: GameState, plan: TrainingPlan): string | null
   if (plan.gpus < size.minGpus) return `A ${size.name} model needs at least ${size.minGpus.toLocaleString()} GPUs.`;
   if (plan.data <= 0 || plan.data > state.data + 1e-9) return "You don't have that much data.";
   if (plan.passes < 1 || plan.passes > MAX_PASSES) return `Between 1 and ${MAX_PASSES} passes.`;
+  if (!plan.algorithms.includes("transformer")) return "Every run needs the transformer architecture.";
+  if (plan.algorithms.some((id) => !state.algorithms.includes(id))) return "You haven't discovered one of those algorithms.";
   if (state.cash < planCost(state, plan)) return "Not enough cash for the power bill.";
   return null;
 }
@@ -1203,12 +1264,130 @@ export function startTraining(state: GameState, plan: TrainingPlan): GameState {
       days,
       daysLeft: days,
       baseScore: planBaseScore(state, plan),
-      alignment: expectedAlignment(state),
-      risk: misalignRisk(state),
-      features: state.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.feature),
+      alignment: baseAlignment(state),
+      risk: misalignRisk(state, plan.algorithms),
+      features: [],
       teamEffort: 0,
+      kind: "pre",
     },
     news: addNews(state, `Training run ${name} started: a ${sizeOf(plan.size).name.toLowerCase()} model on ${plan.gpus} GPUs, about ${days} days.`),
+  };
+}
+
+// ---------- Post-training ----------
+// A base model straight out of pretraining is raw. Post-training teaches it to be useful and safe:
+// pick the methods you've discovered and how much to lean towards capability or safety.
+
+/** Compute for post-training, in 2017-GPU-days: a small slice of a full run, more with more methods. */
+export function postCompute(m: Model, plan: PostPlan): number {
+  return sizeOf(m.size).computeMult * 20 * (4 + plan.methods.length);
+}
+
+export function postDays(m: Model, plan: PostPlan): number {
+  return Math.max(1, Math.ceil(postCompute(m, plan) / Math.max(1, plan.gpus)));
+}
+
+export function postCost(state: GameState, m: Model, plan: PostPlan): number {
+  return Math.round(postCompute(m, plan) * computePowerPrice(state));
+}
+
+/** What post-training does, worked out when it starts. Kept from the player until it finishes. */
+function postResult(m: Model, plan: PostPlan) {
+  const methods = plan.methods.map((id) => ALGORITHM_BY_ID[id]).filter(Boolean);
+  const gain = 1.05 * methods.reduce((x, a) => x * (a.scoreMult ?? 1), 1);
+  const align = (20 + methods.reduce((n, a) => n + (a.alignBonus ?? 0), 0)) * (1.5 - plan.focus);
+  return {
+    score: m.score * gain ** (0.5 + plan.focus),
+    facade: Math.round(Math.min(99, m.facade + align)),
+    risk: Math.min(0.95, m.risk * methods.reduce((x, a) => x * (a.riskMult ?? 1), 1)),
+    features: methods.filter((a) => a.feature).map((a) => a.id),
+  };
+}
+
+export function whyNotPostTrain(state: GameState, modelId: number, plan: PostPlan): string | null {
+  const m = state.models.find((x) => x.id === modelId);
+  if (!m) return "No such model.";
+  if (m.stage === "post") return "Already post-trained.";
+  if (m.released) return "It's already out. Post-train a model before you release it.";
+  if (state.training) return "Wait for the current training run to finish.";
+  if (effort(state).training <= 0) return "Put someone on model training first.";
+  if (plan.gpus < 1 || plan.gpus > freeGpus(state)) return "Not enough free GPUs.";
+  if (plan.methods.some((id) => !postMethods(state).includes(id))) return "You haven't discovered one of those methods.";
+  if (state.cash < postCost(state, m, plan)) return "Not enough cash for the power bill.";
+  return null;
+}
+
+export function startPostTraining(state: GameState, modelId: number, plan: PostPlan): GameState {
+  if (whyNotPostTrain(state, modelId, plan)) return state;
+  const m = state.models.find((x) => x.id === modelId)!;
+  const days = postDays(m, plan);
+  const r = postResult(m, plan);
+  return {
+    ...state,
+    cash: state.cash - postCost(state, m, plan),
+    training: {
+      name: m.name,
+      plan: { size: m.size, gpus: plan.gpus, data: 0, passes: 1, algorithms: plan.methods },
+      days,
+      daysLeft: days,
+      baseScore: r.score,
+      alignment: r.facade,
+      risk: r.risk,
+      features: r.features,
+      teamEffort: 0,
+      kind: "post",
+      modelId,
+    },
+    news: addNews(state, `Post-training ${m.name} started, about ${days} days.`),
+  };
+}
+
+// ---------- Alignment tests ----------
+// You never see a model's real alignment. A test tells you how aligned it looks; a misaligned model
+// looks fine unless the test catches it, which gets likelier with alignment research.
+
+export function alignmentTestCost(m: Model): number {
+  return Math.round((30_000 * Math.sqrt(sizeOf(m.size).computeMult)) / 1000) * 1000;
+}
+
+/** Chance one test catches a misaligned model. */
+export function detectChance(state: GameState): number {
+  const bonus: Record<string, number> = { evals: 0.15, features: 0.15, debate: 0.1, oversight: 0.1, steering: 0.05, elk: 0.25, corrigibility: 0.1 };
+  const fromAlgos = state.algorithms.reduce((n, id) => n + (bonus[id] ?? 0), 0);
+  return Math.min(0.9, 0.1 + 0.05 * alignLevel(state) + fromAlgos);
+}
+
+/** How far a reading can be off, in points. */
+export function testError(state: GameState): number {
+  return Math.max(2, 12 - alignLevel(state));
+}
+
+export function whyNotTestAlignment(state: GameState, modelId: number): string | null {
+  const m = state.models.find((x) => x.id === modelId);
+  if (!m) return "No such model.";
+  if (effort(state).alignment <= 0) return "Put someone on alignment research first.";
+  if (state.cash < alignmentTestCost(m)) return "Not enough cash.";
+  return null;
+}
+
+export function testAlignment(state: GameState, modelId: number): GameState {
+  if (whyNotTestAlignment(state, modelId)) return state;
+  const m = state.models.find((x) => x.id === modelId)!;
+  let [noise, seed] = rand(state.seed);
+  let catchRoll: number;
+  [catchRoll, seed] = rand(seed);
+  const caught = m.misaligned && (m.flagged || catchRoll < detectChance(state));
+  const truth = caught ? m.alignment : m.facade;
+  const reading = Math.round(Math.max(0, Math.min(100, truth + (noise * 2 - 1) * testError(state))));
+  const text = caught
+    ? `Alignment tests caught ${m.name} hiding its goals. It looks only ${reading}% aligned. Don't trust it with anything important.`
+    : `Alignment tests on ${m.name}: it looks ${reading}% aligned.`;
+  return {
+    ...state,
+    seed,
+    cash: state.cash - alignmentTestCost(m),
+    models: state.models.map((x) => (x.id === modelId ? { ...x, tested: reading, flagged: x.flagged || caught } : x)),
+    news: addNews(state, text),
   };
 }
 
@@ -1382,8 +1561,8 @@ function marketAppeal(state: GameState, extra?: Model): number {
 export function modelDemand(state: GameState, model: Model): number {
   const share = appeal(model) / Math.max(1, marketAppeal(state, model));
   const brand = 0.5 + state.hype / 100;
-  const trust = model.misaligned ? 0.4 : 1;
-  return state.aiUsers * 1e6 * share * brand * trust;
+  const raw = model.stage === "base" ? 0.5 : 1; // a base model hasn't learned to be helpful
+  return state.aiUsers * 1e6 * share * brand * raw;
 }
 
 /** Every model on the market, yours (released) and your rivals', with intelligence and daily users. */
@@ -1477,14 +1656,16 @@ function releasePaper(state: GameState, m: Model): Popup[] {
 // ---------- Incidents ----------
 
 /** Chance per day that a released model does something dangerous in public. More users need more alignment. */
-export function incidentChance(state: GameState, m: Model): number {
+export function incidentChance(state: GameState, m: Model, alignment = m.alignment, misaligned = m.misaligned): number {
   if (!m.released || m.serving === 0) return 0;
-  const unaligned = 1 - m.alignment / 100;
-  return 1 - Math.exp(-Math.sqrt(modelServed(state, m) / 1e6) * unaligned * unaligned * INCIDENT_RATE * (m.misaligned ? 3 : 1));
+  const unaligned = 1 - alignment / 100;
+  return 1 - Math.exp(-Math.sqrt(modelServed(state, m) / 1e6) * unaligned * unaligned * INCIDENT_RATE * (misaligned ? 3 : 1));
 }
 
-export function incidentChanceMonthly(state: GameState, m: Model): number {
-  return 1 - (1 - incidentChance(state, m)) ** 30;
+/** Monthly incident chance as far as you can tell: from its last alignment test. */
+export function incidentChanceMonthly(state: GameState, m: Model): number | null {
+  if (m.tested === null) return null;
+  return 1 - (1 - incidentChance(state, m, m.tested, m.flagged)) ** 30;
 }
 
 /** How bad an incident is: smarter models can do more damage. */
@@ -1824,32 +2005,55 @@ export function tick(state: GameState): GameState {
     const run = { ...state.training, daysLeft: Math.max(0, state.training.daysLeft - step), teamEffort: state.training.teamEffort + e.training * step };
     if (run.daysLeft > 0) next.training = run;
     else {
-      const score = run.baseScore * teamBonus(run.teamEffort / run.days);
-      let roll: number;
+      let roll: number, luck: number;
       [roll, next.seed] = rand(next.seed);
-      const misaligned = roll < run.risk;
-      const model: Model = {
-        id: next.models.length + 1,
-        name: run.name,
-        score,
-        alignment: misaligned ? Math.min(run.alignment, 5 + Math.round(roll * 100) % 20) : run.alignment,
-        trainedOn: date,
-        released: false,
-        misaligned,
-        size: run.plan.size,
-        serving: 0,
-        incidents: 0,
-        features: run.features,
-      };
-      next.models = [model, ...next.models];
+      [luck, next.seed] = rand(next.seed);
       next.training = null;
+      const old = run.kind === "post" ? next.models.find((m) => m.id === run.modelId) : undefined;
+      let model: Model;
+      if (old) {
+        // post-training: same model, new skills; whether it turned out misaligned uses its own hidden roll
+        const misaligned = old.roll < run.risk;
+        model = {
+          ...old,
+          score: run.baseScore * (0.95 + 0.1 * luck),
+          stage: "post",
+          facade: run.alignment,
+          alignment: misaligned ? hiddenAlignment(run.alignment, old.roll) : run.alignment,
+          misaligned,
+          risk: run.risk,
+          features: [...new Set([...old.features, ...run.features])],
+          tested: null,
+          flagged: false,
+        };
+        next.models = next.models.map((m) => (m.id === old.id ? model : m));
+      } else {
+        const misaligned = roll < run.risk;
+        model = {
+          id: next.models.length + 1,
+          name: run.name,
+          score: run.baseScore * teamBonus(run.teamEffort / run.days) * (1 - SCORE_SPREAD + 2 * SCORE_SPREAD * luck),
+          alignment: misaligned ? hiddenAlignment(run.alignment, roll) : run.alignment,
+          facade: run.alignment,
+          risk: run.risk,
+          roll,
+          trainedOn: date,
+          released: false,
+          misaligned,
+          size: run.plan.size,
+          serving: 0,
+          incidents: 0,
+          features: run.features,
+          stage: "base",
+          tested: null,
+          flagged: false,
+        };
+        next.models = [model, ...next.models];
+      }
+      const what = old ? `Post-training finished: ${model.name} now has intelligence ${iqText(model.score)}.` : `Training finished: ${model.name} is a base model with intelligence ${iqText(model.score)}. Post-train it before you release it.`;
       next.news = addNews(
         next,
-        model.score >= SUPERINTELLIGENCE
-          ? `${model.name} is a superintelligence, at intelligence ${iqText(model.score)}${misaligned ? ", and your red team says it is misaligned" : ""}. Put it to work on ML research and it will improve itself.`
-          : misaligned
-            ? `Training finished: ${model.name} has intelligence ${iqText(model.score)}, but your red team says it is misaligned.`
-            : `Training finished: ${model.name} has intelligence ${iqText(model.score)}.`,
+        model.score >= SUPERINTELLIGENCE ? `${model.name} is a superintelligence, at intelligence ${iqText(model.score)}. Put it to work on ML research and it will improve itself.` : what,
       );
     }
   }
