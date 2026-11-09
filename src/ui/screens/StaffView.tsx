@@ -70,8 +70,8 @@ export function StaffView({ game, update }: Props) {
         <section className="side-card">
           <h3>Hire employees</h3>
           <p className="muted small">
-            Hire people in Campus: click a building and use the + and − next to each role. Headquarters takes anyone; other buildings take the people they're built for, and
-            every building has a few security posts. Researchers start as college grads, PhDs or postdocs and move up with time. Salaries run from{" "}
+            Hire people in Campus: click a building, then Hire/fire next to a role. Headquarters is only for you and your elite staff; every other building takes the
+            people it's built for, and has a few security posts. Salaries run from{" "}
             {money(Math.min(...ROLES.map((x) => x.salary)))} to {money(Math.max(...ROLES.map((x) => x.salary)))} a month.
           </p>
 

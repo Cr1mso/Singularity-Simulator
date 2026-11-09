@@ -15,7 +15,7 @@ import {
   type Field,
 } from "../content/algorithms";
 import { ASPECT_NAME, aspectLevel, aspectXpFor, DEFAULT_SPECIALTY, PROMOTION_DAYS, SPECIALTIES, SPECIALTY_BY_ASPECT, TASK_ASPECTS, TIERS, tasksFor, type Aspect } from "../content/aspects";
-import { BUILDING_BONUS, BUILDINGS, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
+import { BUILDING_BONUS, BUILDING_ORDER, BUILDINGS, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
 import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
 import { ELITE_BY_ID, ELITES, eliteEquity, type Perk } from "../content/elites";
 import {
@@ -200,7 +200,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 
 export type AiField = "ml" | "alignment" | "security";
 
@@ -404,7 +404,7 @@ export function createGame(
   start: StartCondition,
   founderName: string,
   companyName: string,
-  difficulty: DifficultyId = "medium",
+  difficulty: DifficultyId = "easy",
   seed = Date.now() % 2147483647,
 ): GameState {
   const d = DIFFICULTY_BY_ID[difficulty];
@@ -416,11 +416,13 @@ export function createGame(
   const staff: Employee[] = [];
   for (const t of TASKS.map((x) => x.id)) {
     (start.team[t] ?? []).forEach((n, i) => {
-      const level = GRADED_TASKS.includes(t) ? i + 1 : roleFor(t, 1).level;
+      const level = GRADED_TASKS.includes(t) ? i + 1 : roleFor(t).level;
       for (let k = 0; k < n; k++) staff.push({ id: staff.length + 1, aspect: roleFor(t, level).aspect, level, task: t, days: 0, building: 0 });
     });
   }
-  placeStaff(buildings, staff);
+  const homes = { buildings, farms: [] as Farm[], staff, land: start.land, nextBuildingId: buildings.length + 1 };
+  settleStaff(homes);
+  const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + 1)); // always a free plot to build on
   const eliteXp: GameState["eliteXp"] = {};
   for (const id of start.elites) eliteXp[id] = initialXp(id);
   // Elites start with their given title and task, or on what they're best at.
@@ -447,9 +449,9 @@ export function createGame(
     data: 5,
     xp: mapTasks(() => 0),
     points: { ml: 0, alignment: 0, data: 0, security: 0 },
-    land: start.land,
+    land,
     buildings,
-    nextBuildingId: buildings.length + 1,
+    nextBuildingId: homes.nextBuildingId,
     staff,
     nextPersonId: staff.length + 1,
     elites: [...start.elites],
@@ -516,7 +518,7 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
     game.algorithms = game.algorithms.filter((id) => ALGORITHM_BY_ID[id]);
     game.staff = game.staff.map((p) => {
       const task = p.task ?? tasksFor(p.aspect)[0] ?? null; // nobody sits idle any more: each role has one job
-      return { ...p, task, building: p.building ?? 0, level: task && !GRADED_TASKS.includes(task) ? roleFor(task, 1).level : p.level };
+      return { ...p, task, building: p.building ?? 0, level: task && !GRADED_TASKS.includes(task) ? roleFor(task).level : p.level };
     });
     game.models = game.models.map((m) => ({ ...m, post: m.post ?? [] }));
     if (!saved.aiSplit) {
@@ -535,7 +537,8 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
         game.farms = [...game.farms, { id: game.farms.length + 1, kind: def.kind, site: 0, daysLeft: 0 }];
       }
     }
-    placeStaff(game.buildings, game.staff);
+    game.buildings = game.buildings.map((b) => ({ ...b }));
+    settleStaff(game); // regular staff move out of Headquarters, which is for elites now
     game.models = game.models.map((m) => ({
       ...m,
       features: m.features ?? [],
@@ -622,15 +625,15 @@ export function facility(state: Pick<GameState, "buildings" | "farms">, id: numb
   return facilities(state).find((f) => f.id === id);
 }
 
-/** Can people at this place do this work? Security works from posts anywhere. */
-export function facilityAllows(f: Facility, task: TaskId | null): boolean {
-  return task === null || task === "security" || f.roles === "any" || f.roles.includes(task);
+/** Can people at this place do this work? Security works from posts, wherever there are any. */
+export function facilityAllows(f: Pick<Facility, "roles" | "posts">, task: TaskId | null): boolean {
+  if (task === "security") return f.posts > 0;
+  return task === null || f.roles === "any" || f.roles.includes(task);
 }
 
 /** Can people at this kind of building do this work? */
 export function buildingAllows(type: BuildingType, task: TaskId | null): boolean {
-  const roles = BUILDINGS[type].roles;
-  return task === null || task === "security" || roles === "any" || roles.includes(task);
+  return facilityAllows(BUILDINGS[type], task);
 }
 
 /** Roles you can hire at a place. */
@@ -657,13 +660,25 @@ function findSeat(places: Facility[], staff: Employee[], task: TaskId | null): F
   return open.find((f) => f.roles !== "any") ?? open[0];
 }
 
-/** Give everyone without a place a seat (over capacity in Headquarters if there's no room anywhere). */
-function placeStaff(buildings: Building[], staff: Employee[], farms: Farm[] = []): void {
-  const places = facilities({ buildings, farms });
-  const hq = buildings.find((b) => b.type === "hq") ?? buildings[0];
-  for (const p of staff) {
-    if (p.building && places.some((f) => f.id === p.building)) continue;
-    p.building = findSeat(places, staff, p.task)?.id ?? hq?.id ?? 0;
+/**
+ * Give everyone a place that allows their work. If nowhere has room, a building for it goes up on the
+ * next free plot (for starts and old saves); failing that, they squeeze in over capacity.
+ */
+function settleStaff(g: Pick<GameState, "buildings" | "farms" | "staff" | "land" | "nextBuildingId">): void {
+  for (const p of g.staff) {
+    const places = facilities(g);
+    const here = places.find((f) => f.id === p.building);
+    if (here && facilityAllows(here, p.task)) continue;
+    let seat = findSeat(places, g.staff, p.task);
+    const type = BUILDING_ORDER.find((t) => buildingAllows(t, p.task));
+    const plot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !g.buildings.some((b) => b.plot === i));
+    if (!seat && type && plot !== undefined) {
+      const b: Building = { id: g.nextBuildingId++, type, plot, daysLeft: 0, racks: 0 };
+      g.buildings.push(b);
+      g.land = Math.max(g.land, plot + 1);
+      seat = facility(g, b.id);
+    }
+    p.building = (seat ?? places.find((f) => facilityAllows(f, p.task) && f.id !== 0))?.id ?? 0;
   }
 }
 
@@ -705,6 +720,42 @@ export function hireRole(state: GameState, facilityId: number, roleId: string): 
 export function fireRole(state: GameState, facilityId: number, roleId: string): GameState {
   const here = state.staff.filter((p) => p.building === facilityId && roleOf(p).id === roleId).sort((a, b) => a.days - b.days);
   return here.length ? { ...state, staff: state.staff.filter((p) => p.id !== here[0].id) } : state;
+}
+
+/** The most people of a role you could hire at a place right now: free desks (or posts) and cash allowing. */
+export function maxHire(state: GameState, facilityId: number, roleId: string): number {
+  const f = facility(state, facilityId);
+  const role = ROLE_BY_ID[roleId];
+  if (!f || !role || !f.ready || !facilityAllows(f, role.task)) return 0;
+  const use = buildingUse(state.staff, facilityId);
+  const room = role.task === "security" ? f.posts - use.posts : f.desks - use.desks;
+  return Math.max(0, Math.min(room, Math.floor(state.cash / role.hireCost)));
+}
+
+/** Hire several people of a role at a place (as many as fit, up to n). */
+export function hireMany(state: GameState, facilityId: number, roleId: string, n: number): GameState {
+  let g = state;
+  for (let i = 0; i < n; i++) {
+    const next = hireRole(g, facilityId, roleId);
+    if (next === g) break;
+    g = next;
+  }
+  if (g === state) return g;
+  const hired = g.staff.length - state.staff.length;
+  const role = ROLE_BY_ID[roleId];
+  return { ...g, news: addNews(g, `Hired ${hired} ${lowerFirst(hired === 1 ? role.name : role.plural)}.`) };
+}
+
+/** "Data engineers" → "data engineers", but "ML researchers" stays. */
+function lowerFirst(t: string): string {
+  return /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+}
+
+/** Let several people of a role at a place go, newest first. */
+export function fireMany(state: GameState, facilityId: number, roleId: string, n: number): GameState {
+  let g = state;
+  for (let i = 0; i < n; i++) g = fireRole(g, facilityId, roleId);
+  return g;
 }
 
 export function whyNotBuyRack(state: GameState, buildingId: number): string | null {
@@ -1230,7 +1281,7 @@ export function hireElite(state: GameState, eliteId: string, free = false): Game
 
 
 /** Elites who could still join you: available by now and not already yours or on your lead list. */
-function elitePool(state: GameState): string[] {
+export function elitePool(state: GameState): string[] {
   return ELITES.filter((x) => x.availableFrom <= state.date && !state.elites.includes(x.id) && !state.candidates.some((c) => c.kind === "elite" && c.eliteId === x.id)).map(
     (x) => x.id,
   );

@@ -14,7 +14,8 @@ type Screen =
   | { name: "home" }
   | { name: "starts" }
   | { name: "setup"; start: StartCondition }
-  | { name: "game"; start: StartCondition; game: GameState; resumed: boolean };
+  | { name: "game"; start: StartCondition; game: GameState; resumed: boolean }
+  | { name: "reload"; start: StartCondition; game: GameState };
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
@@ -30,6 +31,8 @@ export function App() {
   switch (screen.name) {
     case "loading":
       return <LoadingScreen onDone={() => setScreen({ name: "home" })} />;
+    case "reload":
+      return <LoadingScreen onDone={() => setScreen({ name: "game", start: screen.start, game: screen.game, resumed: true })} />;
     case "home":
       return (
         <HomeScreen
@@ -72,6 +75,7 @@ export function App() {
           initialGame={screen.game}
           resumed={screen.resumed}
           onQuit={() => setScreen({ name: "home" })}
+          onReload={(game) => setScreen({ name: "reload", start: screen.start, game })}
           onRestart={(founder, company, difficulty) => {
             setRun((n) => n + 1);
             setScreen({ name: "game", start: screen.start, game: createGame(screen.start, founder, company, difficulty), resumed: false });

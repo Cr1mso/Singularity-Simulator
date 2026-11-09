@@ -3,6 +3,8 @@ import { BUILDINGS, BUILDING_ORDER, MAX_PLOTS, RACK_COST, RACK_SLOTS } from "../
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { TASK_BY_ID, TASKS } from "../../content/tasks";
+import { ELITE_BY_ID } from "../../content/elites";
+import { ROLE_BY_ID } from "../../content/roles";
 import {
   buildingUse,
   buyGpus,
@@ -10,10 +12,11 @@ import {
   chipPrice,
   countAt,
   facility,
-  fireRole,
+  fireMany,
+  hireMany,
+  maxHire,
   freeSlotsAt,
   gpusAt,
-  hireRole,
   rolesAt,
   wagesAt,
   whyNotBuyGpus,
@@ -173,6 +176,46 @@ function Inspector({ plot, game, update, onOpenWork }: { plot: number; game: Gam
   );
 }
 
+/** Hire or let go several people of one role at once. */
+function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facilityId: number; roleId: string; game: GameState; update: Props["update"]; onClose: () => void }) {
+  const role = ROLE_BY_ID[roleId];
+  const [n, setN] = useState(1);
+  const have = countAt(game, facilityId, roleId);
+  const canHire = maxHire(game, facilityId, roleId);
+  const hireWhy = n > canHire ? whyNotHireRole(game, facilityId, roleId) ?? (n > 1 ? `Room and cash for ${canHire} more.` : null) : null;
+  const fireWhy = n > have ? (have === 0 ? "Nobody to let go." : `Only ${have} here.`) : null;
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal hire-popup" role="dialog" aria-modal="true" aria-labelledby="hire-title">
+        <p className="eyebrow">{facility(game, facilityId)?.name}</p>
+        <h2 id="hire-title">{role.plural}</h2>
+        <dl className="rate-list">
+          <div><dt>Working here</dt><dd>{have}</dd></div>
+          <div><dt>Sign-on cost</dt><dd>{money(role.hireCost)} each</dd></div>
+          <div><dt>Wages</dt><dd>{money(role.salary)}/mo each</dd></div>
+          <div><dt>Room for</dt><dd>{canHire} more</dd></div>
+        </dl>
+        <div className="stepper hire-count">
+          <span className="small">How many</span>
+          <button className="step-btn" id="hf-less" aria-label="Fewer" disabled={n <= 1} onClick={() => setN(n - 1)}>−</button>
+          <span className="mono step-n">{n}</span>
+          <button className="step-btn" id="hf-more" aria-label="More" disabled={n >= Math.max(canHire, have, 1)} onClick={() => setN(n + 1)}>+</button>
+        </div>
+        {hireWhy && <span className="why small">{hireWhy}</span>}
+        <div className="modal-actions">
+          <button className="link-btn" onClick={onClose}>Cancel</button>
+          <button id="hf-fire" className="secondary-btn" disabled={!!fireWhy} title={fireWhy ?? undefined} onClick={() => (update((g) => fireMany(g, facilityId, roleId, n)), onClose())}>
+            Fire {n}
+          </button>
+          <button id="hf-hire" className="primary-btn" disabled={!!hireWhy || canHire === 0} onClick={() => (update((g) => hireMany(g, facilityId, roleId, n)), onClose())}>
+            Hire {n} · {money(n * role.hireCost)}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 /** A data center away from campus. */
 function SitePanel({ id, game, update }: { id: number; game: GameState; update: Props["update"] }) {
   const farm = game.farms.find((f) => f.id === -id);
@@ -194,6 +237,7 @@ function SitePanel({ id, game, update }: { id: number; game: GameState; update: 
 
 /** What's in one place, who works there, hiring and letting go, and its racks and GPUs. */
 function FacilityBody({ id, game, update }: { id: number; game: GameState; update: Props["update"] }) {
+  const [pick, setPick] = useState<string | null>(null);
   const f = facility(game, id);
   if (!f) return null;
   const use = buildingUse(game.staff, id);
@@ -204,47 +248,52 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
   const chip = CHIP_GENS[chipGenAt(game.date)];
   const rackWhy = id > 0 ? whyNotBuyRack(game, id) : null;
   const buys = [...new Set([8, RACK_SLOTS, room].filter((n) => n > 0 && n <= room))].sort((x, y) => x - y);
+  const isHq = game.buildings.some((b) => b.id === id && b.type === "hq");
   return (
     <>
-      <dl className="rate-list">
-        <div><dt>Desks in use</dt><dd>{use.desks} / {f.desks}</dd></div>
-        <div><dt>Security posts in use</dt><dd>{use.posts} / {f.posts}</dd></div>
-      </dl>
-
-      <h4 className="sub-head">Who works here</h4>
-      <dl className="rate-list">
-        {roles.map((r) => (
-          <div key={r.id}><dt>{r.plural}</dt><dd>{countAt(game, id, r.id)}</dd></div>
-        ))}
-        <div className="total"><dt>Upkeep (wages)</dt><dd>{money(wagesAt(game, id))}/mo</dd></div>
-      </dl>
-
-      <h4 className="sub-head">Hire or let go</h4>
-      <table className="tbl hire-tbl">
-        <thead>
-          <tr><th>Role</th><th>Sign-on</th><th>Monthly</th><th /></tr>
-        </thead>
-        <tbody>
-          {roles.map((r) => {
-            const n = countAt(game, id, r.id);
-            const why = whyNotHireRole(game, id, r.id);
-            return (
-              <tr key={r.id}>
-                <td>{r.name}</td>
-                <td className="mono">{money(r.hireCost)}</td>
-                <td className="mono">{money(r.salary)}</td>
-                <td>
-                  <span className="stepper">
-                    <button className="step-btn" id={`fire-${r.id}`} aria-label={`Let one ${r.name} go`} disabled={n === 0} onClick={() => update((g) => fireRole(g, id, r.id))}>−</button>
-                    <span className="mono step-n">{n}</span>
-                    <button className="step-btn" id={`hire-${r.id}`} aria-label={`Hire one ${r.name}`} disabled={!!why} title={why ?? `Hire for ${money(r.hireCost)}`} onClick={() => update((g) => hireRole(g, id, r.id))}>+</button>
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {isHq ? (
+        <>
+          <dl className="rate-list">
+            <div><dt>Desks in use</dt><dd>{game.elites.length} / {f.desks}</dd></div>
+          </dl>
+          <h4 className="sub-head">Who works here</h4>
+          {game.elites.length === 0 ? (
+            <p className="muted small">Just you. Only elite staff work at Headquarters; recruiting, objectives and poaching find them.</p>
+          ) : (
+            <dl className="rate-list">
+              {game.elites.map((e) => (
+                <div key={e}><dt>{ELITE_BY_ID[e]?.name ?? e}</dt><dd className="plain">{ELITE_BY_ID[e]?.title}</dd></div>
+              ))}
+            </dl>
+          )}
+          <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>
+        </>
+      ) : (
+        <>
+          <dl className="rate-list">
+            <div><dt>Desks in use</dt><dd>{use.desks} / {f.desks}</dd></div>
+            <div><dt>Security posts in use</dt><dd>{use.posts} / {f.posts}</dd></div>
+          </dl>
+          <h4 className="sub-head">Who works here</h4>
+          <ul className="role-rows">
+            {roles.map((r) => (
+              <li key={r.id}>
+                <span>
+                  {r.plural}
+                  <br />
+                  <span className="muted small">{money(r.hireCost)} to hire · {money(r.salary)}/mo</span>
+                </span>
+                <span className="mono">{countAt(game, id, r.id)}</span>
+                <button id={`hirefire-${r.id}`} className="hq-btn ghost small-btn" onClick={() => setPick(r.id)}>Hire/fire</button>
+              </li>
+            ))}
+          </ul>
+          <dl className="rate-list">
+            <div className="total"><dt>Upkeep (wages)</dt><dd>{money(wagesAt(game, id))}/mo</dd></div>
+          </dl>
+        </>
+      )}
+      {pick && <HireFirePopup facilityId={id} roleId={pick} game={game} update={update} onClose={() => setPick(null)} />}
 
       {(f.maxRacks > 0 || f.racks > 0) && (
         <>
@@ -296,7 +345,7 @@ function Overview({ game, costs, update, onOpenWork, onOpenSite }: { game: GameS
         <h3>Campus overview</h3>
         <dl className="rate-list">
           <div><dt>Employees</dt><dd>{game.staff.length}{game.elites.length ? ` + ${game.elites.length} elite` : ""}</dd></div>
-          <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length} / {desks(game)}</dd></div>
+          <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
           <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
           <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
         </dl>

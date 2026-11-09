@@ -871,3 +871,10 @@ html[data-theme="contrast"] {
   .hq-main { position: sticky; top: 0; }
 }
 .hire-tbl td:first-child { line-height: 1.25; }
+.modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
+.role-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.role-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--edge); font-size: 14px; }
+.role-rows .mono { min-width: 2ch; text-align: right; }
+.modal.hire-popup { width: min(26rem, 100%); }
+.hire-count { margin-top: 4px; }
+.modal.debug-menu { width: min(36rem, 100%); }

@@ -16,7 +16,7 @@ export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
   const founderOk = founder.trim().length > 0;
   const companyOk = company.trim().length > 0;
   const [touched, setTouched] = useState(false);
-  const [difficulty, setDifficulty] = useState<DifficultyId>("medium");
+  const [difficulty, setDifficulty] = useState<DifficultyId>("easy");
 
   function submit(e: FormEvent) {
     e.preventDefault();

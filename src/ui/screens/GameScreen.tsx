@@ -13,6 +13,7 @@ import { raceLeader, rivalModel, iqText, bestModel, currentObjective, founderSta
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
+import { DebugMenu } from "../components/DebugMenu";
 import { fill, longDate, money } from "../format";
 import { HqView } from "./HqView";
 import { RivalView } from "./RivalView";
@@ -36,9 +37,10 @@ interface Props {
   resumed: boolean; // continuing a saved game: skip the briefing
   onQuit: () => void;
   onRestart: (founder: string, company: string, difficulty: DifficultyId) => void;
+  onReload: (game: GameState) => void; // back to the loading screen, then this game again
 }
 
-export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: Props) {
+export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onReload }: Props) {
   const [game, setGame] = useState(initialGame);
   const [view, setView] = useState<View>({ kind: "map" });
   const [speed, setSpeed] = useState(1); // 1–5
@@ -50,9 +52,10 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
+  const [debugOpen, setDebugOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const popup = game.popups[0] ?? null;
-  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || !!popup || !!game.gameOver;
+  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || debugOpen || !!popup || !!game.gameOver;
   const running = !paused && !blocked;
 
   // Autosave (unless turned off in Settings): after every action you take, at the start of each game
@@ -140,9 +143,16 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const onKey = useCallback(
     (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      // debug menu: the ` key, or Cmd+Shift+D on a Mac (Ctrl+Shift+D elsewhere)
+      if (e.code === "Backquote" || (e.code === "KeyD" && e.shiftKey && (e.metaKey || e.ctrlKey))) {
+        e.preventDefault();
+        setDebugOpen((d) => !d);
+        return;
+      }
       if (settingsOpen || briefingOpen) return;
       if (e.key === "Escape") {
-        if (moneyOpen) setMoneyOpen(false);
+        if (debugOpen) setDebugOpen(false);
+        else if (moneyOpen) setMoneyOpen(false);
         else if (modelsOpen) setModelsOpen(false);
         else setMenuOpen((m) => !m);
         return;
@@ -155,7 +165,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
       else if (e.key === "+" || e.key === "=") setSpeed((s) => Math.min(5, s + 1));
       else if (e.key === "-") setSpeed((s) => Math.max(1, s - 1));
     },
-    [blocked, briefingOpen, settingsOpen, moneyOpen, modelsOpen],
+    [blocked, briefingOpen, settingsOpen, moneyOpen, modelsOpen, debugOpen],
   );
 
   useEffect(() => {
@@ -415,6 +425,9 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
                 Restart run
               </button>
             )}
+            <button id="menu-debug" className="secondary-btn" onClick={() => (setMenuOpen(false), setDebugOpen(true))}>
+              Debug menu
+            </button>
             <button id="menu-quit" className="secondary-btn" onClick={onQuit}>
               Quit to main menu
             </button>
@@ -423,6 +436,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         </div>
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current)} onClose={() => setDebugOpen(false)} />}
       {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
       {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onClose={() => setMoneyOpen(false)} />}
     </main>
