@@ -123,7 +123,7 @@ export function ModelsView({ game, update }: Props) {
     gpus,
     data: Math.min(maxData, dataPick ?? Math.max(1, data45)),
     passes,
-    algorithms: known.filter((id) => id === "transformer" || !algosOff.includes(id)),
+    algorithms: known.filter((id) => ALGORITHM_BY_ID[id]?.starting || !algosOff.includes(id)),
   };
   const why = whyNotTrain(game, plan);
   const risk = misalignRisk(game, plan.algorithms);
@@ -304,7 +304,7 @@ export function ModelsView({ game, update }: Props) {
                         type="button"
                         className={`algo-btn ${on ? "is-on" : ""}`}
                         aria-pressed={on}
-                        disabled={id === "transformer"}
+                        disabled={!!a.starting}
                         title={describeAlgorithm(a)}
                         onClick={() => setAlgosOff(on ? [...algosOff, id] : algosOff.filter((x) => x !== id))}
                       >

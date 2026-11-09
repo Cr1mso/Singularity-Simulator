@@ -1,7 +1,8 @@
 // Research. Four fields (ML, alignment, data, security), each split into tracks. Research earns points
 // in its field, and you spend them on upgrades in a tree: each upgrade needs the one before it in its
-// track (and sometimes one from another track), and costs more the deeper it is.
-// Many upgrades come in tiers (I, II, III), and a higher tier replaces the lower one.
+// track (and sometimes one from another track). Upgrades follow real discoveries in the order they
+// happened; the price follows the year they happened, from tens of points in 2017 to millions for
+// discoveries nobody has made yet. Some upgrades raise how many points research earns.
 
 export type Rarity = "common" | "uncommon" | "rare" | "legendary";
 export type Field = "ml" | "alignment" | "data" | "security";
@@ -37,6 +38,9 @@ export interface Algorithm {
   counterintel?: number; // added chance each month of catching a rival spy
   recon?: number; // added chance your spies succeed and stay hidden
   starting?: boolean; // every lab starts with it
+  year: number; // when it happened in the real world (after 2026: theoretical); sets the price
+  cost: number; // research points
+  researchMult?: number; // multiplies research points earned in its field
   requires?: string[]; // upgrades from other tracks needed first (the one before it in its own track always is)
   stage?: "pre" | "post"; // picked for pretraining runs or for post-training; the rest work on their own
   description: string;
@@ -64,141 +68,174 @@ export const TRACKS: Track[] = [
 
 export const TRACK_BY_ID: Record<string, Track> = Object.fromEntries(TRACKS.map((t) => [t.id, t]));
 
-type Draft = Omit<Algorithm, "track" | "field" | "rarity">;
+type Draft = Omit<Algorithm, "track" | "field" | "rarity" | "cost">;
 
-// In each track, algorithms are found in this order.
+// In each track, upgrades come in this order (the real order of discovery).
 const BY_TRACK: Record<string, Draft[]> = {
   arch: [
-    { id: "transformer", name: "Transformer architecture", stage: "pre", starting: true, description: "Attention is all you need. Every lab starts here." },
-    { id: "rotary", name: "Rotary position encoding", stage: "pre", scoreMult: 1.15, paramCap: 10, description: "Models finally understand word order properly, and stay stable at larger sizes." },
-    { id: "moe", family: "moe", name: "Mixture of experts I", stage: "pre", scoreMult: 1.2, paramCap: 10, serveMult: 1.5, description: "Only wake up the parts of the model you need." },
-    { id: "longctx", name: "Long context", stage: "pre", scoreMult: 1.1, feature: true, demandMult: 1.2, description: "Read a whole book at once." },
-    { id: "moe2", family: "moe", name: "Mixture of experts II", stage: "pre", scoreMult: 1.25, paramCap: 10, serveMult: 2, description: "Hundreds of fine-grained experts. Huge models that run cheaply." },
-    { id: "hybrid", requires: ["flash2"], name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, description: "Mix attention with faster memory layers. Scale keeps paying off." },
-    { id: "selfdesign", requires: ["selfplay"], name: "Self-designed architectures", stage: "pre", scoreMult: 1.4, riskMult: 1.3, description: "Your models design the next model. Nobody fully understands the result." },
+    { id: "deeplearning", year: 2012, name: "Deep learning", stage: "pre", starting: true, description: "Neural networks trained on GPUs. Every lab starts here." },
+    { id: "transformer", year: 2017, name: "Transformer architecture", stage: "pre", scoreMult: 1.6, paramCap: 10, dataCap: 4, description: "Attention is all you need. Models that scale with size and data like nothing before." },
+    { id: "pretraining", year: 2018, name: "Generative pretraining", stage: "pre", scoreMult: 1.15, description: "Train on all the text first, then teach the task. One model, many jobs." },
+    { id: "parallel", year: 2019, name: "Model parallelism", stage: "pre", paramCap: 10, description: "Split one model across many chips. Billions of parameters become possible." },
+    { id: "moe", family: "moe", year: 2021, name: "Mixture of experts I", stage: "pre", scoreMult: 1.2, paramCap: 10, serveMult: 1.5, description: "Only wake up the parts of the model you need." },
+    { id: "rotary", year: 2021, name: "Rotary position encoding", stage: "pre", scoreMult: 1.1, description: "Models finally understand word order properly." },
+    { id: "longctx", year: 2023, name: "Long context", stage: "pre", scoreMult: 1.1, feature: true, demandMult: 1.2, description: "Read a whole book at once." },
+    { id: "moe2", family: "moe", year: 2024, name: "Mixture of experts II", stage: "pre", scoreMult: 1.25, paramCap: 10, serveMult: 2, description: "Hundreds of fine-grained experts. Huge models that run cheaply." },
+    { id: "hybrid", requires: ["flash2"], year: 2025, name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, description: "Mix attention with faster memory layers. Scale keeps paying off." },
+    { id: "continual", year: 2027, name: "Continual learning", stage: "pre", scoreMult: 1.4, description: "Models that keep learning after training, like people do. Not invented yet." },
+    { id: "selfdesign", requires: ["selfplay"], year: 2029, name: "Self-designed architectures", stage: "pre", scoreMult: 1.5, riskMult: 1.3, description: "Your models design the next model. Nobody fully understands the result." },
   ],
   efficiency: [
-    { id: "mixed", family: "precision", name: "Mixed precision", computeEff: 1.5, description: "Half the bits, nearly the same answers." },
-    { id: "stable", name: "Stable training", stage: "pre", scoreMult: 1.1, description: "Warmup and gradient clipping stop runs blowing up halfway." },
-    { id: "flash", family: "flash", name: "Fused attention kernels I", computeEff: 1.4, description: "Rewrite attention to stop wasting memory." },
-    { id: "fp8", family: "precision", name: "Low-precision training", computeEff: 1.5, description: "Train in 8 bits. Every chip does far more." },
-    { id: "flash2", family: "flash", name: "Fused attention kernels II", computeEff: 1.3, description: "Hand-tuned for every new Envy chip." },
-    { id: "faulttol", name: "Fault-tolerant clusters", computeEff: 1.3, description: "When one of a hundred thousand GPUs dies, the run doesn't." },
-    { id: "optical", name: "Optical interconnects", computeEff: 1.5, description: "Chips talk with light. Giant runs stop waiting on the network." },
+    { id: "frameworks", year: 2017, name: "Deep learning frameworks", researchMult: 1.5, description: "Good tools: experiments that took a week take a day." },
+    { id: "mixed", family: "precision", year: 2017, name: "Mixed precision", computeEff: 1.5, description: "Half the bits, nearly the same answers." },
+    { id: "ddp", year: 2018, name: "Distributed training", computeEff: 1.3, researchMult: 1.3, description: "Hundreds of GPUs on one run, without them tripping over each other." },
+    { id: "stable", year: 2019, name: "Stable training", stage: "pre", scoreMult: 1.1, description: "Warmup, clipping and careful normalization stop runs blowing up halfway." },
+    { id: "flash", family: "flash", year: 2022, name: "Fused attention kernels I", computeEff: 1.4, description: "Rewrite attention to stop wasting memory." },
+    { id: "fp8", family: "precision", year: 2023, name: "Low-precision training", computeEff: 1.5, description: "Train in 8 bits. Every chip does far more." },
+    { id: "flash2", family: "flash", year: 2023, name: "Fused attention kernels II", computeEff: 1.3, description: "Hand-tuned for every new Envy chip." },
+    { id: "faulttol", year: 2024, name: "Fault-tolerant clusters", computeEff: 1.3, description: "When one of a hundred thousand GPUs dies, the run doesn't." },
+    { id: "optical", year: 2027, name: "Optical interconnects", computeEff: 1.5, description: "Chips talk with light. Giant runs stop waiting on the network." },
+    { id: "reversible", year: 2030, name: "Reversible computing", computeEff: 3, description: "Computing that barely makes heat. Physics says it's possible." },
   ],
   datascale: [
-    { id: "dedup", name: "Data deduplication", stage: "pre", scoreMult: 1.1, dataCap: 3, description: "Stop training on the same web page a thousand times." },
-    { id: "scaling", family: "scaling", name: "Scaling laws I", stage: "pre", scoreMult: 1.15, description: "Predict how smart a model will be before you train it. Shows a range for each run." },
-    { id: "tokenizer", name: "Better tokenizer", stage: "pre", scoreMult: 1.1, dataCap: 2, description: "Chops text into smarter pieces." },
-    { id: "scaling2", family: "scaling", name: "Scaling laws II", stage: "pre", scoreMult: 1.25, dataCap: 3, description: "Compute-optimal training: the right size for the data you have." },
-    { id: "synthetic", requires: ["distill"], family: "synthetic", name: "Training on synthetic data I", stage: "pre", scoreMult: 1.1, dataCap: 4, description: "The model writes its own homework. Surprisingly, it works." },
-    { id: "curriculum", name: "Curriculum learning", stage: "pre", scoreMult: 1.1, dataCap: 3, description: "Easy things first, hard things later." },
-    { id: "synthetic2", family: "synthetic", name: "Training on synthetic data II", stage: "pre", scoreMult: 1.1, dataCap: 5, description: "Whole synthetic worlds to learn from. The data wall is gone." },
+    { id: "webcorpus", year: 2018, name: "Web-scale corpora", stage: "pre", dataCap: 3, description: "Train on a filtered copy of the whole web." },
+    { id: "tokenizer", year: 2018, name: "Byte-pair tokenizer", stage: "pre", scoreMult: 1.1, dataCap: 2, description: "Chops text into smarter pieces." },
+    { id: "dedup", year: 2019, name: "Data deduplication", stage: "pre", scoreMult: 1.1, description: "Stop training on the same web page a thousand times." },
+    { id: "scaling", family: "scaling", year: 2020, name: "Scaling laws I", stage: "pre", scoreMult: 1.15, description: "Predict how smart a model will be before you train it. Shows a range for each run." },
+    { id: "scaling2", family: "scaling", year: 2022, name: "Scaling laws II", stage: "pre", scoreMult: 1.25, dataCap: 3, description: "Compute-optimal training: the right size for the data you have." },
+    { id: "synthetic", family: "synthetic", requires: ["distill"], year: 2023, name: "Training on synthetic data I", stage: "pre", scoreMult: 1.1, dataCap: 4, description: "The model writes its own homework. Surprisingly, it works." },
+    { id: "curriculum", year: 2024, name: "Curriculum learning", stage: "pre", scoreMult: 1.1, dataCap: 3, description: "Easy things first, hard things later." },
+    { id: "synthetic2", family: "synthetic", year: 2025, name: "Training on synthetic data II", stage: "pre", scoreMult: 1.1, dataCap: 5, description: "Whole synthetic worlds to learn from. The data wall is gone." },
+    { id: "world", year: 2027, name: "Learning from the physical world", stage: "pre", scoreMult: 1.2, dataCap: 10, description: "Robots and sensors everywhere, feeding the model reality itself." },
   ],
   rl: [
-    { id: "instruct", name: "Instruction tuning", stage: "post", scoreMult: 1.2, alignBonus: 5, description: "Teach the model to follow instructions instead of rambling." },
-    { id: "rlhf", name: "Learning from human feedback", stage: "post", scoreMult: 1.15, alignBonus: 10, description: "People rate answers and the model learns what they like." },
-    { id: "reasoning", requires: ["cot"], family: "reasoning", name: "Reasoning by reinforcement I", stage: "post", scoreMult: 1.5, riskMult: 1.15, description: "Reward the model for getting hard problems right and it learns to reason." },
-    { id: "rlvr", name: "Verifiable rewards", stage: "post", scoreMult: 1.3, description: "Train on math and code where answers can be checked automatically." },
-    { id: "reasoning2", family: "reasoning", name: "Reasoning by reinforcement II", stage: "post", scoreMult: 1.4, riskMult: 1.15, description: "Days of reasoning practice on every problem humanity can check." },
-    { id: "selfplay", requires: ["search"], name: "Self-play", stage: "post", scoreMult: 1.5, riskMult: 1.3, description: "Models train against themselves, past any human teacher." },
+    { id: "ppo", year: 2017, name: "Proximal policy optimization", stage: "post", scoreMult: 1.05, description: "A simple, stable way to train by reward." },
+    { id: "rlhf", year: 2019, name: "Learning from human feedback", stage: "post", scoreMult: 1.15, alignBonus: 10, description: "People rate answers and the model learns what they like." },
+    { id: "instruct", year: 2021, name: "Instruction tuning", stage: "post", scoreMult: 1.2, alignBonus: 5, description: "Teach the model to follow instructions instead of rambling." },
+    { id: "reasoning", family: "reasoning", requires: ["cot"], year: 2024, name: "Reasoning by reinforcement I", stage: "post", scoreMult: 1.5, riskMult: 1.15, description: "Reward the model for getting hard problems right and it learns to reason." },
+    { id: "rlvr", year: 2024, name: "Verifiable rewards", stage: "post", scoreMult: 1.3, description: "Train on math and code where answers can be checked automatically." },
+    { id: "reasoning2", family: "reasoning", year: 2025, name: "Reasoning by reinforcement II", stage: "post", scoreMult: 1.4, riskMult: 1.15, description: "Days of reasoning practice on every problem humanity can check." },
+    { id: "selfplay", requires: ["search"], year: 2027, name: "Self-play", stage: "post", scoreMult: 1.5, riskMult: 1.3, description: "Models train against themselves, past any human teacher." },
+    { id: "openended", year: 2029, name: "Open-ended learning", stage: "post", scoreMult: 1.6, riskMult: 1.3, description: "Models set their own goals and keep getting better. Nobody knows how yet." },
   ],
   inference: [
-    { id: "int8", name: "Low-precision inference", serveMult: 1.4, description: "Run models in 8 bits. Each GPU serves more people." },
-    { id: "cot", name: "Chain of thought", stage: "post", scoreMult: 1.5, description: "Let the model think out loud before answering." },
-    { id: "specdec", name: "Speculative decoding", serveMult: 1.5, description: "A tiny model guesses, the big one checks. More users per GPU." },
-    { id: "distill", name: "Distillation", stage: "pre", smallMult: 1.4, description: "Big models teach small ones. Small and medium models get much smarter." },
-    { id: "search", requires: ["instruct"], name: "Test-time search", stage: "post", scoreMult: 1.3, description: "Try many answers and keep the best one." },
-    { id: "budgets", name: "Thinking budgets", stage: "post", scoreMult: 1.2, serveMult: 1.3, description: "Think hard only when the question needs it." },
+    { id: "int8", year: 2018, name: "Low-precision inference", serveMult: 1.4, description: "Run models in 8 bits. Each GPU serves more people." },
+    { id: "distill", year: 2019, name: "Distillation", stage: "pre", smallMult: 1.4, description: "Big models teach small ones. Small and medium models get much smarter." },
+    { id: "cot", year: 2022, name: "Chain of thought", stage: "post", scoreMult: 1.5, description: "Let the model think out loud before answering." },
+    { id: "specdec", year: 2022, name: "Speculative decoding", serveMult: 1.5, description: "A tiny model guesses, the big one checks. More users per GPU." },
+    { id: "search", requires: ["instruct"], year: 2024, name: "Test-time search", stage: "post", scoreMult: 1.3, description: "Try many answers and keep the best one." },
+    { id: "budgets", year: 2025, name: "Thinking budgets", stage: "post", scoreMult: 1.2, serveMult: 1.3, description: "Think hard only when the question needs it." },
+    { id: "latent", year: 2028, name: "Latent reasoning", stage: "post", scoreMult: 1.4, description: "Thinking without words, far faster than any chain of thought." },
   ],
   product: [
-    { id: "voice", name: "Voice mode", stage: "post", feature: true, demandMult: 1.1, description: "Talk to it out loud. People use it in the car." },
-    { id: "tools", name: "Tool use", stage: "post", feature: true, demandMult: 1.15, revenueMult: 1.2, description: "Models can search, calculate and call APIs." },
-    { id: "vision", name: "Multimodal vision", stage: "post", feature: true, demandMult: 1.2, description: "Models can see pictures and documents." },
-    { id: "memory", name: "Long-term memory", stage: "post", feature: true, demandMult: 1.3, description: "It remembers you between conversations. People come back every day." },
-    { id: "agents", requires: ["reasoning"], name: "Agentic AI", stage: "post", feature: true, demandMult: 1.5, revenueMult: 1.5, riskMult: 1.1, description: "Models that take actions on their own for hours. Businesses pay a lot for it." },
-    { id: "computeruse", name: "Computer use", stage: "post", feature: true, demandMult: 1.3, revenueMult: 1.4, riskMult: 1.1, description: "It uses a computer like a person: mouse, keyboard, any app." },
+    { id: "api", year: 2020, name: "Developer API", stage: "post", feature: true, demandMult: 1.05, revenueMult: 1.2, description: "Let other companies build on your models, and pay for it." },
+    { id: "chat", year: 2022, name: "Chat interface", stage: "post", feature: true, demandMult: 1.5, description: "Just talk to it. A hundred million people sign up in two months." },
+    { id: "coding", year: 2022, name: "Coding assistants", researchMult: 2, description: "Your own engineers code twice as fast with your models helping." },
+    { id: "tools", year: 2023, name: "Tool use", stage: "post", feature: true, demandMult: 1.15, revenueMult: 1.2, description: "Models can search, calculate and call APIs." },
+    { id: "vision", year: 2023, name: "Multimodal vision", stage: "post", feature: true, demandMult: 1.2, description: "Models can see pictures and documents." },
+    { id: "voice", year: 2024, name: "Voice mode", stage: "post", feature: true, demandMult: 1.1, description: "Talk to it out loud. People use it in the car." },
+    { id: "memory", year: 2024, name: "Long-term memory", stage: "post", feature: true, demandMult: 1.3, description: "It remembers you between conversations. People come back every day." },
+    { id: "agents", requires: ["reasoning"], year: 2025, name: "Agentic AI", stage: "post", feature: true, demandMult: 1.5, revenueMult: 1.5, riskMult: 1.1, description: "Models that take actions on their own for hours. Businesses pay a lot for it." },
+    { id: "computeruse", year: 2025, name: "Computer use", stage: "post", feature: true, demandMult: 1.3, revenueMult: 1.4, riskMult: 1.1, description: "It uses a computer like a person: mouse, keyboard, any app." },
+    { id: "researchagents", year: 2026, name: "AI research agents", researchMult: 3, description: "Agents run experiments around the clock for your researchers." },
+    { id: "autoresearch", year: 2028, name: "Automated AI research", researchMult: 10, riskMult: 1.2, description: "The models do the research now. Your people mostly check their work." },
   ],
   interp: [
-    { id: "steering", name: "Activation steering", stage: "post", alignBonus: 5, riskMult: 0.85, detect: 0.05, description: "Find the direction for 'honest' inside the model and turn it up." },
-    { id: "features", name: "Sparse feature dictionaries", stage: "post", alignBonus: 8, riskMult: 0.6, detect: 0.15, description: "Break the model's thoughts into millions of readable concepts." },
-    { id: "circuits", name: "Circuit tracing", stage: "post", alignBonus: 5, riskMult: 0.85, detect: 0.15, description: "Follow a thought step by step through the model." },
-    { id: "elk", requires: ["debate"], name: "Eliciting latent knowledge", stage: "post", alignBonus: 15, riskMult: 0.4, detect: 0.25, description: "Get the model to tell you what it actually believes." },
+    { id: "saliency", year: 2017, name: "Saliency maps", detect: 0.03, description: "See which inputs a model paid attention to." },
+    { id: "probes", year: 2018, name: "Linear probes", detect: 0.05, description: "Find out what a model knows by reading its activations." },
+    { id: "circuits0", year: 2020, name: "Circuit analysis", stage: "post", alignBonus: 3, detect: 0.05, description: "Reverse-engineer small pieces of a network by hand." },
+    { id: "features", year: 2023, name: "Sparse feature dictionaries", stage: "post", alignBonus: 8, riskMult: 0.6, detect: 0.15, description: "Break the model's thoughts into millions of readable concepts." },
+    { id: "steering", year: 2023, name: "Activation steering", stage: "post", alignBonus: 5, riskMult: 0.85, detect: 0.05, description: "Find the direction for 'honest' inside the model and turn it up." },
+    { id: "autointerp", year: 2024, name: "Automated interpretability", researchMult: 2, description: "Models explain other models. Your alignment team moves twice as fast." },
+    { id: "circuits", year: 2025, name: "Circuit tracing", stage: "post", alignBonus: 5, riskMult: 0.85, detect: 0.15, description: "Follow a thought step by step through the model." },
+    { id: "elk", requires: ["debate"], year: 2027, name: "Eliciting latent knowledge", stage: "post", alignBonus: 15, riskMult: 0.4, detect: 0.25, description: "Get the model to tell you what it actually believes. Not solved yet." },
   ],
   oversight: [
-    { id: "redteam", name: "Red-teaming playbook", stage: "post", alignBonus: 4, description: "A checklist of ways to make a model misbehave, so you find them first." },
-    { id: "rmensemble", name: "Reward model ensembles", stage: "post", alignBonus: 3, riskMult: 0.9, description: "Several judges are harder to fool than one." },
-    { id: "debate", name: "AI debate", stage: "post", alignBonus: 6, riskMult: 0.7, detect: 0.1, description: "Two models argue and a human judges. Lies are easier to catch." },
-    { id: "oversight", name: "Scalable oversight", stage: "post", alignBonus: 10, riskMult: 0.7, detect: 0.1, description: "Use weaker models to reliably supervise stronger ones." },
+    { id: "prefs", year: 2017, name: "Learning human preferences", stage: "post", alignBonus: 3, description: "Train on which of two answers a person prefers." },
+    { id: "debate", year: 2018, name: "AI debate", stage: "post", alignBonus: 4, riskMult: 0.9, detect: 0.05, description: "Two models argue and a human judges. Lies are easier to catch." },
+    { id: "redteam", year: 2020, name: "Red-teaming playbook", stage: "post", alignBonus: 4, description: "A checklist of ways to make a model misbehave, so you find them first." },
+    { id: "rmensemble", year: 2022, name: "Reward model ensembles", stage: "post", alignBonus: 3, riskMult: 0.9, description: "Several judges are harder to fool than one." },
+    { id: "oversight", year: 2024, name: "Scalable oversight", stage: "post", alignBonus: 10, riskMult: 0.7, detect: 0.1, description: "Use weaker models to reliably supervise stronger ones." },
+    { id: "weak2strong", year: 2025, name: "Weak-to-strong generalization", stage: "post", alignBonus: 6, riskMult: 0.8, description: "A small model's supervision still steers a big one the right way." },
+    { id: "aioversight", year: 2028, name: "Superhuman oversight", researchMult: 3, alignBonus: 10, riskMult: 0.6, stage: "post", description: "Aligned AIs checking stronger AIs, faster than any human team." },
   ],
   values: [
-    { id: "charter", name: "Training on a written charter", stage: "post", alignBonus: 8, riskMult: 0.8, description: "Give the model principles in plain language and let it critique itself." },
-    { id: "character", name: "Character training", stage: "post", alignBonus: 6, riskMult: 0.85, description: "Shape a model that is curious, honest and kind, not just obedient." },
-    { id: "corrigibility", requires: ["features"], name: "Provable corrigibility", stage: "post", alignBonus: 20, riskMult: 0.25, description: "A model that genuinely wants to be corrected. Nobody thought this was possible." },
+    { id: "valuelearning", year: 2017, name: "Value learning", stage: "post", alignBonus: 2, description: "Infer what people want from what they do." },
+    { id: "charter", year: 2022, name: "Training on a written charter", stage: "post", alignBonus: 8, riskMult: 0.8, description: "Give the model principles in plain language and let it critique itself." },
+    { id: "character", year: 2024, name: "Character training", stage: "post", alignBonus: 6, riskMult: 0.85, description: "Shape a model that is curious, honest and kind, not just obedient." },
+    { id: "corrigibility", requires: ["features"], year: 2028, name: "Provable corrigibility", stage: "post", alignBonus: 20, riskMult: 0.25, description: "A model that genuinely wants to be corrected. Nobody knows how yet." },
   ],
   evals: [
-    { id: "evals", family: "evals", name: "Dangerous capability evals I", riskMult: 0.85, detect: 0.15, description: "Test for the scary stuff before release, not after." },
-    { id: "honeypots", name: "Honeypot tests", detect: 0.15, description: "Fake chances to misbehave. A model that takes the bait shows its hand." },
-    { id: "organisms", name: "Model organisms of misalignment", riskMult: 0.85, detect: 0.1, description: "Build misaligned models on purpose to learn how to spot real ones." },
-    { id: "evals2", requires: ["circuits"], family: "evals", name: "Dangerous capability evals II", riskMult: 0.8, detect: 0.2, description: "Automated auditors that probe every model around the clock." },
+    { id: "harmbench", year: 2019, name: "Harm benchmarks", detect: 0.05, description: "Standard tests for toxic and dangerous answers." },
+    { id: "evals", family: "evals", year: 2023, name: "Dangerous capability evals I", riskMult: 0.85, detect: 0.15, description: "Test for the scary stuff before release, not after." },
+    { id: "honeypots", year: 2024, name: "Honeypot tests", detect: 0.15, description: "Fake chances to misbehave. A model that takes the bait shows its hand." },
+    { id: "organisms", year: 2024, name: "Model organisms of misalignment", riskMult: 0.85, detect: 0.1, description: "Build misaligned models on purpose to learn how to spot real ones." },
+    { id: "evals2", family: "evals", requires: ["circuits"], year: 2025, name: "Dangerous capability evals II", riskMult: 0.8, detect: 0.2, description: "Automated auditors that probe every model around the clock." },
   ],
   crawl: [
-    { id: "crawl1", family: "crawl", name: "Web crawler I", dataMult: 1.3, description: "A faster crawler that follows more links." },
-    { id: "crawl2", family: "crawl", name: "Web crawler II", dataMult: 1.6, description: "Crawls video, forums and code too." },
-    { id: "crawl3", family: "crawl", name: "Web crawler III", dataMult: 2, description: "Everything public, everywhere, every day." },
+    { id: "crawl1", family: "crawl", year: 2017, name: "Web crawler I", dataMult: 1.3, description: "A faster crawler that follows more links." },
+    { id: "crawl2", family: "crawl", year: 2019, name: "Web crawler II", dataMult: 1.6, description: "Crawls video, forums and code too." },
+    { id: "crawl3", family: "crawl", year: 2022, name: "Web crawler III", dataMult: 2, description: "Everything public, everywhere, every day." },
   ],
   licensing: [
-    { id: "license1", family: "license", name: "Licensing deals I", dataMult: 1.2, description: "Publishers and forums sell you their archives." },
-    { id: "license2", family: "license", name: "Licensing deals II", dataMult: 1.4, description: "Book, news and film libraries, signed and paid for." },
-    { id: "license3", family: "license", name: "Licensing deals III", dataMult: 1.7, description: "Whole industries hand you their private data." },
+    { id: "license1", family: "license", year: 2018, name: "Licensing deals I", dataMult: 1.2, description: "Publishers and forums sell you their archives." },
+    { id: "license2", family: "license", year: 2021, name: "Licensing deals II", dataMult: 1.4, description: "Book, news and film libraries, signed and paid for." },
+    { id: "license3", family: "license", year: 2024, name: "Licensing deals III", dataMult: 1.7, description: "Whole industries hand you their private data." },
   ],
   synthgen: [
-    { id: "synthgen1", family: "synthgen", name: "Synthetic data pipeline I", dataMult: 1.3, description: "Your models write practice problems and worked answers." },
-    { id: "synthgen2", family: "synthgen", name: "Synthetic data pipeline II", dataMult: 1.8, description: "Self-checking generators that make good data at scale." },
-    { id: "synthgen3", family: "synthgen", name: "Synthetic data pipeline III", dataMult: 2.5, description: "Simulated worlds that never run out." },
+    { id: "synthgen1", family: "synthgen", year: 2022, name: "Synthetic data pipeline I", dataMult: 1.3, description: "Your models write practice problems and worked answers." },
+    { id: "synthgen2", family: "synthgen", year: 2024, name: "Synthetic data pipeline II", dataMult: 1.8, description: "Self-checking generators that make good data at scale." },
+    { id: "synthgen3", family: "synthgen", year: 2026, name: "Synthetic data pipeline III", dataMult: 2.5, description: "Simulated worlds that never run out." },
   ],
   quality: [
-    { id: "filter1", family: "filter", name: "Quality filters I", dataMult: 1.15, description: "Throw out the spam and the junk." },
-    { id: "filter2", family: "filter", name: "Quality filters II", dataMult: 1.35, description: "Models grade every document before you train on it." },
-    { id: "filter3", family: "filter", name: "Quality filters III", dataMult: 1.6, description: "Only the most useful data, weighted perfectly." },
+    { id: "filter1", family: "filter", year: 2018, name: "Quality filters I", dataMult: 1.15, description: "Throw out the spam and the junk." },
+    { id: "filter2", family: "filter", year: 2021, name: "Quality filters II", dataMult: 1.35, description: "Models grade every document before you train on it." },
+    { id: "filter3", family: "filter", year: 2024, name: "Quality filters III", dataMult: 1.6, description: "Only the most useful data, weighted perfectly." },
   ],
   defense: [
-    { id: "defense1", family: "defense", name: "Network hardening I", defense: 0.15, description: "Firewalls, audits and two-factor everything." },
-    { id: "defense2", family: "defense", name: "Network hardening II", defense: 0.3, description: "Air-gapped clusters for your most important work." },
-    { id: "defense3", family: "defense", name: "Network hardening III", defense: 0.5, description: "AI guards that watch every packet." },
+    { id: "defense1", family: "defense", year: 2017, name: "Network hardening I", defense: 0.15, description: "Firewalls, audits and two-factor everything." },
+    { id: "defense2", family: "defense", year: 2020, name: "Network hardening II", defense: 0.3, description: "Air-gapped clusters for your most important work." },
+    { id: "defense3", family: "defense", year: 2024, name: "Network hardening III", defense: 0.5, description: "AI guards that watch every packet." },
   ],
   counterintel: [
-    { id: "counter1", family: "counter", name: "Counterintelligence I", counterintel: 0.1, description: "Background checks and badge logs." },
-    { id: "counter2", family: "counter", name: "Counterintelligence II", counterintel: 0.2, description: "Watch for odd downloads and late-night visits." },
-    { id: "counter3", family: "counter", name: "Counterintelligence III", counterintel: 0.35, description: "Nobody leaves with anything you don't know about." },
+    { id: "counter1", family: "counter", year: 2018, name: "Counterintelligence I", counterintel: 0.1, description: "Background checks and badge logs." },
+    { id: "counter2", family: "counter", year: 2021, name: "Counterintelligence II", counterintel: 0.2, description: "Watch for odd downloads and late-night visits." },
+    { id: "counter3", family: "counter", year: 2025, name: "Counterintelligence III", counterintel: 0.35, description: "Nobody leaves with anything you don't know about." },
   ],
   recon: [
-    { id: "recon1", family: "recon", name: "Tradecraft I", recon: 0.1, description: "Teach your people the basics of not getting caught." },
-    { id: "recon2", family: "recon", name: "Tradecraft II", recon: 0.2, description: "Cover stories, burner laptops and patient handlers." },
-    { id: "recon3", family: "recon", name: "Tradecraft III", recon: 0.3, description: "Your agents are indistinguishable from loyal employees." },
+    { id: "recon1", family: "recon", year: 2017, name: "Tradecraft I", recon: 0.1, description: "Teach your people the basics of not getting caught." },
+    { id: "recon2", family: "recon", year: 2020, name: "Tradecraft II", recon: 0.2, description: "Cover stories, burner laptops and patient handlers." },
+    { id: "recon3", family: "recon", year: 2024, name: "Tradecraft III", recon: 0.3, description: "Your agents are indistinguishable from loyal employees." },
   ],
 };
 
-function rarityAt(i: number, n: number): Rarity {
-  const x = i / Math.max(1, n - 1);
-  return x < 0.3 ? "common" : x < 0.6 ? "uncommon" : x < 0.85 ? "rare" : "legendary";
+/** Research points an upgrade costs, from the year it was discovered: about 2.6 times more each year. */
+export function costForYear(year: number): number {
+  const raw = 25 * 2.6 ** (year - 2017);
+  const step = raw < 100 ? 5 : raw < 1000 ? 10 : raw < 10_000 ? 100 : raw < 100_000 ? 1000 : raw < 1_000_000 ? 10_000 : 100_000;
+  return Math.max(5, Math.round(raw / step) * step);
+}
+
+/** The last real year; anything later is a discovery nobody has made yet. */
+export const LAST_REAL_YEAR = 2026;
+
+function rarityFor(year: number): Rarity {
+  return year <= 2019 ? "common" : year <= 2022 ? "uncommon" : year <= LAST_REAL_YEAR ? "rare" : "legendary";
 }
 
 export const ALGORITHMS: Algorithm[] = TRACKS.flatMap((t) =>
-  (BY_TRACK[t.id] ?? []).map((a, i, list) => ({ ...a, track: t.id, field: t.field, rarity: rarityAt(i, list.length) })),
+  (BY_TRACK[t.id] ?? []).map((a) => ({ ...a, track: t.id, field: t.field, rarity: rarityFor(a.year), cost: a.starting ? 0 : a.id === "frameworks" ? 10 : a.id === "transformer" ? 15 : costForYear(a.year) })),
 );
 
 export const ALGORITHM_BY_ID: Record<string, Algorithm> = Object.fromEntries(ALGORITHMS.map((a) => [a.id, a]));
 
 export const RARITY_COLORS: Record<Rarity, string> = { common: "#a9b4b0", uncommon: "#7fb87a", rare: "#5f9fe0", legendary: "#d9a441" };
 
-/** Research points an upgrade costs, by how deep it sits in its track. Each step costs 1.8× the last. */
-export function upgradeCost(index: number): number {
-  return Math.round((1000 * 1.8 ** index) / 50) * 50;
-}
+/** Research points a day for each point of research effort, before upgrades. */
+export const POINTS_PER_EFFORT = 0.1;
 
 /** Model size (compute multiplier) and data (TB) past which more helps much less, before any research. */
-export const BASE_PARAM_CAP = 100;
-export const BASE_DATA_CAP = 20;
+export const BASE_PARAM_CAP = 10;
+export const BASE_DATA_CAP = 5;
 /** How much more helps past those points: size or data counts as cap × (amount / cap) ^ this. */
 export const PAST_CAP_EXPONENT = 0.25;

@@ -85,10 +85,19 @@ export const DEFAULT_SPECIALTY: Record<TaskId, Aspect> = {
 
 // Employees come in three rarities. Rarer ones work at a higher level and cost more.
 export const TIERS = [
-  { level: 1, name: "Common", hireCost: 10_000, salary: 12_000, color: "#9aa7a2" },
-  { level: 2, name: "Uncommon", hireCost: 30_000, salary: 18_000, color: "#6fb36a" },
-  { level: 3, name: "Rare", hireCost: 80_000, salary: 26_000, color: "#5b9bd5" },
+  { level: 1, name: "Junior", hireCost: 10_000, salary: 12_000, color: "#9aa7a2" },
+  { level: 2, name: "Mid-level", hireCost: 30_000, salary: 18_000, color: "#6fb36a" },
+  { level: 3, name: "Senior", hireCost: 80_000, salary: 26_000, color: "#5b9bd5" },
 ];
+
+/** Researchers are graded by degree instead. */
+export const RESEARCH_TIERS = ["College grad", "PhD", "Postdoc"];
+const RESEARCH_ASPECTS: Aspect[] = ["research", "math", "safety"];
+
+/** What to call an employee of this level: "PhD" for a researcher, "Senior" for anyone else. */
+export function tierName(level: number, aspect: Aspect): string {
+  return RESEARCH_ASPECTS.includes(aspect) ? RESEARCH_TIERS[level - 1] : TIERS[level - 1].name;
+}
 
 /** Days of work for one employee to be promoted from level 1 to 2, and from 2 to 3. */
 export const PROMOTION_DAYS = [180, 400];

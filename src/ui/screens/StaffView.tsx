@@ -1,6 +1,6 @@
 import { BUILDINGS } from "../../content/buildings";
 import { useState } from "react";
-import { ASPECTS, SPECIALTIES, SPECIALTY_BY_ASPECT, TIERS, tasksFor, type Aspect } from "../../content/aspects";
+import { ASPECTS, SPECIALTIES, SPECIALTY_BY_ASPECT, TIERS, tasksFor, tierName, type Aspect } from "../../content/aspects";
 import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
 import { ELITE_BY_ID, eliteEquity } from "../../content/elites";
 import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
@@ -71,7 +71,7 @@ export function StaffView({ game, update }: Props) {
           <h3>Hire employees</h3>
           <p className="muted small">
             Hire people in Campus: pick a building, then the work. Headquarters takes anyone; other buildings take the people they're built for, and every building has a few
-            security posts. Salaries: {TIERS.map((t) => `${t.name.toLowerCase()} ${money(t.salary)}/mo`).join(", ")}.
+            security posts. Researchers are college grads, PhDs or postdocs; everyone else is junior, mid-level or senior. Salaries: {TIERS.map((t) => money(t.salary)).join(", ")} a month by grade.
           </p>
 
           <h3 className="sub-h3">Elite leads</h3>
@@ -93,7 +93,7 @@ export function StaffView({ game, update }: Props) {
                   return (
                     <li key={c.id} className="elite is-lead" style={{ borderLeftColor: tier.color }}>
                       <span className="elite-name">
-                        <span className="rarity" style={{ color: tier.color }}>{tier.name}</span> {sp.singular}
+                        <span className="rarity" style={{ color: tier.color }}>{tierName(tier.level, sp.aspect)}</span> {sp.singular}
                       </span>
                       <span className="muted small">
                         Level {c.level} · can work on {tasksFor(c.aspect).map((t) => TASK_BY_ID[t].name).join(" or ")}
@@ -143,7 +143,7 @@ export function StaffView({ game, update }: Props) {
           <h3>Employees</h3>
           <p className="muted small">
             Each employee has one specialty and works at level 1 (common), 2 (uncommon) or 3 (rare). Employees at work slowly earn promotions, up to rare.
-            Assign them here or in Work.
+            Hire more in Campus, or change what someone does here.
           </p>
           {game.staff.length === 0 ? (
             <p className="muted small">No employees yet. Hire some above.</p>
@@ -170,7 +170,7 @@ export function StaffView({ game, update }: Props) {
                           <br />
                           <span className="muted small">{BUILDINGS[game.buildings.find((b) => b.id === p.building)?.type ?? "hq"].name}</span>
                         </td>
-                        <td><span className="rarity" style={{ color: tier.color }}>{tier.name}</span></td>
+                        <td><span className="rarity" style={{ color: tier.color }}>{tierName(p.level, p.aspect)}</span></td>
                         <td>
                           <select id={`emp-${p.id}`} value={p.task ?? ""} onChange={(ev) => update((g) => assignEmployee(g, p.id, (ev.target.value || null) as typeof p.task))}>
                             <option value="">Idle</option>

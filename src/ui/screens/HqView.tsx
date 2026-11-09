@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BUILDINGS, BUILDING_ORDER, MAX_PLOTS } from "../../content/buildings";
 import { TASK_BY_ID, TASKS, type TaskId } from "../../content/tasks";
-import { TIERS } from "../../content/aspects";
+import { DEFAULT_SPECIALTY, TIERS, tierName } from "../../content/aspects";
 import {
   buildingUse,
   hireAt,
@@ -11,13 +11,17 @@ import {
   desks,
   landPrice,
   monthlyCosts,
-  totalStaff,
+  posts,
+  pointsPerDay,
+  rates,
+  chipCount,
+  gpuSlots,
   whyNotBuild,
   whyNotBuyLand,
   type GameState,
 } from "../../engine/game";
 import { Campus, type PlotState } from "../components/Campus";
-import { money } from "../format";
+import { flops, money } from "../format";
 
 interface Props {
   game: GameState;
@@ -26,7 +30,7 @@ interface Props {
 }
 
 export function HqView({ game, update, onOpenWork }: Props) {
-  const [selected, setSelected] = useState<number>(0);
+  const [selected, setSelected] = useState<number | null>(null);
   const costs = monthlyCosts(game);
 
   const plots: PlotState[] = Array.from({ length: MAX_PLOTS }, (_, i) => {
@@ -49,38 +53,25 @@ export function HqView({ game, update, onOpenWork }: Props) {
             <h2>{game.companyName}</h2>
           </div>
           <span className="muted small">
-            {game.land} of {MAX_PLOTS} plots owned · click a plot to manage it
+            {game.land} of {MAX_PLOTS} plots owned · click a building to hire, click off it for the overview
           </span>
         </header>
-        <div className="campus-frame">
-          <Campus cols={4} rows={3} plots={plots} selected={selected} onSelect={setSelected} label={`${game.companyName} campus`} />
+        <div className="campus-frame" onClick={(e) => !(e.target as HTMLElement).closest(".cplot") && setSelected(null)}>
+          <Campus cols={4} rows={3} plots={plots} selected={selected} onSelect={(i) => setSelected(i === selected ? null : i)} label={`${game.companyName} campus`} />
         </div>
       </div>
 
       <aside className="hq-side">
-        <Inspector plot={selected} game={game} update={update} onOpenWork={onOpenWork} />
-
-        <section className="side-card">
-          <h3>People</h3>
-          <dl className="rate-list">
-            <div><dt>Employees</dt><dd>{totalStaff(game)}</dd></div>
-            <div><dt>Desks</dt><dd>{desks(game)}</dd></div>
-          </dl>
-          <button className="hq-btn ghost" onClick={onOpenWork}>Team and work →</button>
-        </section>
-
-        <section className="side-card">
-          <h3>Monthly costs</h3>
-          <dl className="rate-list">
-            <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
-            <div><dt>Elite salaries</dt><dd>{money(costs.elites)}</dd></div>
-            <div><dt>Building upkeep</dt><dd>{money(costs.buildings)}</dd></div>
-            {costs.farms > 0 && <div><dt>Server farm upkeep</dt><dd>{money(costs.farms)}</dd></div>}
-            <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
-            {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
-            <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
-          </dl>
-        </section>
+        {selected === null ? (
+          <Overview game={game} costs={costs} onOpenWork={onOpenWork} />
+        ) : (
+          <>
+            <button id="campus-overview" className="link-btn" onClick={() => setSelected(null)}>
+              ← Campus overview
+            </button>
+            <Inspector plot={selected} game={game} update={update} onOpenWork={onOpenWork} />
+          </>
+        )}
       </aside>
     </div>
   );
@@ -192,12 +183,69 @@ function HireForm({ buildingId, roles, game, update }: { buildingId: number; rol
           const why = whyNotHireAt(game, buildingId, task, t.level);
           return (
             <button key={t.level} id={`hire-${t.level}`} className="hq-btn ghost small-btn" style={{ borderColor: t.color }} disabled={!!why} title={why ?? `${money(t.salary)} a month.`} onClick={() => update((g) => hireAt(g, buildingId, task, t.level))}>
-              {t.name} · {money(t.hireCost)}
+              {tierName(t.level, DEFAULT_SPECIALTY[task])} · {money(t.hireCost)}
             </button>
           );
         })}
       </div>
       {whyNotHireAt(game, buildingId, task, 1) && <span className="why small">{whyNotHireAt(game, buildingId, task, 1)}</span>}
     </div>
+  );
+}
+
+/** The whole campus at a glance: people, desks, compute, research and costs. */
+function Overview({ game, costs, onOpenWork }: { game: GameState; costs: ReturnType<typeof monthlyCosts>; onOpenWork: () => void }) {
+  const pts = pointsPerDay(game);
+  const r = rates(game);
+  const byTask = TASKS.map((t) => ({ t, n: game.staff.filter((p) => p.task === t.id).length + game.elites.filter((id) => game.eliteTask[id] === t.id).length })).filter((x) => x.n > 0);
+  const idle = game.staff.filter((p) => p.task === null).length;
+  const fmt = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
+  return (
+    <>
+      <section className="side-card" id="campus-stats">
+        <h3>Campus overview</h3>
+        <dl className="rate-list">
+          <div><dt>Employees</dt><dd>{game.staff.length}{game.elites.length ? ` + ${game.elites.length} elite` : ""}</dd></div>
+          <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length} / {desks(game)}</dd></div>
+          <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
+          <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
+        </dl>
+        <h4 className="sub-head">Who does what</h4>
+        <dl className="rate-list">
+          {byTask.map(({ t, n }) => (
+            <div key={t.id}><dt>{t.name}</dt><dd>{n}</dd></div>
+          ))}
+          {idle > 0 && <div><dt>Idle</dt><dd>{idle}</dd></div>}
+        </dl>
+        <button className="link-btn" onClick={onOpenWork}>Change who does what in Staff →</button>
+      </section>
+
+      <section className="side-card">
+        <h3>Output</h3>
+        <dl className="rate-list">
+          <div><dt>ML research</dt><dd>{fmt(pts.ml)} pts/day</dd></div>
+          <div><dt>Alignment research</dt><dd>{fmt(pts.alignment)} pts/day</dd></div>
+          <div><dt>Data research</dt><dd>{fmt(pts.data)} pts/day</dd></div>
+          <div><dt>Security research</dt><dd>{fmt(pts.security)} pts/day</dd></div>
+          <div><dt>Data gathered</dt><dd>{r.data.toFixed(1)} TB/day</dd></div>
+          <div><dt>Compute</dt><dd>{flops(game.gpus)} ({chipCount(game).toLocaleString("en-US")} GPUs)</dd></div>
+          <div><dt>GPU slots</dt><dd>{chipCount(game).toLocaleString("en-US")} / {gpuSlots(game).toLocaleString("en-US")}</dd></div>
+        </dl>
+      </section>
+
+      <section className="side-card">
+        <h3>Monthly costs</h3>
+        <dl className="rate-list">
+          <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
+          <div><dt>Elite salaries</dt><dd>{money(costs.elites)}</dd></div>
+          <div><dt>Building upkeep</dt><dd>{money(costs.buildings)}</dd></div>
+          {costs.farms > 0 && <div><dt>Data center upkeep</dt><dd>{money(costs.farms)}</dd></div>}
+          {costs.research > 0 && <div><dt>Power for your AI employee</dt><dd>{money(costs.research)}</dd></div>}
+          <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
+          {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
+          <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
+        </dl>
+      </section>
+    </>
   );
 }

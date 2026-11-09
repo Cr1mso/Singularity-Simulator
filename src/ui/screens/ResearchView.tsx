@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ALGORITHM_BY_ID, ALGORITHMS, RARITY_COLORS, type Field } from "../../content/algorithms";
+import { ALGORITHM_BY_ID, ALGORITHMS, LAST_REAL_YEAR, RARITY_COLORS, type Field } from "../../content/algorithms";
 import { MODEL_SIZES } from "../../content/funding";
 import {
   activeAlgorithms,
@@ -11,6 +11,7 @@ import {
   misalignRisk,
   mlLevel,
   paramCap,
+  pointsPerDay,
   prerequisites,
   trackIndex,
   tracksOf,
@@ -40,15 +41,16 @@ export function ResearchView({ game, update }: Props) {
   const [field, setField] = useState<Field>("ml");
   const [picked, setPicked] = useState<string | null>(null);
   const e = effort(game);
+  const perDay = pointsPerDay(game, e);
   const tracks = tracksOf(field);
   const nodes = ALGORITHMS.filter((a) => a.field === field && !a.starting);
   const pos = (id: string) => {
     const a = ALGORITHM_BY_ID[id];
     const row = tracks.findIndex((t) => t.id === a.track);
-    const col = trackIndex(id) - (a.track === "arch" ? 1 : 0); // the transformer is a given, not a node
+    const col = trackIndex(id) - (ALGORITHMS.some((x) => x.track === a.track && x.starting) ? 1 : 0); // starting upgrades aren't shown
     return { x: LABEL_W + col * (NODE_W + GAP_X), y: row * (NODE_H + GAP_Y) };
   };
-  const cols = Math.max(...nodes.map((a) => trackIndex(a.id) - (a.track === "arch" ? 1 : 0))) + 1;
+  const cols = Math.max(...nodes.map((a) => (pos(a.id).x - LABEL_W) / (NODE_W + GAP_X))) + 1;
   const width = LABEL_W + cols * (NODE_W + GAP_X) - GAP_X;
   const height = tracks.length * (NODE_H + GAP_Y) - GAP_Y;
   const active = activeAlgorithms(game);
@@ -77,7 +79,7 @@ export function ResearchView({ game, update }: Props) {
           <button key={f.id} id={`field-${f.id}`} className={`field-btn ${f.id === field ? "is-on" : ""}`} aria-pressed={f.id === field} onClick={() => setField(f.id)}>
             <span className="field-name">{f.name}</span>
             <span className="mono field-points">{Math.floor(game.points[f.id]).toLocaleString("en-US")} pts</span>
-            <span className="small muted">+{e[f.id].toFixed(1)} a day</span>
+            <span className="small muted">+{perDay[f.id] < 10 ? perDay[f.id].toFixed(2) : Math.round(perDay[f.id]).toLocaleString("en-US")} a day</span>
           </button>
         ))}
         <Summary game={game} />
@@ -87,10 +89,30 @@ export function ResearchView({ game, update }: Props) {
         <header className="research-head">
           <h2>{FIELDS.find((f) => f.id === field)!.name}</h2>
           <p className="muted small">
-            {FIELDS.find((f) => f.id === field)!.blurb} Every point of {field === "ml" ? "ML" : field} research effort earns a point a day.
-            {e[field] <= 0 && <span className="why"> Nobody is on this right now: assign people in Work.</span>}
+            {FIELDS.find((f) => f.id === field)!.blurb} Upgrades follow real discoveries in the order they happened; the ones after {LAST_REAL_YEAR} haven't been made yet.
+            Hire more {field === "ml" ? "ML" : field} people in Campus to earn points faster.
+            {e[field] <= 0 && <span className="why"> Nobody is on this right now: hire people for it in Campus.</span>}
           </p>
         </header>
+        {sel ? (
+          <div className="node-detail side-card">
+            <h3>{sel.name} <span className="muted small">{sel.year > LAST_REAL_YEAR ? "· theoretical" : `· ${sel.year}`}</span></h3>
+            <p>{sel.description}</p>
+            <p className="mono small">{describeAlgorithm(sel)}</p>
+            {game.algorithms.includes(sel.id) ? (
+              <p className="good small">{active.includes(sel.id) ? "Researched." : "Researched, and replaced by a higher tier."}</p>
+            ) : (
+              <>
+                <button id="unlock" className="hq-btn" disabled={!!whyNotUnlock(game, sel.id)} onClick={() => update((g) => unlockAlgorithm(g, sel.id))}>
+                  Research · {unlockCost(sel.id).toLocaleString("en-US")} points
+                </button>
+                {whyNotUnlock(game, sel.id) && <span className="why small">{whyNotUnlock(game, sel.id)}</span>}
+              </>
+            )}
+          </div>
+        ) : (
+          <p className="muted small node-hint">Click an upgrade to see what it does and buy it. Each one needs the upgrades connected to it from the left. Green ones you can buy now.</p>
+        )}
         <div className="tree-scroll">
           <div className="tree" style={{ width, height }}>
             <svg className="tree-lines" width={width} height={height} aria-hidden="true">
@@ -125,25 +147,6 @@ export function ResearchView({ game, update }: Props) {
           </div>
         </div>
 
-        {sel ? (
-          <div className="node-detail side-card">
-            <h3>{sel.name}</h3>
-            <p>{sel.description}</p>
-            <p className="mono small">{describeAlgorithm(sel)}</p>
-            {game.algorithms.includes(sel.id) ? (
-              <p className="good small">{active.includes(sel.id) ? "Researched." : "Researched, and replaced by a higher tier."}</p>
-            ) : (
-              <>
-                <button id="unlock" className="hq-btn" disabled={!!whyNotUnlock(game, sel.id)} onClick={() => update((g) => unlockAlgorithm(g, sel.id))}>
-                  Research · {unlockCost(sel.id).toLocaleString("en-US")} points
-                </button>
-                {whyNotUnlock(game, sel.id) && <span className="why small">{whyNotUnlock(game, sel.id)}</span>}
-              </>
-            )}
-          </div>
-        ) : (
-          <p className="muted small node-hint">Pick an upgrade to see what it does. Each one needs the upgrades connected to it from the left.</p>
-        )}
       </section>
     </div>
   );

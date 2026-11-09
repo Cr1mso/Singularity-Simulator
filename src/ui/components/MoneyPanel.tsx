@@ -30,7 +30,7 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
   const runway = runwayMonths(game);
   const released = game.models.filter((m) => m.released);
   const free = Math.max(0, freeGpus(game));
-  const tierCount = TIERS.map((t, i) => ({ name: t.name, salary: t.salary, n: game.staff.filter((p) => p.level === i + 1).length })).filter((t) => t.n > 0);
+  const tierCount = TIERS.map((t, i) => ({ name: ["Entry-level", "Mid-level", "Senior"][i], salary: t.salary, n: game.staff.filter((p) => p.level === i + 1).length })).filter((t) => t.n > 0);
   const jump = (tab: Tab) => {
     goTo(tab);
     onClose();

@@ -7,7 +7,7 @@ import {
   ALGORITHMS,
   BASE_DATA_CAP,
   BASE_PARAM_CAP,
-  upgradeCost,
+  POINTS_PER_EFFORT,
   PAST_CAP_EXPONENT,
   TRACKS,
   TRACK_BY_ID,
@@ -197,7 +197,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 
 export interface GameState {
   startId: string;
@@ -448,7 +448,8 @@ export function createGame(
     eliteTask,
     eliteXp,
     candidates: [],
-    algorithms: ALGORITHMS.filter((a) => a.starting).map((a) => a.id),
+    // everything discovered before the start year, and the transformer for the team that invented it
+    algorithms: ALGORITHMS.filter((a) => a.starting || a.year < Number(start.startDate.slice(0, 4)) || (start.id === "defectors" && a.id === "transformer")).map((a) => a.id),
     models: [],
     deployedModelId: null,
     researchGpus: 0,
@@ -1242,7 +1243,18 @@ export function trackIndex(id: string): number {
 }
 
 export function unlockCost(id: string): number {
-  return upgradeCost(trackIndex(id));
+  return ALGORITHM_BY_ID[id]?.cost ?? 0;
+}
+
+/** Research points earned a day in each field: effort, times upgrades that speed research up. */
+export function pointsPerDay(state: GameState, e = effort(state)): Record<Field, number> {
+  const mult = (f: Field) => activeAlgorithms(state).reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.field === f ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
+  return {
+    ml: e.ml * POINTS_PER_EFFORT * mult("ml"),
+    alignment: e.alignment * POINTS_PER_EFFORT * mult("alignment"),
+    data: e.data * POINTS_PER_EFFORT * mult("data"),
+    security: e.security * POINTS_PER_EFFORT * mult("security"),
+  };
 }
 
 /** What an upgrade needs first: the one before it in its track, plus any it names. */
@@ -1421,7 +1433,6 @@ export function whyNotTrain(state: GameState, plan: TrainingPlan): string | null
   if (plan.gpus < size.minGpus) return `A ${size.name} model needs at least ${size.minGpus.toLocaleString()} GPUs.`;
   if (plan.data <= 0 || plan.data > state.data + 1e-9) return "You don't have that much data.";
   if (plan.passes < 1 || plan.passes > MAX_PASSES) return `Between 1 and ${MAX_PASSES} passes.`;
-  if (!plan.algorithms.includes("transformer")) return "Every run needs the transformer architecture.";
   if (plan.algorithms.some((id) => !state.algorithms.includes(id))) return "You haven't discovered one of those algorithms.";
   if (state.cash < planCost(state, plan)) return "Not enough cash for the power bill.";
   return null;
@@ -2378,7 +2389,8 @@ export function tick(state: GameState): GameState {
   // discoveries
   // research earns points in each field, to spend on upgrades
   next.points = { ...state.points };
-  for (const f of ["ml", "alignment", "data", "security"] as Field[]) next.points[f] = (state.points[f] ?? 0) + e[f];
+  const earned = pointsPerDay(state, e);
+  for (const f of ["ml", "alignment", "data", "security"] as Field[]) next.points[f] = (state.points[f] ?? 0) + earned[f];
 
   // elite staff get better at what they do
   const eliteXp = { ...state.eliteXp };
