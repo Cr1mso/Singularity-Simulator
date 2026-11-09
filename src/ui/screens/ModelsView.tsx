@@ -2,6 +2,9 @@ import { useState } from "react";
 import { FARM_BY_KIND, FARM_SITES, FARMS } from "../../content/farms";
 import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../content/funding";
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
+import { CHIP_GENS, chipGenAt } from "../../content/chips";
+import { TASK_BY_ID } from "../../content/tasks";
+import { SUPERINTELLIGENCE } from "../../content/difficulty";
 import {
   algorithmMult,
   alignLevel,
@@ -13,8 +16,14 @@ import {
   expectedAlignment,
   freeGpus,
   incidentChanceMonthly,
-  researchBoostFor,
-  researchGpusNeeded,
+  aiCopies,
+  aiEffort,
+  aiSkill,
+  AI_TASKS,
+  daysToAscend,
+  gpusForCopies,
+  iqText,
+  setAiTask,
   setResearchGpus,
   stopResearchUse,
   modelDemand,
@@ -40,13 +49,23 @@ import {
   teamBonus,
   visibleRivals,
   whyNotBuyFarm,
-  gpusComing,
+  gpuSlots,
+  slotsComing,
+  chipCount,
+  freeSlots,
+  chipPrice,
+  computePowerPrice,
+  buyGpus,
+  whyNotBuyGpus,
+  oldChips,
+  swapGpus,
+  whyNotSwapGpus,
   whyNotDeploy,
   whyNotTrain,
   type GameState,
   type TrainingPlan,
 } from "../../engine/game";
-import { longDate, money } from "../format";
+import { flops, longDate, money } from "../format";
 
 interface Props {
   game: GameState;
@@ -74,13 +93,14 @@ export function ModelsView({ game, update }: Props) {
   const [dataPick, setDataPick] = useDraft("dataPick"); // null = about 45 days' worth
   const [passes, setPasses] = useDraft("passes");
   const run = game.training;
-  const price = gpuPrice(game.date);
+  const chip = CHIP_GENS[chipGenAt(game.date)];
+  const swapN = Math.min(oldChips(game), Math.max(8, Math.round(chipCount(game) / 4)), Math.floor(game.chipsLeft));
   const maxData = Math.max(1, Math.floor(game.data));
   const free = Math.max(0, freeGpus(game));
   const gpus = Math.max(1, Math.min(free, gpuPick ?? free));
   // Until the player picks, use as much data as fits in about 45 days of training.
   const sizeMult = MODEL_SIZES.find((m) => m.id === size)?.computeMult ?? 1;
-  const data45 = Math.floor((45 * gpus * gpuPower(game.date)) / (sizeMult * passes * GPU_DAYS_PER_TB));
+  const data45 = Math.floor((45 * gpus) / (sizeMult * passes * GPU_DAYS_PER_TB));
   const plan: TrainingPlan = {
     size,
     gpus,
@@ -106,26 +126,66 @@ export function ModelsView({ game, update }: Props) {
         <section className="side-card">
           <h3>Compute and power</h3>
           <dl className="rate-list">
-            <div><dt>GPUs owned</dt><dd>{game.gpus.toLocaleString()}</dd></div>
-            <div><dt>Free GPUs</dt><dd>{free.toLocaleString()}</dd></div>
-            {game.researchGpus > 0 && <div><dt>Helping researchers</dt><dd>{game.researchGpus.toLocaleString()}</dd></div>}
-            {gpusComing(game) > 0 && <div><dt>Being set up</dt><dd>{gpusComing(game).toLocaleString()}</dd></div>}
-            <div><dt>Speed vs a 2017 GPU</dt><dd>{gpuPower(game.date).toFixed(2)}×</dd></div>
-            <div><dt>Price per GPU</dt><dd>{money(price)}</dd></div>
+            <div><dt>Your compute</dt><dd>{flops(game.gpus)}</dd></div>
+            <div><dt>Free compute</dt><dd>{flops(free)}</dd></div>
+            {game.researchGpus > 0 && <div><dt>Running your AI employee</dt><dd>{flops(game.researchGpus)}</dd></div>}
+            <div><dt>GPUs</dt><dd>{chipCount(game).toLocaleString()} in {gpuSlots(game).toLocaleString()} slots</dd></div>
+            {slotsComing(game) > 0 && <div><dt>Slots being built</dt><dd>{slotsComing(game).toLocaleString()}</dd></div>}
             <div><dt>Power from</dt><dd className="plain">{hasOwnPower(game) ? "Your own power plant" : GRID_NAME}</dd></div>
-            <div><dt>Power per GPU-day</dt><dd>${powerPrice(game).toFixed(2)}</dd></div>
+            <div><dt>Power per PFLOPS a day</dt><dd>{money(computePowerPrice(game) * 8)}</dd></div>
           </dl>
-          <h4 className="sub-head">Buy compute</h4>
+
+          <h4 className="sub-head">Buy GPUs from Envy</h4>
+          <p className="small">
+            <strong>{chip.name}</strong> · {chip.tflops.toLocaleString()} TFLOPS · {money(chipPrice(game))} each
+            {game.chipShock > 1.05 && <span className="warn"> (supply shock: ×{game.chipShock.toFixed(1)})</span>}
+            <br />
+            <span className="muted">
+              {Math.floor(game.chipsLeft).toLocaleString()} left on the market · {freeSlots(game).toLocaleString()} free slots
+            </span>
+          </p>
+          <div className="btn-row">
+            {[8, 64, 512, 4096, 32768, 262144].filter((n) => n <= Math.max(8, freeSlots(game)) || n === 8).slice(0, 4).map((n) => {
+              const w = whyNotBuyGpus(game, n);
+              return (
+                <button key={n} id={`buy-gpus-${n}`} className="hq-btn ghost small-btn" disabled={!!w} title={w ?? `${flops(n * chip.power)} for ${money(n * chipPrice(game))}`} onClick={() => update((g) => buyGpus(g, n))}>
+                  +{n.toLocaleString()} · {money(n * chipPrice(game))}
+                </button>
+              );
+            })}
+            {freeSlots(game) > 0 && !whyNotBuyGpus(game, Math.min(freeSlots(game), Math.floor(game.chipsLeft))) && (
+              <button id="buy-gpus-fill" className="hq-btn ghost small-btn" onClick={() => update((g) => buyGpus(g, Math.min(freeSlots(g), Math.floor(g.chipsLeft))))}>
+                Fill all · {money(Math.min(freeSlots(game), Math.floor(game.chipsLeft)) * chipPrice(game))}
+              </button>
+            )}
+          </div>
+          {oldChips(game) > 0 && (
+            <button id="swap-gpus" className="hq-btn ghost small-btn" disabled={!!whyNotSwapGpus(game, swapN)} title={whyNotSwapGpus(game, swapN) ?? "Old GPUs out, new ones in. You get more compute from the same slots."} onClick={() => update((g) => swapGpus(g, swapN))}>
+              Swap {swapN.toLocaleString()} old GPUs for {chip.name}s · {money(swapN * chipPrice(game))}
+            </button>
+          )}
+          {game.chips.length > 0 && (
+            <ul className="farm-list owned chip-list">
+              {[...game.chips].sort((x, y) => y.gen - x.gen).map((c) => (
+                <li key={c.gen}>
+                  <span>{c.count.toLocaleString()} × {CHIP_GENS[c.gen].name}</span>
+                  <span className="muted small">{flops(c.count * CHIP_GENS[c.gen].power)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <h4 className="sub-head">Build data centers</h4>
           <ul className="farm-list">
             {FARMS.map((f) => {
               const w = whyNotBuyFarm(game, f.kind);
               return (
                 <li key={f.kind}>
                   <span>
-                    <strong>{f.name}</strong> · {f.gpus.toLocaleString()} GPUs
+                    <strong>{f.name}</strong> · {f.slots.toLocaleString()} GPU slots
                     <br />
                     <span className="muted small">
-                      {f.days} days to set up · {money(f.upkeep)}/mo upkeep
+                      {f.days} days to build · {money(f.upkeep)}/mo upkeep
                     </span>
                   </span>
                   <button id={`buy-farm-${f.kind}`} className="hq-btn ghost small-btn" disabled={!!w} title={w ?? f.description} onClick={() => update((g) => buyFarm(g, f.kind))}>
@@ -137,7 +197,7 @@ export function ModelsView({ game, update }: Props) {
           </ul>
           {game.farms.length > 0 && (
             <>
-              <h4 className="sub-head">Your server farms</h4>
+              <h4 className="sub-head">Your data centers</h4>
               <ul className="farm-list owned">
                 {game.farms.map((f) => (
                   <li key={f.id}>
@@ -145,13 +205,17 @@ export function ModelsView({ game, update }: Props) {
                       {FARM_BY_KIND[f.kind].name}
                       {f.site !== null && <span className="muted"> · {FARM_SITES[f.site].city}</span>}
                     </span>
-                    <span className={`small ${f.daysLeft ? "warn" : "good"}`}>{f.daysLeft ? `${f.daysLeft} days to go` : `${FARM_BY_KIND[f.kind].gpus.toLocaleString()} GPUs online`}</span>
+                    <span className={`small ${f.daysLeft ? "warn" : "good"}`}>{f.daysLeft ? `${f.daysLeft} days to go` : `${FARM_BY_KIND[f.kind].slots.toLocaleString()} slots`}</span>
                   </li>
                 ))}
               </ul>
             </>
           )}
-          <p className="muted small">Server farms are how you get more GPUs. GPUs get faster and cheaper every year, so the same money buys more later. You pay the power bill when a run starts. Build a Power Plant on your campus to cut it.</p>
+          <p className="muted small">
+            Build data centers, then fill them with Envy GPUs. Envy launches a faster chip about once a year, and each GPU keeps the speed it was made with, so
+            swapping old ones out is how you grow once your slots are full. Envy only sells so many each year. You pay the power bill when a run starts; a Power
+            Plant on your campus cuts it.
+          </p>
         </section>
 
         <section className="side-card">
@@ -159,14 +223,14 @@ export function ModelsView({ game, update }: Props) {
           {run ? (
             <>
               <p>
-                Training <strong>{run.name}</strong>, a {SIZE_NAME[run.plan.size].toLowerCase()} model on {run.plan.gpus.toLocaleString()} GPUs and{" "}
+                Training <strong>{run.name}</strong>, a {SIZE_NAME[run.plan.size].toLowerCase()} model on {flops(run.plan.gpus)} and{" "}
                 {run.plan.data.toLocaleString()} TB of data.
               </p>
               <div className="progress" role="progressbar" aria-valuenow={Math.round((1 - run.daysLeft / run.days) * 100)} aria-valuemin={0} aria-valuemax={100}>
                 <div style={{ width: `${(1 - run.daysLeft / run.days) * 100}%` }} />
               </div>
               <p className="muted small">
-                {Math.ceil(run.daysLeft)} days left. Expected intelligence ~{(run.baseScore * teamBonus(effort(game).training)).toFixed(0)}, {Math.round(run.risk * 100)}% risk of
+                {Math.ceil(run.daysLeft)} days left. Expected intelligence ~{iqText(run.baseScore * teamBonus(effort(game).training))}, {Math.round(run.risk * 100)}% risk of
                 misalignment.
                 {effort(game).training <= 0 && <span className="why"> Paused: nobody is on model training.</span>}
               </p>
@@ -183,16 +247,16 @@ export function ModelsView({ game, update }: Props) {
                       aria-checked={m.id === size}
                       className={`seg-btn ${m.id === size ? "is-on" : ""}`}
                       disabled={game.gpus < m.minGpus}
-                      title={`Needs at least ${m.minGpus.toLocaleString()} GPUs`}
+                      title={`${m.params} parameters. Needs at least ${flops(m.minGpus)} of compute`}
                       onClick={() => setSize(m.id)}
                     >
-                      {m.name}
+                      {m.name} <span className="seg-sub">{m.params}</span>
                     </button>
                   ))}
                 </div>
               </label>
               <label>
-                <span>GPUs <strong>{plan.gpus.toLocaleString()} of {free.toLocaleString()} free</strong></span>
+                <span>Compute <strong>{flops(plan.gpus)} of {flops(free)} free</strong></span>
                 <input id="plan-gpus" type="range" min={1} max={Math.max(1, free)} value={plan.gpus} onChange={(e) => setGpuPick(Number(e.target.value))} />
               </label>
               <label>
@@ -212,7 +276,7 @@ export function ModelsView({ game, update }: Props) {
               <dl className="rate-list plan-summary">
                 <div><dt>Takes</dt><dd>{planDays(game, plan).toLocaleString()} days</dd></div>
                 <div><dt>Power bill</dt><dd>{money(planCost(game, plan))}</dd></div>
-                <div><dt>Expected intelligence</dt><dd>~{estimateScore(game, plan).toFixed(0)}</dd></div>
+                <div><dt>Expected intelligence</dt><dd>~{iqText(estimateScore(game, plan))}</dd></div>
                 <div><dt>Expected alignment</dt><dd>{expectedAlignment(game)}%</dd></div>
                 <div><dt>Misalignment risk</dt><dd className={risk > 0.25 ? "why" : ""}>{Math.round(risk * 100)}%</dd></div>
               </dl>
@@ -227,7 +291,7 @@ export function ModelsView({ game, update }: Props) {
             <div><dt>Algorithm boost</dt><dd>×{algorithmMult(game).toFixed(2)}</dd></div>
             <div><dt>Training team bonus</dt><dd>×{teamBonus(effort(game).training).toFixed(2)}</dd></div>
           </dl>
-          <p className="muted small">Bigger models, more data, more passes, a higher ML level, better algorithms and a skilled training team all raise intelligence. More GPUs just make it faster.</p>
+          <p className="muted small">Bigger models, more data, more passes, a higher ML level, better algorithms and a skilled training team all raise intelligence. More compute just makes it faster.</p>
         </section>
 
         <section className="side-card pv-wide">
@@ -247,16 +311,15 @@ export function ModelsView({ game, update }: Props) {
             </table>
           )}
           <p className="muted small">
-            To release a model, set aside GPUs to serve it. Demand is counted in users: everyone using AI picks a model, and most go to the smartest one, so a
+            To release a model, set aside compute to serve it. Demand is counted in users: everyone using AI picks a model, and most go to the smartest one, so a
             better rival model takes most of your users. Bigger models and features like memory or agents pull more users; smaller models serve far more
-            people per GPU. Each user brings in about 3 cents a day (more with some features), minus the power for your GPUs. Releases also bring more people
+            people per unit of compute. Each user brings in about 3 cents a day (more with some features), minus the power for your compute. Releases also bring more people
             to AI and build your brand. Investors only look at released models. Alignment is the chance a model doesn't do something dangerous in public: the more people use it, the higher it needs to
-            be, and the smarter the model, the worse an incident. Models can also work in your own research, which starts to really help at around 100 to 150
-            intelligence. That takes GPUs too: each researcher uses it as much as 2,000 users, so a bigger model needs more GPUs to help everyone.
+            be, and the smarter the model, the worse an incident. A model can also work for you as an AI employee: it runs as many copies as its compute allows, each as skilled as its intelligence (an average-human model at 100 works like a rare employee). A superintelligence (150) on ML research improves itself until it ascends at 1,000,000.
           </p>
           <p className="muted small">
             {fmtUsers(game.aiUsers * 1e6)} people use AI today, and the number keeps growing.
-            {topRival && ` The smartest rival model is ${topRival.name} from ${topRival.owner}, at intelligence ${topRival.score.toFixed(0)}.`}
+            {topRival && ` The smartest rival model is ${topRival.name} from ${topRival.owner}, at intelligence ${iqText(topRival.score)}.`}
           </p>
         </section>
 
@@ -272,7 +335,7 @@ export function ModelsView({ game, update }: Props) {
                 <tr key={row.key} className={row.mine ? "is-mine" : ""}>
                   <td><span className="swatch" style={{ background: row.color || "var(--signal)" }} />{row.name}</td>
                   <td className="muted small">{row.owner}</td>
-                  <td className="mono">{row.score.toFixed(0)}</td>
+                  <td className="mono">{iqText(row.score)}</td>
                   <td className="mono">{fmtUsers(row.users)}</td>
                 </tr>
               ))}
@@ -293,8 +356,9 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
   const releaseGpus = Math.min(free, typed);
   const why = whyNotRelease(game, m.id, releaseGpus);
   const deployWhy = whyNotDeploy(game, m.id);
-  const researchNeed = researchGpusNeeded(game, m);
-  const researchStep = Math.max(1, Math.round(Math.max(game.researchGpus, researchNeed) / 10));
+  const tenCopies = gpusForCopies(game, m);
+  const researchStep = Math.max(1, Math.round(Math.max(game.researchGpus, tenCopies) / 10));
+  const ascend = daysToAscend(game);
   const step = Math.max(1, Math.round(Math.max(m.serving, need) / 10));
   const profit = modelProfit(game, m);
   return (
@@ -311,7 +375,7 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
           </span>
         )}
       </td>
-      <td className="mono">{m.score.toFixed(0)}</td>
+      <td className="mono">{iqText(m.score)}</td>
       <td className="mono">
         <span className={m.alignment < 40 ? "bad" : m.alignment < 70 ? "warn" : "good"}>{m.alignment}%</span>
         {m.released && (
@@ -329,12 +393,12 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
             {fmtUsers(modelServed(game, m))} of {fmtUsers(demand)} users
             <br />
             <span className="muted">
-              {m.serving} GPUs · need {need} · {fmtUsers(usersPerGpu(game, m))}/GPU
+              {flops(m.serving)} · needs {flops(need)}
             </span>
           </>
         ) : (
           <span className="muted">
-            ~{fmtUsers(demand)} users · {need} GPUs
+            ~{fmtUsers(demand)} users · {flops(need)}
             <br />{(revenuePerUser(m) * 100).toFixed(1)}¢ per user a day
           </span>
         )}
@@ -344,31 +408,38 @@ function ModelRow({ m, game, update }: { m: Model; game: GameState; update: Prop
         {m.released ? (
           <span className="stepper">
             <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
-            <span className="mono small">{m.serving}</span>
+            <span className="mono small">{flops(m.serving)}</span>
             <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
           </span>
         ) : (
           <span className="release-box">
-            <input type="number" min={1} max={Math.max(1, free)} value={pick ?? String(releaseGpus)} aria-label="GPUs to serve it" onChange={(e) => setPick(e.target.value)} />
+            <input type="range" min={1} max={Math.max(1, free)} value={releaseGpus} aria-label="Compute to serve it" onChange={(e) => setPick(e.target.value)} />
             <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus))}>
-              Release on {releaseGpus} GPUs
+              Release on {flops(releaseGpus)}
             </button>
           </span>
         )}
         {game.deployedModelId === m.id ? (
           <span className="research-use">
             <span className="small">
-              Research on <strong className="mono">{game.researchGpus}</strong> GPUs <span className="muted">(needs {researchNeed})</span>
+              AI employee on <strong className="mono">{flops(game.researchGpus)}</strong>: {fmtUsers(aiCopies(game))} copies, +{aiEffort(game).toFixed(1)} effort on
             </span>
+            <select id="ai-task" className="assign-select" value={game.aiTask} onChange={(e) => update((g) => setAiTask(g, e.target.value as typeof g.aiTask))}>
+              {AI_TASKS.map((t) => (
+                <option key={t} value={t}>{TASK_BY_ID[t].name}</option>
+              ))}
+            </select>
             <span className="stepper">
-              <button className="step-btn" aria-label="Fewer research GPUs" disabled={game.researchGpus <= 1} onClick={() => update((g) => setResearchGpus(g, g.researchGpus - researchStep))}>−</button>
-              <button className="step-btn" aria-label="More research GPUs" disabled={free === 0} onClick={() => update((g) => setResearchGpus(g, g.researchGpus + researchStep))}>+</button>
+              <button className="step-btn" aria-label="Fewer GPUs for the AI employee" disabled={game.researchGpus <= 1} onClick={() => update((g) => setResearchGpus(g, g.researchGpus - researchStep))}>−</button>
+              <button className="step-btn" aria-label="More GPUs for the AI employee" disabled={free === 0} onClick={() => update((g) => setResearchGpus(g, g.researchGpus + researchStep))}>+</button>
             </span>
             <button className="link-btn" onClick={() => update(stopResearchUse)}>Stop</button>
+            {ascend !== null && <span className="small good">Improving itself: ascends in about {ascend.toLocaleString()} days at this rate</span>}
+            {m.score >= SUPERINTELLIGENCE && game.aiTask !== "ml" && <span className="small warn">Put it on ML research to let it improve itself.</span>}
           </span>
         ) : (
-          <button className="hq-btn ghost" disabled={!!deployWhy} title={deployWhy ?? `Let it help your researchers. It needs ${researchNeed} GPUs to help all of them.`} onClick={() => update((g) => deployModel(g, m.id))}>
-            Use in research on {Math.min(free + game.researchGpus, researchNeed)} GPUs · {researchBoostFor(m.score) > 0 ? `+${Math.round(researchBoostFor(m.score) * 100)}%` : "too weak to help yet"}
+          <button className="hq-btn ghost" disabled={!!deployWhy} title={deployWhy ?? "Run copies of it as an AI employee. Each copy works at a skill set by its intelligence."} onClick={() => update((g) => deployModel(g, m.id))}>
+            Put to work on {flops(Math.min(free + game.researchGpus, tenCopies))} · skill {aiSkill(m).toFixed(aiSkill(m) < 1 ? 2 : 1)} per copy
           </button>
         )}
       </td>

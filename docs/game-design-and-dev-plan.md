@@ -6,7 +6,7 @@
 
 ## 1. The pitch
 
-It's 2017. Moodol, the search engine giant, has just published the transformer architecture. You run a tiny AI research lab and you see what it means before almost anyone else does. Over the next decade or so (in game time) you raise money, hire researchers, buy GPUs, ship models, fight off rivals and regulators, and race toward superintelligence.
+It's 2017. Infini, the search engine giant, has just published the transformer architecture. You run a tiny AI research lab and you see what it means before almost anyone else does. Over the next decade or so (in game time) you raise money, hire researchers, buy GPUs, ship models, fight off rivals and regulators, and race toward superintelligence.
 
 **You win by building an aligned ASI.** You lose if someone else gets there first, if your own ASI is misaligned, if the government seizes you, or if you go broke.
 
@@ -130,7 +130,7 @@ AI-controlled labs, each with a personality that drives their behaviour. They ha
 
 | Lab | Personality |
 |---|---|
-| **Moodol** | The search giant that invented the transformer. Huge cash and compute, slow and bureaucratic at first, then wakes up. |
+| **Infini** | The search giant that invented the transformer. Huge cash and compute, slow and bureaucratic at first, then wakes up. |
 | **Helix Social** | Social media giant. Releases open-weights models to commoditize the field. Aggressive talent poaching. |
 | **Vantage Labs** | Fast-moving startup backed by a cloud giant. Hype-driven, ships quickly, cuts safety corners. |
 | **Meridian AI** | Safety-focused lab. Slow but careful. A potential ally or partner. |
@@ -230,7 +230,7 @@ Some techs are dual-use. Some unlock new products (chatbot, coding assistant, en
 ## 8. Open questions and suggestions
 
 ### 8.1 Legal and platform
-- **Fictional companies only.** Keep rivals clearly original. "Moodol" is fine as a parody-ish name, but avoid logos, colors or slogans that copy real companies. No real people (CEOs, politicians) by name or likeness.
+- **Fictional companies only.** Keep rivals clearly original. "Infini" is fine as a parody-ish name, but avoid logos, colors or slogans that copy real companies. No real people (CEOs, politicians) by name or likeness.
 - **Real countries?** Using real governments (especially "a foreign state-backed lab" from a real country) may cause store-review or regional-sales issues. Suggest fictional nations/blocs, or keep it vague ("a rival superpower").
 - **Bribery and espionage content.** Fine for app stores, but probably puts us at a 12+/Teen age rating. Fill out the rating questionnaires (IARC covers Google Play; Apple and Steam have their own) honestly.
 - **Trademark search** on the game's name before spending money on branding.

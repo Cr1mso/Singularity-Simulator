@@ -1,8 +1,8 @@
 import type React from "react";
 import { BUILDINGS } from "../../content/buildings";
 import type { Rival } from "../../content/rivals";
-import { poach, poachChance, poachCost, raceProgress, rivalModel, whyNotPoach, type GameState } from "../../engine/game";
-import { money } from "../format";
+import { ascendDate, iqText, poach, poachChance, poachCost, rivalModel, whyNotPoach, type GameState } from "../../engine/game";
+import { longDate, money } from "../format";
 import type { ArtType } from "../components/BuildingArt";
 import { Campus, type PlotState } from "../components/Campus";
 
@@ -32,11 +32,18 @@ export function RivalView({ rival, game, update, onBack }: { rival: Rival; game:
         <p className="rival-tag">{rival.tagline}</p>
         <p className="rival-desc">{rival.description}</p>
         <p className="rival-model">
-          Best model: <strong>{model.name}</strong> · intelligence <span className="mono">{model.score.toFixed(0)}</span>
+          Best model: <strong>{model.name}</strong> · intelligence <span className="mono">{iqText(model.score)}</span>
         </p>
-        {rival.id === "moodol" && (
+        {rival.founder && <p className="rival-model">Led by <strong>{rival.founder}</strong></p>}
+        {rival.id === game.race.lead && (
           <p className="rival-model">
-            Progress to superintelligence: <strong className="mono">{Math.round(raceProgress(game) * 100)}%</strong>
+            {game.date < game.race.siDate ? (
+              <>The lab you're racing. Superintelligence is intelligence 150; when its AI ascends at 1,000,000, you lose.</>
+            ) : (
+              <>
+                It has a superintelligence that is improving itself. It ascends on about <strong>{longDate(ascendDate(game))}</strong> unless you get there first.
+              </>
+            )}
           </p>
         )}
         <div className="poach">

@@ -12,7 +12,7 @@ import {
   setServing,
   type GameState,
 } from "../../engine/game";
-import { money } from "../format";
+import { flops, money } from "../format";
 
 type Tab = "hq" | "staff" | "models";
 
@@ -65,12 +65,12 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
                     <span className="mono good">+{money(modelRevenue(game, m) * 30)}</span>
                   </div>
                   <div className="money-row sub">
-                    <span className="muted small">Power for serving GPUs</span>
+                    <span className="muted small">Power for its serving compute</span>
                     <span className="mono bad">−{money(servingPower(game, m) * 30)}</span>
                   </div>
                   <div className="money-row sub">
                     <span className="small">
-                      Serving on <strong className="mono">{m.serving}</strong> GPUs <span className="muted">(needs {need} for all its users)</span>
+                      Serving on <strong className="mono">{flops(m.serving)}</strong> <span className="muted">(needs {flops(need)} for all its users)</span>
                     </span>
                     <span className="stepper">
                       <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>

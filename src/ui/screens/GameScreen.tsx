@@ -7,9 +7,9 @@ import { ELITE_BY_ID } from "../../content/elites";
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { playSfx } from "../audio";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
-import { DIFFICULTY_BY_ID, type DifficultyId } from "../../content/difficulty";
+import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { raceLeader, rivalModel, iqText, bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
@@ -47,7 +47,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || !!game.gameOver;
+  const popup = game.popups[0] ?? null;
+  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || !!popup || !!game.gameOver;
   const running = !paused && !blocked;
 
   // Autosave (unless turned off in Settings): after every action you take, at the start of each game
@@ -260,7 +261,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
             </dd>
           </div>
           <div title="Employees, including elite staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-          <div title="Your best model's intelligence"><dt>Best model</dt><dd>{best ? best.score.toFixed(0) : "None"}</dd></div>
+          <div title="Your best model's intelligence"><dt>Best model</dt><dd>{best ? iqText(best.score) : "None"}</dd></div>
           <div title="Profit per month at today's rate: model income minus power, salaries, upkeep and overhead">
             <dt>
               Profit
@@ -273,7 +274,10 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
           <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
           <div title="Government scrutiny, 0–100"><dt>Scrutiny</dt><dd>{game.scrutiny}</dd></div>
           <div title="How much of the company you own"><dt>You own</dt><dd className={founderStake(game) < 0.5 ? "warn" : ""}>{pctText(founderStake(game))}</dd></div>
-          <div title="How close Moodol is to superintelligence"><dt>Moodol</dt><dd className={raceProgress(game) > 0.75 ? "bad" : raceProgress(game) > 0.5 ? "warn" : ""}>{Math.round(raceProgress(game) * 100)}%</dd></div>
+          <div title={`Smartest model at ${raceLeader(game).name}, the lab leading the race. Superintelligence is 150; ascension is 1,000,000.`}>
+            <dt>{raceLeader(game).name}</dt>
+            <dd className={toIq(rivalModel(game, raceLeader(game)).score) > 120 ? "bad" : toIq(rivalModel(game, raceLeader(game)).score) > 80 ? "warn" : ""}>{iqText(rivalModel(game, raceLeader(game)).score)}</dd>
+          </div>
         </dl>
         <div className="clock">
           <span className={`clock-date mono ${running ? "" : "is-paused"}`}>{longDate(game.date)}</span>
@@ -300,6 +304,18 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart }: P
         </div>
       </header>
 
+      {popup && !game.gameOver && !briefingOpen && (
+        <div className="modal-scrim">
+          <section className={`modal popup popup-${popup.kind}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
+            <p className="eyebrow">{popup.kind === "chip" ? "Envy" : "World news"} · {longDate(game.date)}</p>
+            <h2 id="popup-title">{popup.title}</h2>
+            <p>{popup.text}</p>
+            <button id="popup-ok" className="primary-btn" autoFocus onClick={() => setGame((g) => ({ ...g, popups: g.popups.slice(1) }))}>
+              {popup.kind === "chip" ? "Noted" : "Understood"}
+            </button>
+          </section>
+        </div>
+      )}
       {game.gameOver && (
         <div className="modal-scrim">
           <section className="modal briefing" role="dialog" aria-modal="true" aria-labelledby="over-title">

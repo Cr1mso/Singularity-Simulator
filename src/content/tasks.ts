@@ -1,7 +1,7 @@
 // The kinds of work your people can do. Basic employees can do any of them; elite staff only
 // the ones in their skill set.
 
-export type TaskId = "ml" | "alignment" | "data" | "training" | "pr" | "fundraising" | "recruiting";
+export type TaskId = "ml" | "alignment" | "data" | "training" | "security" | "pr" | "fundraising" | "recruiting";
 
 export interface TaskDef {
   id: TaskId;
@@ -14,6 +14,7 @@ export const TASKS: TaskDef[] = [
   { id: "data", name: "Data gathering", description: "Collects, cleans and licenses training data. Models trained on more data score higher." },
   { id: "training", name: "Model training", description: "Runs your training runs. No one on it means no training. Skilled people squeeze more out of each run." },
   { id: "alignment", name: "Alignment research", description: "Makes models do what you meant. Early on, it keeps public releases from blowing up. Later, it decides whether the singularity goes well." },
+  { id: "security", name: "Security", description: "Guards your models, data and systems. Once AI reaches superintelligence, rival labs use theirs to sabotage you, and security is what stops it." },
   { id: "pr", name: "Public relations", description: "Builds hype, which raises what investors will pay." },
   { id: "fundraising", name: "Fundraising", description: "Pitches investors. You need someone on it to sign a term sheet, and good pitchers get better terms and close faster." },
   { id: "recruiting", name: "Recruiting", description: "Finds new people to hire, now and then an elite. Only elite staff with networking can do it." },

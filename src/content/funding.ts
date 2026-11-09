@@ -1,19 +1,19 @@
-// Investment rounds, in order. Investors want to see a model at least as good as `minScore`.
+// Investment rounds, in order. Investors want to see a released model at least as smart as `minIq`.
 
 export interface FundingRound {
   name: string;
-  minScore: number; // best model capability score needed
-  baseValuation: number; // company valuation at exactly minScore and 50 hype
+  minIq: number; // intelligence of the best released model needed
+  baseValuation: number; // company valuation at exactly minIq and 50 hype
   stake: number; // fraction of the company investors buy
   closeDays: number; // due diligence time before the money arrives
 }
 
 export const ROUNDS: FundingRound[] = [
-  { name: "Seed round", minScore: 15, baseValuation: 12_000_000, stake: 0.15, closeDays: 30 },
-  { name: "Series A", minScore: 80, baseValuation: 120_000_000, stake: 0.2, closeDays: 45 },
-  { name: "Series B", minScore: 250, baseValuation: 800_000_000, stake: 0.18, closeDays: 60 },
-  { name: "Series C", minScore: 1000, baseValuation: 5_000_000_000, stake: 0.15, closeDays: 60 },
-  { name: "Series D", minScore: 4000, baseValuation: 30_000_000_000, stake: 0.12, closeDays: 75 },
+  { name: "Seed round", minIq: 6, baseValuation: 12_000_000, stake: 0.15, closeDays: 30 },
+  { name: "Series A", minIq: 12, baseValuation: 120_000_000, stake: 0.2, closeDays: 45 },
+  { name: "Series B", minIq: 18, baseValuation: 800_000_000, stake: 0.18, closeDays: 60 },
+  { name: "Series C", minIq: 30, baseValuation: 5_000_000_000, stake: 0.15, closeDays: 60 },
+  { name: "Series D", minIq: 50, baseValuation: 30_000_000_000, stake: 0.12, closeDays: 75 },
 ];
 
 // Compute economics.
@@ -26,6 +26,7 @@ export const OWN_POWER_DISCOUNT = 0.6; // with your own power plant
 export interface ModelSize {
   id: string;
   name: string;
+  params: string; // parameter count, for display
   computeMult: number; // compute per TB relative to Small
   minGpus: number;
   usersPerGpu: number;
@@ -33,15 +34,17 @@ export interface ModelSize {
 }
 
 export const MODEL_SIZES: ModelSize[] = [
-  // usersPerGpu: people one 2017 GPU can serve in a day. demandMult: bigger models feel better to use.
-  { id: "s", name: "Small", computeMult: 1, minGpus: 1, usersPerGpu: 4000, demandMult: 0.6 },
-  { id: "m", name: "Medium", computeMult: 4, minGpus: 32, usersPerGpu: 2000, demandMult: 0.8 },
-  { id: "l", name: "Large", computeMult: 16, minGpus: 256, usersPerGpu: 900, demandMult: 1 },
-  { id: "xl", name: "Huge", computeMult: 64, minGpus: 2048, usersPerGpu: 350, demandMult: 1.15 },
-  { id: "xxl", name: "Giant", computeMult: 256, minGpus: 16384, usersPerGpu: 120, demandMult: 1.3 },
+  // Sizes follow real parameter counts. usersPerGpu: people one unit of compute (a 2017 GPU) can serve in a day.
+  // demandMult: bigger models feel better to use. Compute per TB is close to real training runs
+  // (a GPT-3-sized run on 1.2 TB is about 50,000 GPU-days; a GPT-4-sized one far more).
+  { id: "s", name: "Small", params: "100M", computeMult: 1, minGpus: 1, usersPerGpu: 100_000, demandMult: 0.6 },
+  { id: "m", name: "Medium", params: "1B", computeMult: 10, minGpus: 32, usersPerGpu: 20_000, demandMult: 0.8 },
+  { id: "l", name: "Large", params: "10B", computeMult: 100, minGpus: 512, usersPerGpu: 4_000, demandMult: 1 },
+  { id: "xl", name: "Huge", params: "100B", computeMult: 1_000, minGpus: 8_192, usersPerGpu: 800, demandMult: 1.15 },
+  { id: "xxl", name: "Giant", params: "1T", computeMult: 10_000, minGpus: 65_536, usersPerGpu: 120, demandMult: 1.3 },
 ];
 
-export const GPU_DAYS_PER_TB = 25; // 2017-GPU-days to pass one TB through a Small model once
+export const GPU_DAYS_PER_TB = 40; // 2017-GPU-days to pass one TB (about 250 billion tokens) through a Small model once
 export const MAX_PASSES = 4; // how many times a run can go over its data
 
 /** Incidents: daily chance ≈ users served (GPUs) × (1 − alignment)² × this. */

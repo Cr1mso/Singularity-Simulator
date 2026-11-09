@@ -1,6 +1,6 @@
 import { ROUNDS } from "../../content/funding";
 import { IPO_DAYS, IPO_STAKE } from "../../content/funding";
-import {
+import { iqText,
   acceptOffer,
   bestModel,
   currentOffer,
@@ -92,7 +92,7 @@ export function FundingView({ game, update }: Props) {
           </ul>
           <p className="muted small">
             Elite staff take stock from the pool when they join. Funding rounds and the IPO issue new shares, so everyone's slice shrinks. Total raised:{" "}
-            {money(total)}. Best released intelligence: {best ? best.score.toFixed(0) : "none"}.
+            {money(total)}. Best released intelligence: {best ? iqText(best.score) : "none"}.
           </p>
           <button id="grow-pool" className="hq-btn ghost" disabled={!!whyNotGrowPool(game)} onClick={() => update(growPool)}>
             Grow the stock pool by 5%
@@ -143,7 +143,7 @@ export function FundingView({ game, update }: Props) {
               return (
                 <li key={r.name} className={state}>
                   <span className="board-name">{r.name}</span>
-                  <span className="small muted">Needs a released model with intelligence {r.minScore}+</span>
+                  <span className="small muted">Needs a released model with intelligence {r.minIq}+</span>
                   <span className="small">
                     {done ? `Raised ${money(done.amount)} on ${longDate(done.date)}` : i === game.fundingStage ? "Next" : `~${Math.round(r.stake * 100)}% stake`}
                   </span>

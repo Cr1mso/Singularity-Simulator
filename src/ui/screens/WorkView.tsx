@@ -8,7 +8,7 @@ import {
   alignLevel,
   buildingBonus,
   canWorkOn,
-  deployBoost,
+  aiEffort,
   effort,
   eliteContribution,
   mlLevel,
@@ -31,7 +31,7 @@ const firstName = (id: string) => ELITE_BY_ID[id].name.replace(/^Dr\. /, "").spl
 export function WorkView({ game, update, goTo }: Props) {
   const e = effort(game);
   const r = rates(game);
-  const boost = deployBoost(game);
+  const ai = game.models.find((m) => m.id === game.deployedModelId);
   const idle = game.staff.filter((p) => p.task === null).length;
 
   return (
@@ -130,7 +130,7 @@ export function WorkView({ game, update, goTo }: Props) {
                 )}
               </div>
               {bonus > 1 && <p className="small good">Buildings: +{pct(bonus - 1)} effort</p>}
-              {boost > 1 && (t.id === "ml" || t.id === "alignment" || t.id === "data") && <p className="small good">Your deployed model: +{pct(boost - 1)} effort</p>}
+              {ai && game.aiTask === t.id && <p className="small good">AI employee {ai.name}: +{aiEffort(game).toFixed(1)} effort</p>}
               <TaskDetail task={t.id} game={game} r={r} goTo={goTo} />
             </section>
           );

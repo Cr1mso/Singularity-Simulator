@@ -34,8 +34,9 @@ import {
   IPO_DAYS,
 } from "../content/funding";
 import { POSITION_BY_ID, POSITIONS, type Position } from "../content/positions";
-import { RIVALS, type Rival } from "../content/rivals";
-import { FARM_BY_KIND, FARM_SITES, type FarmKind } from "../content/farms";
+import { RIVAL_BY_ID, RIVALS, type Rival } from "../content/rivals";
+import { FARM_BY_KIND, FARM_SITES, FARMS, type FarmKind } from "../content/farms";
+import { CHIP_GENS, chipGenAt } from "../content/chips";
 import {
   DIFFICULTY_BY_ID,
   RACE_EVENTS,
@@ -43,6 +44,11 @@ import {
   RACE_START_DATE,
   RACE_START_SCORE,
   SUPERINTELLIGENCE,
+  ASCENSION,
+  ASCEND_DAYS,
+  frontierIq,
+  fromIq,
+  toIq,
   type DifficultyId,
 } from "../content/difficulty";
 import type { StartCondition } from "../content/starts";
@@ -115,6 +121,19 @@ export interface Farm {
   daysLeft: number;
 }
 
+/** GPUs of one Envy generation that you own. */
+export interface ChipBatch {
+  gen: number; // index into CHIP_GENS
+  count: number;
+}
+
+/** A box that pops up in the middle of the screen: chip launches and world events. */
+export interface Popup {
+  title: string;
+  text: string;
+  kind: "chip" | "event";
+}
+
 /** One line of the cap table. */
 export interface Owner {
   id: string; // "founder", "pool", "public", "elite:<id>" or "round:<n>"
@@ -135,7 +154,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 export interface GameState {
   startId: string;
@@ -165,15 +184,21 @@ export interface GameState {
   candidates: Candidate[]; // people your recruiters have found
   algorithms: string[]; // discovered algorithm ids, in order of discovery
   models: Model[]; // newest first
-  deployedModelId: number | null; // model helping your own researchers
-  researchGpus: number; // GPUs running it for them
+  deployedModelId: number | null; // your model working as an AI employee
+  researchGpus: number; // GPUs running copies of it
+  aiTask: TaskId; // what your AI employee works on
+  rivalDates: Record<string, string>; // when labs that appear by events (not by date) entered the race
   training: TrainingRun | null;
   fundingStage: number; // index into ROUNDS of the next round
   raising: Raise | null;
   owners: Owner[]; // who owns the company; shares add up to 1
   ipo: { daysLeft: number; amount: number; valuation: number } | null; // roadshow in progress
   isPublic: boolean;
-  farms: Farm[]; // server farms you've bought
+  farms: Farm[]; // data centers you've built
+  chips: ChipBatch[]; // GPUs installed in them, by Envy generation
+  chipsLeft: number; // Envy GPUs still on the market for you until the next launch
+  chipShock: number; // price multiplier from supply shocks; 1 is normal
+  popups: Popup[]; // boxes waiting to be shown, oldest first
   raised: { round: number; amount: number; valuation: number; date: string }[];
   news: NewsItem[]; // newest first
   hq: StartCondition["hq"];
@@ -183,10 +208,11 @@ export interface GameState {
   poachReady: Record<string, string>; // rival id -> date you can try poaching from them again
 }
 
-/** The AI race: when Moodol will reach superintelligence. */
+/** The AI race: when Infini will reach superintelligence. */
 export interface Race {
   difficulty: DifficultyId;
-  siDate: string; // when Moodol gets there, as things stand; moves with random events
+  siDate: string; // when the leading rival lab gets there, as things stand; moves with random events
+  lead: string; // the leading rival's id
   milestones: number; // how many RACE_MILESTONES have been announced
 }
 
@@ -210,6 +236,12 @@ function rand(seed: number): [number, number] {
   return [((t ^ (t >>> 14)) >>> 0) / 4294967296, (seed + 0x6d2b79f5) | 0];
 }
 
+/** Intelligence on the IQ scale, as text: "7.4", "112", "25,000". */
+export function iqText(raw: number): string {
+  const iq = toIq(raw);
+  return iq < 10 ? iq.toFixed(1) : Math.round(iq).toLocaleString("en-US");
+}
+
 function addNews(state: GameState, text: string): NewsItem[] {
   return [{ date: state.date, text }, ...state.news].slice(0, 30);
 }
@@ -219,7 +251,7 @@ function perkTotal(state: GameState, key: keyof Perk): number {
 }
 
 function emptyAssign(): Assignments {
-  return { ml: 0, alignment: 0, data: 0, training: 0, pr: 0, fundraising: 0, recruiting: 0 };
+  return { ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0 };
 }
 
 function mapTasks<T>(fn: (t: TaskId) => T): Record<TaskId, T> {
@@ -237,33 +269,71 @@ export function visibleRivals(state: GameState): Rival[] {
 }
 
 function rivalAppeared(state: GameState, r: Rival, date: string): boolean {
-  return r.appearsAt !== undefined ? raceTime(state, date) >= r.appearsAt : r.appearsOn <= date;
+  if (r.appearsAtIq !== undefined) return (state.rivalDates[r.id] ?? "9999") <= date;
+  return r.appearsOn <= date;
+}
+
+/** The rival lab you're racing: Humane in Silicon Startup, Infini otherwise. */
+export function leadRival(state: GameState): Rival {
+  return RIVAL_BY_ID[state.race.lead] ?? RIVALS[0];
+}
+
+/** The lab ahead in the race right now: the lead rival once it exists, before that Infini. */
+export function raceLeader(state: GameState): Rival {
+  const lead = leadRival(state);
+  return rivalAppeared(state, lead, state.date) ? lead : RIVALS[0];
+}
+
+/** When the lead rival's superintelligence will have improved itself all the way to ascension. */
+export function ascendDate(state: GameState): string {
+  return addDays(state.race.siDate, ASCEND_DAYS);
 }
 
 // ---------- The AI race ----------
 
-/** Share of calendar time from mid-2017 to Moodol's superintelligence date, 0–1. */
+/** Share of calendar time from mid-2017 to Infini's superintelligence date, 0–1. */
 function raceTime(state: GameState, date = state.date): number {
   const total = yearsBetween(RACE_START_DATE, state.race.siDate);
   return Math.max(0, Math.min(1, yearsBetween(RACE_START_DATE, date) / total));
 }
 
-/** How far Moodol is toward superintelligence, 0–1 (in orders of magnitude of intelligence). Progress speeds up over time. */
+/** How far Infini is toward superintelligence, 0–1 (in orders of magnitude of intelligence). Progress speeds up over time. */
 export function raceProgress(state: GameState, date = state.date): number {
   return raceTime(state, date) ** 1.3;
 }
 
 function rivalStrength(state: GameState, r: Rival): number {
-  if (!r.model.catchUp) return r.model.strength;
-  const from = r.appearsAt !== undefined ? null : r.appearsOn;
-  const years = from ? Math.max(0, yearsBetween(from, state.date)) : Math.max(0, (raceTime(state) - (r.appearsAt ?? 0)) * yearsBetween(RACE_START_DATE, state.race.siDate));
-  return Math.min(0.98, r.model.strength + r.model.catchUp * years);
+  if (r.id === state.race.lead) return 1;
+  const base = r.id === "infini" ? 0.97 : r.model.strength;
+  if (!r.model.catchUp) return base;
+  const from = state.rivalDates[r.id] ?? r.appearsOn;
+  return Math.min(0.96, base + r.model.catchUp * Math.max(0, yearsBetween(from, state.date)));
 }
 
+// Raw capability grows this much per day once a superintelligence improves itself (about 18 months to ascension).
+const SELF_IMPROVE_RATE = Math.log(ASCENSION / SUPERINTELLIGENCE) / ASCEND_DAYS;
+
+/** A rival lab's best model. Raw capability; the lead rival goes exponential after its superintelligence date. */
 export function rivalModel(state: GameState, rival: Rival): { name: string; score: number } {
   const years = Math.max(0, yearsBetween(RACE_START_DATE, state.date));
-  const q = raceProgress(state) * rivalStrength(state, rival);
-  return { name: `${rival.model.name}-${1 + Math.floor(years)}`, score: RACE_START_SCORE * (SUPERINTELLIGENCE / RACE_START_SCORE) ** q };
+  let score = fromIq(frontierIq(raceTime(state)) * rivalStrength(state, rival) ** 1.5);
+  if (rival.id === state.race.lead && state.date > state.race.siDate) {
+    const days = yearsBetween(state.race.siDate, state.date) * 365.25;
+    score = SUPERINTELLIGENCE * Math.exp(SELF_IMPROVE_RATE * days);
+  }
+  return { name: `${rival.model.name}-${1 + Math.floor(years)}`, score };
+}
+
+/** Smartest released model anywhere, yours or a rival's (raw). */
+export function bestReleasedAnywhere(state: GameState): number {
+  const mine = bestModel(state, true)?.score ?? 0;
+  return Math.max(mine, ...visibleRivals(state).map((r) => rivalModel(state, r).score));
+}
+
+/** Early, mid or late game, by the smartest released model anywhere. */
+export function gameStage(state: GameState): "early" | "mid" | "late" {
+  const iq = toIq(bestReleasedAnywhere(state));
+  return iq < 30 ? "early" : iq < 90 ? "mid" : "late";
 }
 
 export function siDifficulty(state: GameState) {
@@ -307,7 +377,7 @@ export function createGame(
     seed,
     cash: start.cash,
     overhead: start.overhead,
-    gpus: start.gpus,
+    gpus: start.gpus * CHIP_GENS[chipGenAt(start.startDate)].power,
     publicTrust: start.publicTrust,
     scrutiny: start.scrutiny,
     hype: 10,
@@ -329,18 +399,24 @@ export function createGame(
     models: [],
     deployedModelId: null,
     researchGpus: 0,
+    aiTask: "ml",
+    rivalDates: {},
     training: null,
     fundingStage: start.fundingStage ?? 0,
     raising: null,
     owners: startingOwners(start, founderName),
     ipo: null,
     isPublic: false,
-    farms: [],
+    farms: startFarms(start.gpus),
+    chips: [{ gen: chipGenAt(start.startDate), count: start.gpus }],
+    chipsLeft: marketShare(chipGenAt(start.startDate)),
+    chipShock: 1,
+    popups: [],
     raised: [],
     news: [],
     hq: start.hq,
     objectivesDone: [],
-    race: { difficulty, siDate, milestones: 0 },
+    race: { difficulty, siDate, milestones: 0, lead: start.leadRival ?? "infini" },
     gameOver: null,
     poachReady: {},
   };
@@ -372,6 +448,12 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
   } catch {
     return null;
   }
+}
+
+/** The data center a start comes with: the smallest one that holds its GPUs. */
+function startFarms(gpus: number): Farm[] {
+  const def = FARMS.find((f) => f.slots >= gpus) ?? FARMS[FARMS.length - 1];
+  return [{ id: 1, kind: def.kind, site: def.slots >= 1024 ? 0 : null, daysLeft: 0 }];
 }
 
 function startingOwners(start: StartCondition, founderName: string): Owner[] {
@@ -589,6 +671,8 @@ export function levelPerkText(state: GameState, task: TaskId): string {
       return `Investor offers +${pct(p.valuation)}.`;
     case "recruiting":
       return `+${pct(p.recruit)} chance of finding someone, and better odds of uncommon and rare finds.`;
+    case "security":
+      return `Blocks ${Math.round(securityDefense(state) * 100)}% of sabotage attempts at today's effort.`;
   }
 }
 
@@ -607,62 +691,69 @@ export function expectedAlignment(state: GameState): number {
 
 // ---------- Internal deployment ----------
 
-/** Extra research speed a model of this intelligence gives: nothing much below 100, then more and more useful. */
-export function researchBoostFor(intelligence: number): number {
-  return Math.min(9, Math.max(0, (intelligence - 100) / 200) ** 1.3);
+// ---------- AI employees ----------
+// A model you own can work as an employee. It runs on your own GPUs: every copy needs as much compute as
+// AI_USERS_EACH ordinary users, and each copy works at a skill set by its intelligence (an average-human
+// model is about as good as a rare employee). More GPUs, more copies.
+const AI_USERS_EACH = 500_000;
+/** Tasks an AI employee can take on. */
+export const AI_TASKS: TaskId[] = ["ml", "alignment", "data", "training", "security"];
+
+/** How good one copy of a model is at a job: 3 at intelligence 100, like a rare employee. */
+export function aiSkill(m: Model): number {
+  return 3 * (toIq(m.score) / 100) ** 2;
 }
 
-// A model helping your researchers runs on your own GPUs. Each researcher leans on it as hard as
-// RESEARCH_USERS_EACH ordinary users, so bigger models need far more GPUs to give everyone access.
-const RESEARCH_USERS_EACH = 2_000;
-
-/** People working on ML research, data or alignment: the ones a deployed model helps. */
-export function researchers(state: GameState): number {
-  const research = (t: TaskId | null) => t === "ml" || t === "alignment" || t === "data";
-  return state.staff.filter((p) => research(p.task)).length + state.elites.filter((id) => research(state.eliteTask[id] ?? null)).length;
-}
-
-/** GPUs a model needs to help all of your researchers at full speed. */
-export function researchGpusNeeded(state: GameState, m: Model): number {
-  return Math.max(1, Math.ceil((Math.max(1, researchers(state)) * RESEARCH_USERS_EACH) / usersPerGpu(state, m)));
-}
-
-/** How much your deployed model speeds up research, data and alignment work. Short on GPUs, it helps less. */
-export function deployBoost(state: GameState): number {
+/** Copies of your AI employee running on its GPUs. */
+export function aiCopies(state: GameState): number {
   const m = state.models.find((x) => x.id === state.deployedModelId);
-  if (!m) return 1;
-  return 1 + researchBoostFor(m.score) * Math.min(1, state.researchGpus / researchGpusNeeded(state, m));
+  return m ? (state.researchGpus * usersPerGpu(state, m)) / AI_USERS_EACH : 0;
+}
+
+/** Effort your AI employee adds to its task each day. */
+export function aiEffort(state: GameState): number {
+  const m = state.models.find((x) => x.id === state.deployedModelId);
+  return m ? aiCopies(state) * aiSkill(m) : 0;
+}
+
+/** GPUs that run about ten copies of a model. */
+export function gpusForCopies(state: GameState, m: Model, copies = 10): number {
+  return Math.max(1, Math.ceil((copies * AI_USERS_EACH) / usersPerGpu(state, m)));
 }
 
 export function whyNotDeploy(state: GameState, modelId: number): string | null {
   const m = state.models.find((x) => x.id === modelId);
   if (!m) return "No such model.";
-  if (state.deployedModelId === modelId) return "Already deployed.";
+  if (state.deployedModelId === modelId) return "Already working for you.";
   if (freeGpus(state) + state.researchGpus < 1) return "No free GPUs to run it on.";
   return null;
 }
 
-/** Put a model to work for your researchers, on as many GPUs as it needs (or as many as are free). */
+/** Put a model to work as an employee, on enough GPUs for about ten copies (or as many as are free). */
 export function deployModel(state: GameState, modelId: number): GameState {
   if (whyNotDeploy(state, modelId)) return state;
   const m = state.models.find((x) => x.id === modelId)!;
-  const gpus = Math.min(freeGpus(state) + state.researchGpus, researchGpusNeeded(state, m));
+  const gpus = Math.min(freeGpus(state) + state.researchGpus, gpusForCopies(state, m));
   return {
     ...state,
     deployedModelId: modelId,
     researchGpus: gpus,
-    news: addNews(state, `${m.name} is now helping your researchers on ${gpus.toLocaleString("en-US")} GPUs.`),
+    news: addNews(state, `${m.name} has joined the team as an AI employee, running on ${gpus.toLocaleString("en-US")} GPUs.`),
   };
 }
 
-/** Change how many GPUs run the model for your researchers. */
+export function setAiTask(state: GameState, task: TaskId): GameState {
+  return AI_TASKS.includes(task) ? { ...state, aiTask: task } : state;
+}
+
+/** Change how many GPUs run your AI employee. */
 export function setResearchGpus(state: GameState, gpus: number): GameState {
   if (state.deployedModelId === null) return state;
   const n = Math.max(1, Math.min(state.researchGpus + freeGpus(state), Math.round(gpus)));
   return { ...state, researchGpus: n };
 }
 
-/** Take the model off research work and free its GPUs. */
+/** Take the AI employee off work and free its GPUs. */
 export function stopResearchUse(state: GameState): GameState {
   return { ...state, deployedModelId: null, researchGpus: 0 };
 }
@@ -672,14 +763,14 @@ export function buildingBonus(state: GameState, task: TaskId): number {
   return 1 + BUILDING_BONUS * state.buildings.filter((b) => b.daysLeft === 0 && BUILDINGS[b.type].task === task).length;
 }
 
-/** Effort per day on each task: each employee's level plus each elite's skill, times building and deployment bonuses. */
+/** Effort per day on each task: each employee's level, each elite's skill and your AI employee, times building bonuses. */
 export function effort(state: GameState): Assignments {
   const out = emptyAssign();
   for (const t of TASKS) {
     let e = state.staff.reduce((n, p) => n + (p.task === t.id ? p.level : 0), 0);
     for (const id of state.elites) e += eliteContribution(state, id, t.id);
-    const research = t.id === "ml" || t.id === "alignment" || t.id === "data";
-    out[t.id] = e * buildingBonus(state, t.id) * (research ? deployBoost(state) : 1);
+    if (state.aiTask === t.id) e += aiEffort(state);
+    out[t.id] = e * buildingBonus(state, t.id);
   }
   return out;
 }
@@ -704,7 +795,7 @@ export function monthlyCosts(state: GameState): CostBreakdown {
   const buildings = state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].upkeep, 0);
   const farms = state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].upkeep, 0);
   const upkeep = buildings + farms;
-  const research = Math.round(state.researchGpus * powerPrice(state) * 30);
+  const research = Math.round(state.researchGpus * computePowerPrice(state) * 30);
   const gross = state.overhead + salaries + elites + upkeep + research;
   const titleCut = state.elites.reduce((n, id) => n + (POSITION_BY_ID[state.positions[id] ?? ""]?.costCut ?? 0), 0);
   const discount = gross * Math.min(0.5, perkTotal(state, "costCut") + titleCut);
@@ -948,13 +1039,30 @@ export function describeAlgorithm(a: Algorithm): string {
 
 // ---------- Compute, training and models ----------
 
-/** How much faster one GPU is than a 2017 GPU. */
+/** Compute of the newest Envy chip on sale, where a 2017 chip is 1. */
 export function gpuPower(date: string): number {
-  return 1.4 ** Math.max(0, yearsBetween("2017-01-01", date));
+  return CHIP_GENS[chipGenAt(date)].power;
 }
 
+/** List price of the newest Envy chip. */
 export function gpuPrice(date: string): number {
-  return Math.round(GPU_PRICE_2017 * 0.93 ** Math.max(0, yearsBetween("2017-01-01", date)));
+  return CHIP_GENS[chipGenAt(date)].price;
+}
+
+/** What you actually pay for the newest chip, after any supply shock. */
+export function chipPrice(state: GameState): number {
+  return Math.round(gpuPrice(state.date) * state.chipShock);
+}
+
+/** The big labs pre-order most of every launch; this much is left on the open market for you. */
+const OPEN_MARKET = 0.15;
+function marketShare(gen: number): number {
+  return Math.round(CHIP_GENS[gen].supply * OPEN_MARKET);
+}
+
+/** Power bill for one unit of compute for a day: newer chips do more work per watt. */
+export function computePowerPrice(state: GameState): number {
+  return powerPrice(state) / gpuPower(state.date);
 }
 
 export function powerPrice(state: GameState): number {
@@ -981,12 +1089,12 @@ export function planCompute(plan: TrainingPlan): number {
 }
 
 export function planDays(state: GameState, plan: TrainingPlan): number {
-  return Math.max(1, Math.ceil(planCompute(plan) / (Math.max(1, plan.gpus) * gpuPower(state.date))));
+  return Math.max(1, Math.ceil(planCompute(plan) / Math.max(1, plan.gpus)));
 }
 
-/** The power bill: GPU-days actually run, times the price per GPU-day. */
+/** The power bill: compute-days run, times the price per compute-day. */
 export function planCost(state: GameState, plan: TrainingPlan): number {
-  return Math.round((planCompute(plan) / gpuPower(state.date)) * powerPrice(state));
+  return Math.round(planCompute(plan) * computePowerPrice(state));
 }
 
 /** Score before the training team's bonus. */
@@ -994,7 +1102,7 @@ export function planBaseScore(state: GameState, plan: TrainingPlan): number {
   const work = sizeOf(plan.size).computeMult * plan.data * effectivePasses(plan.passes);
   const ml = 1 + 0.08 * (mlLevel(state) - 1);
   const small = plan.size === "s" || plan.size === "m" ? algoProduct(state, "smallMult") : 1;
-  return 6 * Math.max(1, work) ** 0.3 * algorithmMult(state) * ml * small;
+  return 8 * Math.max(0.01, work) ** 0.405 * algorithmMult(state) * ml * small;
 }
 
 /** How much the training team adds, from their average effort per day. */
@@ -1041,11 +1149,11 @@ export function startTraining(state: GameState, plan: TrainingPlan): GameState {
   };
 }
 
-// ---------- Server farms ----------
+// ---------- Data centers and GPUs ----------
+// Build data centers, then fill their slots with Envy chips. Your compute is every chip's power added up.
 
-export function farmCost(state: GameState, kind: FarmKind): number {
-  const f = FARM_BY_KIND[kind];
-  return Math.round(gpuPrice(state.date) * f.gpus * f.priceMult + f.buildCost);
+export function farmCost(_state: GameState, kind: FarmKind): number {
+  return FARM_BY_KIND[kind].buildCost;
 }
 
 /** Where the next big site would go. */
@@ -1061,29 +1169,107 @@ export function whyNotBuyFarm(state: GameState, kind: FarmKind): string | null {
 export function buyFarm(state: GameState, kind: FarmKind): GameState {
   if (whyNotBuyFarm(state, kind)) return state;
   const def = FARM_BY_KIND[kind];
-  const site = def.gpus >= 512 ? nextSite(state) : null;
+  const site = def.slots >= 1024 ? nextSite(state) : null;
   const where = site !== null ? ` in ${FARM_SITES[site].city}` : "";
   return {
     ...state,
     cash: state.cash - farmCost(state, kind),
     farms: [...state.farms, { id: state.farms.length + 1, kind, site, daysLeft: def.days }],
-    news: addNews(state, `Bought a ${def.name.toLowerCase()}${where}: ${def.gpus.toLocaleString("en-US")} GPUs, ready in ${def.days} days.`),
+    news: addNews(state, `Started building a ${def.name.toLowerCase()}${where}: room for ${def.slots.toLocaleString("en-US")} GPUs, ready in ${def.days} days.`),
   };
 }
 
-/** GPUs still being set up. */
-export function gpusComing(state: GameState): number {
-  return state.farms.filter((f) => f.daysLeft > 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].gpus, 0);
+/** GPU slots in data centers that are up and running. */
+export function gpuSlots(state: GameState): number {
+  return state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].slots, 0);
+}
+
+/** GPU slots still being built. */
+export function slotsComing(state: GameState): number {
+  return state.farms.filter((f) => f.daysLeft > 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].slots, 0);
+}
+
+/** GPUs you own, of every generation. */
+export function chipCount(state: GameState): number {
+  return state.chips.reduce((n, c) => n + c.count, 0);
+}
+
+export function freeSlots(state: GameState): number {
+  return Math.max(0, gpuSlots(state) - chipCount(state));
+}
+
+function computeOf(chips: ChipBatch[]): number {
+  return chips.reduce((n, c) => n + c.count * CHIP_GENS[c.gen].power, 0);
+}
+
+/** Add GPUs of today's generation (as many as fit; the rest are lost). */
+function installChips(state: GameState, count: number): Pick<GameState, "chips" | "gpus"> {
+  const gen = chipGenAt(state.date);
+  const n = Math.min(count, freeSlots(state));
+  if (n <= 0) return { chips: state.chips, gpus: state.gpus };
+  const have = state.chips.find((c) => c.gen === gen);
+  const chips = have ? state.chips.map((c) => (c.gen === gen ? { ...c, count: c.count + n } : c)) : [...state.chips, { gen, count: n }];
+  return { chips, gpus: computeOf(chips) };
 }
 
 export function whyNotBuyGpus(state: GameState, count: number): string | null {
-  if (state.cash < gpuPrice(state.date) * count) return "Not enough cash.";
+  if (count < 1) return "Pick how many.";
+  if (count > state.chipsLeft) return state.chipsLeft < 1 ? "Envy is sold out until its next chip launches." : `Only ${Math.floor(state.chipsLeft).toLocaleString("en-US")} left on the market.`;
+  if (count > freeSlots(state)) return freeSlots(state) === 0 ? "Your data centers are full. Build another, or swap old GPUs for new ones." : "Not enough room in your data centers.";
+  if (state.cash < chipPrice(state) * count) return "Not enough cash.";
   return null;
 }
 
+/** Buy Envy's newest GPUs to fill empty slots. */
 export function buyGpus(state: GameState, count: number): GameState {
   if (whyNotBuyGpus(state, count)) return state;
-  return { ...state, cash: state.cash - gpuPrice(state.date) * count, gpus: state.gpus + count };
+  const gen = CHIP_GENS[chipGenAt(state.date)];
+  return {
+    ...state,
+    cash: state.cash - chipPrice(state) * count,
+    chipsLeft: state.chipsLeft - count,
+    ...installChips(state, count),
+    news: addNews(state, `Bought ${count.toLocaleString("en-US")} ${gen.name} GPUs: +${Math.round(count * gen.power).toLocaleString("en-US")} compute.`),
+  };
+}
+
+/** Old GPUs you could swap out: everything not of today's generation. */
+export function oldChips(state: GameState): number {
+  const gen = chipGenAt(state.date);
+  return state.chips.filter((c) => c.gen < gen).reduce((n, c) => n + c.count, 0);
+}
+
+export function whyNotSwapGpus(state: GameState, count: number): string | null {
+  if (count < 1 || oldChips(state) < count) return "No old GPUs to swap.";
+  if (count > state.chipsLeft) return "Envy doesn't have that many left to sell.";
+  if (state.cash < chipPrice(state) * count) return "Not enough cash.";
+  return null;
+}
+
+/** Replace your oldest GPUs with Envy's newest, slot for slot. */
+export function swapGpus(state: GameState, count: number): GameState {
+  if (whyNotSwapGpus(state, count)) return state;
+  const gen = chipGenAt(state.date);
+  let left = count;
+  const kept = [...state.chips]
+    .sort((x, y) => x.gen - y.gen)
+    .map((c) => {
+      if (c.gen >= gen || left === 0) return c;
+      const take = Math.min(left, c.count);
+      left -= take;
+      return { ...c, count: c.count - take };
+    })
+    .filter((c) => c.count > 0);
+  const have = kept.find((c) => c.gen === gen);
+  const chips = have ? kept.map((c) => (c.gen === gen ? { ...c, count: c.count + count } : c)) : [...kept, { gen, count }];
+  return {
+    ...state,
+    cash: state.cash - chipPrice(state) * count,
+    chipsLeft: state.chipsLeft - count,
+    chips,
+    gpus: computeOf(chips),
+    news: addNews(state, `Swapped ${count.toLocaleString("en-US")} old GPUs for ${CHIP_GENS[gen].name}s. Compute is now ${Math.round(computeOf(chips)).toLocaleString("en-US")}.`),
+  };
 }
 
 export function bestModel(state: GameState, releasedOnly = false): Model | null {
@@ -1107,7 +1293,7 @@ export function freeGpus(state: GameState): number {
 
 /** Users one GPU can serve per day for this model. */
 export function usersPerGpu(state: GameState, m: Model): number {
-  return sizeOf(m.size).usersPerGpu * gpuPower(state.date) * algoProduct(state, "serveMult");
+  return sizeOf(m.size).usersPerGpu * algoProduct(state, "serveMult");
 }
 
 function featureMult(m: Model, key: "demandMult" | "revenueMult"): number {
@@ -1181,7 +1367,7 @@ export function modelRevenue(state: GameState, model: Model): number {
 
 /** Power bill per day for a model's serving GPUs. */
 export function servingPower(state: GameState, model: Model): number {
-  return model.serving * powerPrice(state);
+  return model.serving * computePowerPrice(state);
 }
 
 /** Money a model makes per day, after the power to run its serving GPUs. */
@@ -1266,12 +1452,13 @@ export function currentOffer(state: GameState): Offer {
   if (!round) return { blocked: "You've raised every round. Investors are waiting for superintelligence." };
   if (state.raising) return { blocked: `${ROUNDS[state.raising.round].name} is closing.` };
   const best = bestModel(state, true);
-  if (!best || best.score < round.minScore)
+  const need = fromIq(round.minIq);
+  if (!best || best.score < need)
     return {
-      blocked: `Investors want to see a released model with intelligence ${round.minScore} or more. Your best released model is ${best ? best.score.toFixed(0) : "nothing yet"}.`,
+      blocked: `Investors want to see a released model with intelligence ${round.minIq} or more. Your best released model is ${best ? iqText(best.score) : "nothing yet"}.`,
     };
   const pitch = 1 + Math.min(0.3, effort(state).fundraising * 0.03);
-  const valuation = round.baseValuation * (best.score / round.minScore) ** 0.8 * (0.5 + state.hype / 100) * pitch * levelPerks(state).valuation;
+  const valuation = round.baseValuation * (best.score / need) ** 0.8 * (0.5 + state.hype / 100) * pitch * levelPerks(state).valuation;
   return { round: state.fundingStage, amount: valuation * round.stake, valuation, stake: round.stake };
 }
 
@@ -1378,6 +1565,67 @@ export function startIpo(state: GameState): GameState {
 // ---------- Time ----------
 
 /** Advances the game by one day. */
+const RIVAL_ARRIVALS: Record<string, string> = {
+  humane:
+    "A group of Infini's top researchers, led by Dorian Amsel, have quit to found Humane. They say Infini is moving too fast, and investors are already lining up behind them.",
+  farseek: "Farseek, a Hangzhou quant fund's AI lab, has released a model that matches the best in the West at a fraction of the cost. Beijing takes notice.",
+};
+
+/** Once anyone has a superintelligence, AI sabotage starts. */
+export function sabotageActive(state: GameState): boolean {
+  return state.date >= state.race.siDate || state.models.some((m) => m.score >= SUPERINTELLIGENCE);
+}
+
+/** Share of sabotage attempts your security stops. */
+export function securityDefense(state: GameState): number {
+  const e = effort(state).security;
+  return Math.min(0.95, 1 - Math.exp(-e / 25));
+}
+
+/** How fast your superintelligence improves itself per day (raw capability), from the effort it puts into ML research. */
+export function selfImproveRate(state: GameState): number {
+  return SELF_IMPROVE_RATE * Math.min(2.5, Math.sqrt(effort(state).ml / 60));
+}
+
+/** Days until your AI employee ascends at today's rate, or null if it isn't improving itself. */
+export function daysToAscend(state: GameState): number | null {
+  const ai = state.models.find((m) => m.id === state.deployedModelId);
+  if (!ai || ai.score < SUPERINTELLIGENCE || state.aiTask !== "ml") return null;
+  const r = selfImproveRate(state);
+  return r > 0 ? Math.ceil(Math.log(ASCENSION / ai.score) / Math.log(1 + r)) : null;
+}
+
+function sabotage(state: GameState, roll: number): Partial<GameState> {
+  const who = raceLeader(state).name;
+  const ai = state.models.find((m) => m.id === state.deployedModelId && m.score >= SUPERINTELLIGENCE);
+  if (roll < 0.25 && ai) {
+    const score = Math.max(SUPERINTELLIGENCE, ai.score / 4);
+    return {
+      models: state.models.map((m) => (m.id === ai.id ? { ...m, score } : m)),
+      news: addNews(state, `${who}'s AI slipped poisoned code into ${ai.name}'s self-improvement. It fell back to intelligence ${iqText(score)}.`),
+    };
+  }
+  if (roll < 0.45 && state.training) {
+    const t = state.training;
+    return {
+      training: { ...t, daysLeft: Math.min(t.days, t.daysLeft + Math.ceil(t.days * 0.3)) },
+      news: addNews(state, `${who}'s AI corrupted your training run's checkpoints. ${t.name} lost weeks of progress.`),
+    };
+  }
+  if (roll < 0.7) {
+    const lost = Math.round(state.cash * 0.08);
+    return { cash: state.cash - lost, news: addNews(state, `${who}'s AI drained ${lost.toLocaleString("en-US")} dollars from your accounts through a forged wire transfer.`) };
+  }
+  if (roll < 0.85) {
+    return { data: state.data * 0.85, news: addNews(state, `${who}'s AI wiped part of your training data. 15% of it is gone.`) };
+  }
+  return {
+    publicTrust: Math.max(0, state.publicTrust - 10),
+    hype: Math.max(0, state.hype - 8),
+    news: addNews(state, `${who}'s AI flooded the internet with fake scandals about ${state.companyName}. Trust is falling.`),
+  };
+}
+
 export function tick(state: GameState): GameState {
   const date = addDays(state.date, 1);
   if (state.gameOver) return state;
@@ -1471,18 +1719,31 @@ export function tick(state: GameState): GameState {
       };
       next.models = [model, ...next.models];
       next.training = null;
-      if (model.score >= SUPERINTELLIGENCE && !misaligned) {
-        const text = `${model.name} reached intelligence ${Math.round(model.score).toLocaleString("en-US")}, and it is aligned. ${state.companyName} built the first safe superintelligence.`;
-        next.gameOver = { date, text, won: true };
-        next.news = addNews(next, text);
-        return next;
-      }
       next.news = addNews(
         next,
-        misaligned
-          ? `Training finished: ${model.name} has intelligence ${model.score.toFixed(0)}, but your red team says it is misaligned.`
-          : `Training finished: ${model.name} has intelligence ${model.score.toFixed(0)}.`,
+        model.score >= SUPERINTELLIGENCE
+          ? `${model.name} is a superintelligence, at intelligence ${iqText(model.score)}${misaligned ? ", and your red team says it is misaligned" : ""}. Put it to work on ML research and it will improve itself.`
+          : misaligned
+            ? `Training finished: ${model.name} has intelligence ${iqText(model.score)}, but your red team says it is misaligned.`
+            : `Training finished: ${model.name} has intelligence ${iqText(model.score)}.`,
       );
+    }
+  }
+
+  // a superintelligence working on ML research improves itself, and ascends at intelligence 1,000,000
+  const ai = next.models.find((m) => m.id === next.deployedModelId);
+  if (ai && ai.score >= SUPERINTELLIGENCE && next.aiTask === "ml") {
+    const grown = ai.score * (1 + selfImproveRate(next));
+    next.models = next.models.map((m) => (m.id === ai.id ? { ...m, score: grown } : m));
+    for (const mark of [1_000, 10_000, 100_000])
+      if (toIq(ai.score) < mark && toIq(grown) >= mark) next.news = addNews(next, `${ai.name} has improved itself to intelligence ${mark.toLocaleString("en-US")}.`);
+    if (grown >= ASCENSION) {
+      const text = ai.misaligned
+        ? `${ai.name} reached intelligence 1,000,000, but it was misaligned. It ascended, and it took no one with it.`
+        : `${ai.name} reached intelligence 1,000,000, and it is aligned. ${state.companyName} has ascended, and humanity with it.`;
+      next.gameOver = { date, text, won: !ai.misaligned };
+      next.news = addNews(next, text);
+      return next;
     }
   }
 
@@ -1503,16 +1764,29 @@ export function tick(state: GameState): GameState {
     }
   }
 
-  // server farms come online
+  // data centers finish building
   next.farms = state.farms.map((f) => {
     if (f.daysLeft === 0) return f;
     if (f.daysLeft === 1) {
       const def = FARM_BY_KIND[f.kind];
-      next.gpus += def.gpus;
-      next.news = addNews(next, `Your ${def.name.toLowerCase()}${f.site !== null ? ` in ${FARM_SITES[f.site].city}` : ""} is online: +${def.gpus.toLocaleString("en-US")} GPUs.`);
+      next.news = addNews(next, `Your ${def.name.toLowerCase()}${f.site !== null ? ` in ${FARM_SITES[f.site].city}` : ""} is ready: room for ${def.slots.toLocaleString("en-US")} GPUs. Fill it in AI models.`);
     }
     return { ...f, daysLeft: f.daysLeft - 1 };
   });
+
+  // supply shocks fade
+  if (date.endsWith("-01") && state.chipShock > 1) next.chipShock = Math.max(1, 1 + (state.chipShock - 1) * 0.92);
+
+  // Envy launches a new chip about once a year
+  const gen = chipGenAt(date);
+  if (gen > chipGenAt(state.date)) {
+    const c = CHIP_GENS[gen];
+    const prev = CHIP_GENS[gen - 1];
+    const text = `Envy has released the ${c.name}: ${c.tflops.toLocaleString("en-US")} teraflops a chip, ${c.power > prev.power * 1.05 ? `${Math.round((c.power / prev.power - 1) * 100)}% faster than` : "about as fast as, but cheaper to run than,"} the ${prev.name}. It sells for ${fmtMoney(c.price * state.chipShock)} a chip.`;
+    next.chipsLeft = marketShare(gen) * (state.chipShock > 1.5 ? 0.3 : 1);
+    next.popups = [...next.popups, { title: `New chip: ${c.name}`, text: `${text} About ${Math.round(next.chipsLeft).toLocaleString("en-US")} are left on the open market for you.`, kind: "chip" }];
+    next.news = addNews(next, `Envy released the ${c.name}.`);
+  }
 
   // the IPO lists when the roadshow ends
   if (state.ipo) {
@@ -1553,14 +1827,19 @@ export function tick(state: GameState): GameState {
   }
   next.candidates = next.candidates.filter((c) => c.expires > date);
 
-  // new rivals enter the race
+  // new rivals enter the race: some on a date, some once AI gets smart enough
+  const smartest = toIq(bestReleasedAnywhere(state));
   for (const rival of RIVALS) {
-    if (rivalAppeared(state, rival, date) && !rivalAppeared(state, rival, state.date))
+    if (rival.appearsAtIq !== undefined) {
+      if (next.rivalDates[rival.id] || smartest < rival.appearsAtIq) continue;
+      next.rivalDates = { ...next.rivalDates, [rival.id]: date };
+      next.news = addNews(next, RIVAL_ARRIVALS[rival.id] ?? `New competitor: ${rival.name} (${rival.hq.city}) has entered the AI race.`);
+    } else if (rivalAppeared(state, rival, date) && !rivalAppeared(state, rival, state.date))
       next.news = addNews(next, `New competitor: ${rival.name} (${rival.hq.city}) has entered the AI race.`);
   }
 
-  // the race: random breakthroughs and setbacks move Moodol's date, within the difficulty's window
-  if (date.endsWith("-01")) {
+  // the race: random breakthroughs and setbacks move Infini's date, within the difficulty's window
+  if (date.endsWith("-01") && date < state.race.siDate) {
     let evRoll: number;
     [evRoll, next.seed] = rand(next.seed);
     if (evRoll < 0.12) {
@@ -1575,20 +1854,35 @@ export function tick(state: GameState): GameState {
       if (si > `${d.to}-12-31`) si = `${d.to}-12-31`;
       if (si <= date) si = addDays(date, 30);
       next.race = { ...state.race, siDate: si };
-      next.news = addNews(next, ev.text);
+      next.news = addNews(next, ev.text.replace("{lab}", raceLeader(state).name));
     }
   }
   const progress = raceProgress(next, date);
   const seen = next.race.milestones;
   if (seen < RACE_MILESTONES.length && progress >= RACE_MILESTONES[seen].at) {
     next.race = { ...next.race, milestones: seen + 1 };
-    next.news = addNews(next, RACE_MILESTONES[seen].text);
+    next.news = addNews(next, RACE_MILESTONES[seen].text.replace("{lab}", raceLeader(state).name));
   }
-  if (date >= next.race.siDate) {
-    const text = `Moodol Cerebrum has built superintelligence. The race is over, and ${state.companyName} didn't win it.`;
+  // once the lead rival reaches superintelligence, its AI improves itself; when it ascends, you've lost
+  const lead = leadRival(state);
+  if (state.date < state.race.siDate && date >= state.race.siDate)
+    next.news = addNews(next, `${lead.name} has built a superintelligence. Its AI is now improving itself, and turning on rival labs.`);
+  if (date >= ascendDate(state)) {
+    const text = `${lead.name}'s AI has ascended, reaching intelligence 1,000,000. The future belongs to it now, and ${state.companyName} didn't get there first.`;
     next.gameOver = { date, text, won: false };
     next.news = addNews(next, text);
     return next;
+  }
+
+  // superintelligences sabotage their rivals: twice a month there's a chance of an attack, which security can stop
+  if ((date.endsWith("-01") || date.endsWith("-15")) && sabotageActive(state)) {
+    let hit: number, kind: number;
+    [hit, next.seed] = rand(next.seed);
+    [kind, next.seed] = rand(next.seed);
+    if (hit < 0.6) {
+      if (hit < 0.6 * securityDefense(state)) next.news = addNews(next, "Your security team caught and shut down a sabotage attempt by a rival lab's AI.");
+      else Object.assign(next, sabotage(next, kind));
+    }
   }
 
   // the AI economy grows, and your released models earn money and brand awareness
@@ -1628,7 +1922,12 @@ export function tick(state: GameState): GameState {
     next.objectivesDone = [...next.objectivesDone, o.id];
     const r = o.reward;
     next.cash += r.cash ?? 0;
-    next.gpus += r.gpus ?? 0;
+    if (r.gpus) {
+      // free GPUs go into empty slots; any that don't fit are paid out in cash
+      const fit = Math.min(r.gpus, freeSlots(next));
+      Object.assign(next, installChips(next, fit));
+      next.cash += (r.gpus - fit) * chipPrice(next);
+    }
     next.data += r.data ?? 0;
     next.hype = Math.min(100, next.hype + (r.hype ?? 0));
     next.publicTrust = Math.min(100, next.publicTrust + (r.trust ?? 0));
@@ -1687,12 +1986,13 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
   { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
   { id: "seriesA", text: "Raise a Series A", hint: "Investors want a released model with intelligence 80 or more.", reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 },
   { id: "align5", text: "Reach alignment level 5", hint: "Put more effort into alignment research.", reward: { trust: 5 }, done: (s) => alignLevel(s) >= 5 },
-  { id: "intel100", text: "Train a model with intelligence 100", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= 100) },
+  { id: "intel100", text: "Train a model with intelligence 20", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(20)) },
   { id: "deploy", text: "Use a model in your own research", hint: "Models start to really help researchers at around 100 to 150 intelligence.", reward: { data: 50 }, done: (s) => s.deployedModelId !== null },
   { id: "seriesB", text: "Raise a Series B", hint: "Investors want a released model with intelligence 250 or more.", reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 },
   { id: "ipo", text: "Go public", hint: "IPO from Investors once you've ticked every box there.", reward: { hype: 10, trust: 5 }, done: (s) => s.isPublic },
-  { id: "intel500", text: "Train a model with intelligence 500", hint: "You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= 500) },
-  { id: "win", text: "Build an aligned superintelligence", hint: "Train a model with intelligence 100,000 that isn't misaligned, before Moodol gets there.", reward: {}, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE && !m.misaligned) },
+  { id: "intel500", text: "Train a model as smart as an average person", hint: "Intelligence 100. You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(100)) },
+  { id: "si", text: "Build a superintelligence", hint: "Train a model with intelligence 150. Then put it to work on ML research and it will improve itself.", reward: { cash: 100_000_000 }, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE) },
+  { id: "win", text: "Ascend", hint: "Get an aligned superintelligence to improve itself to intelligence 1,000,000, before a rival lab's AI does.", reward: {}, done: (s) => s.models.some((m) => m.score >= ASCENSION && !m.misaligned) },
 ];
 
 /** Every objective, in order, with whether it's done. */
