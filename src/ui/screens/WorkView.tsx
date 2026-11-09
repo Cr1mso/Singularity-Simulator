@@ -146,7 +146,7 @@ function TaskDetail({ task, game, r, goTo }: { task: TaskId; game: GameState; r:
     case "security":
       return (
         <p className="small task-detail">
-          {game.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === task).length} discoveries so far · pick what to focus on in{" "}
+          {game.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === task).length} upgrades researched · {Math.floor(game.points[task]).toLocaleString("en-US")} points to spend in{" "}
           <button className="link-btn small" onClick={() => goTo("research")}>Research →</button>
         </p>
       );

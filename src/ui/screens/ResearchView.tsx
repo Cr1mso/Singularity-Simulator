@@ -1,4 +1,5 @@
-import { ALGORITHMS, RARITY_COLORS, type Field } from "../../content/algorithms";
+import { useState } from "react";
+import { ALGORITHM_BY_ID, ALGORITHMS, RARITY_COLORS, type Field } from "../../content/algorithms";
 import { MODEL_SIZES } from "../../content/funding";
 import {
   activeAlgorithms,
@@ -9,120 +10,160 @@ import {
   effort,
   misalignRisk,
   mlLevel,
-  nextInTrack,
   paramCap,
-  setFocus,
-  trackChance,
-  trackShare,
+  prerequisites,
+  trackIndex,
   tracksOf,
+  unlockAlgorithm,
+  unlockCost,
+  whyNotUnlock,
   type GameState,
 } from "../../engine/game";
 
 const FIELDS: { id: Field; name: string; blurb: string }[] = [
-  { id: "ml", name: "ML research", blurb: "Makes models smarter, bigger, cheaper to train and more useful." },
-  { id: "alignment", name: "Alignment research", blurb: "Makes models safer, and alignment tests better at catching hidden problems." },
-  { id: "data", name: "Data research", blurb: "Your data team gathers more each day with every find." },
-  { id: "security", name: "Security research", blurb: "Stops sabotage, catches rival spies and trains your own." },
+  { id: "ml", name: "Machine learning", blurb: "Smarter, bigger, cheaper to train and more useful models." },
+  { id: "alignment", name: "Alignment", blurb: "Safer models, and alignment tests that catch more." },
+  { id: "data", name: "Data", blurb: "More data gathered every day." },
+  { id: "security", name: "Security", blurb: "Stop sabotage, catch spies, train your own." },
 ];
 
-export function ResearchView({ game, update }: { game: GameState; update: (fn: (g: GameState) => GameState) => void }) {
+// Tree layout, in pixels.
+const LABEL_W = 150;
+const NODE_W = 172;
+const NODE_H = 64;
+const GAP_X = 52;
+const GAP_Y = 26;
+
+type Props = { game: GameState; update: (fn: (g: GameState) => GameState) => void };
+
+export function ResearchView({ game, update }: Props) {
+  const [field, setField] = useState<Field>("ml");
+  const [picked, setPicked] = useState<string | null>(null);
   const e = effort(game);
-  const risk = misalignRisk(game);
-  const sizeLimit = [...MODEL_SIZES].reverse().find((m) => m.computeMult <= paramCap(game)) ?? MODEL_SIZES[0];
+  const tracks = tracksOf(field);
+  const nodes = ALGORITHMS.filter((a) => a.field === field && !a.starting);
+  const pos = (id: string) => {
+    const a = ALGORITHM_BY_ID[id];
+    const row = tracks.findIndex((t) => t.id === a.track);
+    const col = trackIndex(id) - (a.track === "arch" ? 1 : 0); // the transformer is a given, not a node
+    return { x: LABEL_W + col * (NODE_W + GAP_X), y: row * (NODE_H + GAP_Y) };
+  };
+  const cols = Math.max(...nodes.map((a) => trackIndex(a.id) - (a.track === "arch" ? 1 : 0))) + 1;
+  const width = LABEL_W + cols * (NODE_W + GAP_X) - GAP_X;
+  const height = tracks.length * (NODE_H + GAP_Y) - GAP_Y;
+  const active = activeAlgorithms(game);
+  const sel = picked && ALGORITHM_BY_ID[picked]?.field === field ? ALGORITHM_BY_ID[picked] : null;
+
+  const edges = nodes.flatMap((a) =>
+    prerequisites(a.id)
+      .filter((p) => !ALGORITHM_BY_ID[p].starting)
+      .map((p) => {
+        const from = pos(p);
+        const to = pos(a.id);
+        const x1 = from.x + NODE_W;
+        const y1 = from.y + NODE_H / 2;
+        const x2 = to.x;
+        const y2 = to.y + NODE_H / 2;
+        const mid = x2 - GAP_X / 2;
+        const d = y1 === y2 ? `M${x1} ${y1} H${x2}` : `M${x1} ${y1} H${mid} V${y2} H${x2}`;
+        return { key: `${p}-${a.id}`, d, done: game.algorithms.includes(p) };
+      }),
+  );
+
   return (
-    <div className="panelview">
-      <header className="hq-head">
-        <div>
-          <p className="eyebrow">Choose where your researchers spend their time</p>
-          <h2>Research</h2>
-        </div>
-      </header>
+    <div className="research">
+      <aside className="research-side" aria-label="Research fields">
+        {FIELDS.map((f) => (
+          <button key={f.id} id={`field-${f.id}`} className={`field-btn ${f.id === field ? "is-on" : ""}`} aria-pressed={f.id === field} onClick={() => setField(f.id)}>
+            <span className="field-name">{f.name}</span>
+            <span className="mono field-points">{Math.floor(game.points[f.id]).toLocaleString("en-US")} pts</span>
+            <span className="small muted">+{e[f.id].toFixed(1)} a day</span>
+          </button>
+        ))}
+        <Summary game={game} />
+      </aside>
 
-      <section className="side-card">
-        <h3>Where things stand</h3>
-        <dl className="rate-list">
-          <div><dt>Bigger models pay off up to</dt><dd>{paramCap(game) > MODEL_SIZES[MODEL_SIZES.length - 1].computeMult ? "any size" : `${sizeLimit.name} (${sizeLimit.params})`}</dd></div>
-          <div><dt>More data pays off up to</dt><dd>{Math.round(dataCap(game)).toLocaleString()} TB</dd></div>
-          <div><dt>Training compute needed</dt><dd>{Math.round(100 / algoProduct(game, "computeEff"))}% of normal</dd></div>
-          <div><dt>Data gathered a day</dt><dd>×{algoProduct(game, "dataMult").toFixed(2)}</dd></div>
-        </dl>
-        <p className="muted small">
-          Past those limits, bigger models and more data still help, but much less. Architecture and data scaling research push the limits up. Without them, no amount of
-          data gets you to superintelligence.
-        </p>
-        <p className={`small ${risk > 0.25 ? "why" : "muted"}`}>
-          A model trained now has about a {Math.round(risk * 100)}% chance of coming out misaligned.{" "}
-          {mlLevel(game) > alignLevel(game) ? "ML research is running ahead of alignment, and the risk climbs as the gap grows." : "Alignment research is keeping up with ML."}
-        </p>
-      </section>
-
-      {FIELDS.map((f) => {
-        const tracks = tracksOf(f.id);
-        const all = ALGORITHMS.filter((a) => a.field === f.id);
-        const found = all.filter((a) => game.algorithms.includes(a.id)).length;
-        return (
-          <section key={f.id} className="side-card research-field" id={`research-${f.id}`}>
-            <div className="task-head">
-              <h3>{f.name}</h3>
-              <span className="small muted">
-                {e[f.id].toFixed(1)} research a day · {found} of {all.length} found
-              </span>
-            </div>
-            <p className="muted small">{f.blurb}</p>
-            {e[f.id] <= 0 && <p className="why small">Nobody is on this. Assign people in Work.</p>}
-            <ul className="track-list">
-              {tracks.map((t) => (
-                <TrackRow key={t.id} game={game} update={update} track={t.id} name={t.name} description={t.description} />
+      <section className="research-main">
+        <header className="research-head">
+          <h2>{FIELDS.find((f) => f.id === field)!.name}</h2>
+          <p className="muted small">
+            {FIELDS.find((f) => f.id === field)!.blurb} Every point of {field === "ml" ? "ML" : field} research effort earns a point a day.
+            {e[field] <= 0 && <span className="why"> Nobody is on this right now: assign people in Work.</span>}
+          </p>
+        </header>
+        <div className="tree-scroll">
+          <div className="tree" style={{ width, height }}>
+            <svg className="tree-lines" width={width} height={height} aria-hidden="true">
+              {edges.map((ed) => (
+                <path key={ed.key} d={ed.d} className={ed.done ? "is-done" : ""} />
               ))}
-            </ul>
-          </section>
-        );
-      })}
+            </svg>
+            {tracks.map((t, row) => (
+              <div key={t.id} className="tree-label" style={{ top: row * (NODE_H + GAP_Y), width: LABEL_W - 16, height: NODE_H }} title={t.description}>
+                {t.name}
+              </div>
+            ))}
+            {nodes.map((a) => {
+              const p = pos(a.id);
+              const owned = game.algorithms.includes(a.id);
+              const why = whyNotUnlock(game, a.id);
+              const locked = !owned && prerequisites(a.id).some((q) => !game.algorithms.includes(q));
+              const state = owned ? (active.includes(a.id) ? "is-owned" : "is-replaced") : !why ? "is-ready" : locked ? "is-locked" : "is-open";
+              return (
+                <button
+                  key={a.id}
+                  id={`node-${a.id}`}
+                  className={`tree-node ${state} ${sel?.id === a.id ? "is-picked" : ""}`}
+                  style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H, borderLeftColor: RARITY_COLORS[a.rarity] }}
+                  onClick={() => setPicked(a.id)}
+                >
+                  <span className="node-name">{a.name}</span>
+                  <span className="node-cost mono">{owned ? "Researched" : `${unlockCost(a.id).toLocaleString("en-US")} pts`}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {sel ? (
+          <div className="node-detail side-card">
+            <h3>{sel.name}</h3>
+            <p>{sel.description}</p>
+            <p className="mono small">{describeAlgorithm(sel)}</p>
+            {game.algorithms.includes(sel.id) ? (
+              <p className="good small">{active.includes(sel.id) ? "Researched." : "Researched, and replaced by a higher tier."}</p>
+            ) : (
+              <>
+                <button id="unlock" className="hq-btn" disabled={!!whyNotUnlock(game, sel.id)} onClick={() => update((g) => unlockAlgorithm(g, sel.id))}>
+                  Research · {unlockCost(sel.id).toLocaleString("en-US")} points
+                </button>
+                {whyNotUnlock(game, sel.id) && <span className="why small">{whyNotUnlock(game, sel.id)}</span>}
+              </>
+            )}
+          </div>
+        ) : (
+          <p className="muted small node-hint">Pick an upgrade to see what it does. Each one needs the upgrades connected to it from the left.</p>
+        )}
+      </section>
     </div>
   );
 }
 
-function TrackRow({ game, update, track, name, description }: { game: GameState; update: (fn: (g: GameState) => GameState) => void; track: string; name: string; description: string }) {
-  const share = trackShare(game, track);
-  const chance = trackChance(game, track);
-  const { algo } = nextInTrack(game, track);
-  const active = activeAlgorithms(game);
-  const list = ALGORITHMS.filter((a) => a.track === track);
-  const weight = game.focus[track] ?? 0;
+function Summary({ game }: { game: GameState }) {
+  const risk = misalignRisk(game);
+  const sizeLimit = [...MODEL_SIZES].reverse().find((m) => m.computeMult <= paramCap(game)) ?? MODEL_SIZES[0];
   return (
-    <li className="track">
-      <div className="track-head">
-        <span>
-          <strong>{name}</strong> <span className="muted small">{description}</span>
-        </span>
-        <span className="track-focus">
-          <input
-            type="range"
-            min={0}
-            max={10}
-            value={weight}
-            aria-label={`Focus on ${name}`}
-            id={`focus-${track}`}
-            onChange={(ev) => update((g) => setFocus(g, track, Number(ev.target.value)))}
-          />
-          <span className="mono small">{Math.round(share * 100)}%</span>
-        </span>
-      </div>
-      <div className="track-algos">
-        {list.map((a) => {
-          const known = game.algorithms.includes(a.id);
-          if (!known) return null;
-          return (
-            <span key={a.id} className={`algo-chip ${active.includes(a.id) ? "" : "is-old"}`} style={{ borderColor: RARITY_COLORS[a.rarity] }} title={`${a.description} ${describeAlgorithm(a)}`}>
-              {a.name}
-            </span>
-          );
-        })}
-        <span className="muted small">
-          {algo ? (chance > 0 ? `Next find: about ${Math.max(1, Math.round(1 / chance)).toLocaleString()} days at this focus` : "No research going here") : "Everything found"}
-          {algo && ` · ${list.length - list.indexOf(algo)} left`}
-        </span>
-      </div>
-    </li>
+    <div className="research-summary">
+      <dl className="rate-list">
+        <div><dt>Bigger pays off to</dt><dd>{paramCap(game) > MODEL_SIZES[MODEL_SIZES.length - 1].computeMult ? "any size" : sizeLimit.params}</dd></div>
+        <div><dt>More data pays off to</dt><dd>{Math.round(dataCap(game)).toLocaleString("en-US")} TB</dd></div>
+        <div><dt>Training compute</dt><dd>{Math.round(100 / algoProduct(game, "computeEff"))}%</dd></div>
+        <div><dt>Data a day</dt><dd>×{algoProduct(game, "dataMult").toFixed(2)}</dd></div>
+      </dl>
+      <p className="muted small">Past those limits, bigger models and more data help much less. Architecture and data scaling upgrades raise them.</p>
+      <p className={`small ${risk > 0.25 ? "why" : "muted"}`}>
+        Misalignment risk now: {Math.round(risk * 100)}%. {mlLevel(game) > alignLevel(game) ? "ML is ahead of alignment." : "Alignment is keeping up."}
+      </p>
+    </div>
   );
 }

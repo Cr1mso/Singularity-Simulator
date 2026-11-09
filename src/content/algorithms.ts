@@ -1,6 +1,7 @@
-// Research. Four fields (ML, alignment, data, security), each split into tracks you can focus on.
-// Every day of research in a track has a chance of finding its next algorithm; each find is harder
-// than the last. Many algorithms come in tiers (I, II, III), and a higher tier replaces the lower one.
+// Research. Four fields (ML, alignment, data, security), each split into tracks. Research earns points
+// in its field, and you spend them on upgrades in a tree: each upgrade needs the one before it in its
+// track (and sometimes one from another track), and costs more the deeper it is.
+// Many upgrades come in tiers (I, II, III), and a higher tier replaces the lower one.
 
 export type Rarity = "common" | "uncommon" | "rare" | "legendary";
 export type Field = "ml" | "alignment" | "data" | "security";
@@ -36,6 +37,7 @@ export interface Algorithm {
   counterintel?: number; // added chance each month of catching a rival spy
   recon?: number; // added chance your spies succeed and stay hidden
   starting?: boolean; // every lab starts with it
+  requires?: string[]; // upgrades from other tracks needed first (the one before it in its own track always is)
   stage?: "pre" | "post"; // picked for pretraining runs or for post-training; the rest work on their own
   description: string;
 }
@@ -72,8 +74,8 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "moe", family: "moe", name: "Mixture of experts I", stage: "pre", scoreMult: 1.2, paramCap: 10, serveMult: 1.5, description: "Only wake up the parts of the model you need." },
     { id: "longctx", name: "Long context", stage: "pre", scoreMult: 1.1, feature: true, demandMult: 1.2, description: "Read a whole book at once." },
     { id: "moe2", family: "moe", name: "Mixture of experts II", stage: "pre", scoreMult: 1.25, paramCap: 10, serveMult: 2, description: "Hundreds of fine-grained experts. Huge models that run cheaply." },
-    { id: "hybrid", name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, description: "Mix attention with faster memory layers. Scale keeps paying off." },
-    { id: "selfdesign", name: "Self-designed architectures", stage: "pre", scoreMult: 1.4, riskMult: 1.3, description: "Your models design the next model. Nobody fully understands the result." },
+    { id: "hybrid", requires: ["flash2"], name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, description: "Mix attention with faster memory layers. Scale keeps paying off." },
+    { id: "selfdesign", requires: ["selfplay"], name: "Self-designed architectures", stage: "pre", scoreMult: 1.4, riskMult: 1.3, description: "Your models design the next model. Nobody fully understands the result." },
   ],
   efficiency: [
     { id: "mixed", family: "precision", name: "Mixed precision", computeEff: 1.5, description: "Half the bits, nearly the same answers." },
@@ -89,24 +91,24 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "scaling", family: "scaling", name: "Scaling laws I", stage: "pre", scoreMult: 1.15, description: "Predict how smart a model will be before you train it. Shows a range for each run." },
     { id: "tokenizer", name: "Better tokenizer", stage: "pre", scoreMult: 1.1, dataCap: 2, description: "Chops text into smarter pieces." },
     { id: "scaling2", family: "scaling", name: "Scaling laws II", stage: "pre", scoreMult: 1.25, dataCap: 3, description: "Compute-optimal training: the right size for the data you have." },
-    { id: "synthetic", family: "synthetic", name: "Training on synthetic data I", stage: "pre", scoreMult: 1.1, dataCap: 4, description: "The model writes its own homework. Surprisingly, it works." },
+    { id: "synthetic", requires: ["distill"], family: "synthetic", name: "Training on synthetic data I", stage: "pre", scoreMult: 1.1, dataCap: 4, description: "The model writes its own homework. Surprisingly, it works." },
     { id: "curriculum", name: "Curriculum learning", stage: "pre", scoreMult: 1.1, dataCap: 3, description: "Easy things first, hard things later." },
     { id: "synthetic2", family: "synthetic", name: "Training on synthetic data II", stage: "pre", scoreMult: 1.1, dataCap: 5, description: "Whole synthetic worlds to learn from. The data wall is gone." },
   ],
   rl: [
     { id: "instruct", name: "Instruction tuning", stage: "post", scoreMult: 1.2, alignBonus: 5, description: "Teach the model to follow instructions instead of rambling." },
     { id: "rlhf", name: "Learning from human feedback", stage: "post", scoreMult: 1.15, alignBonus: 10, description: "People rate answers and the model learns what they like." },
-    { id: "reasoning", family: "reasoning", name: "Reasoning by reinforcement I", stage: "post", scoreMult: 1.5, riskMult: 1.15, description: "Reward the model for getting hard problems right and it learns to reason." },
+    { id: "reasoning", requires: ["cot"], family: "reasoning", name: "Reasoning by reinforcement I", stage: "post", scoreMult: 1.5, riskMult: 1.15, description: "Reward the model for getting hard problems right and it learns to reason." },
     { id: "rlvr", name: "Verifiable rewards", stage: "post", scoreMult: 1.3, description: "Train on math and code where answers can be checked automatically." },
     { id: "reasoning2", family: "reasoning", name: "Reasoning by reinforcement II", stage: "post", scoreMult: 1.4, riskMult: 1.15, description: "Days of reasoning practice on every problem humanity can check." },
-    { id: "selfplay", name: "Self-play", stage: "post", scoreMult: 1.5, riskMult: 1.3, description: "Models train against themselves, past any human teacher." },
+    { id: "selfplay", requires: ["search"], name: "Self-play", stage: "post", scoreMult: 1.5, riskMult: 1.3, description: "Models train against themselves, past any human teacher." },
   ],
   inference: [
     { id: "int8", name: "Low-precision inference", serveMult: 1.4, description: "Run models in 8 bits. Each GPU serves more people." },
     { id: "cot", name: "Chain of thought", stage: "post", scoreMult: 1.5, description: "Let the model think out loud before answering." },
     { id: "specdec", name: "Speculative decoding", serveMult: 1.5, description: "A tiny model guesses, the big one checks. More users per GPU." },
     { id: "distill", name: "Distillation", stage: "pre", smallMult: 1.4, description: "Big models teach small ones. Small and medium models get much smarter." },
-    { id: "search", name: "Test-time search", stage: "post", scoreMult: 1.3, description: "Try many answers and keep the best one." },
+    { id: "search", requires: ["instruct"], name: "Test-time search", stage: "post", scoreMult: 1.3, description: "Try many answers and keep the best one." },
     { id: "budgets", name: "Thinking budgets", stage: "post", scoreMult: 1.2, serveMult: 1.3, description: "Think hard only when the question needs it." },
   ],
   product: [
@@ -114,14 +116,14 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "tools", name: "Tool use", stage: "post", feature: true, demandMult: 1.15, revenueMult: 1.2, description: "Models can search, calculate and call APIs." },
     { id: "vision", name: "Multimodal vision", stage: "post", feature: true, demandMult: 1.2, description: "Models can see pictures and documents." },
     { id: "memory", name: "Long-term memory", stage: "post", feature: true, demandMult: 1.3, description: "It remembers you between conversations. People come back every day." },
-    { id: "agents", name: "Agentic AI", stage: "post", feature: true, demandMult: 1.5, revenueMult: 1.5, riskMult: 1.1, description: "Models that take actions on their own for hours. Businesses pay a lot for it." },
+    { id: "agents", requires: ["reasoning"], name: "Agentic AI", stage: "post", feature: true, demandMult: 1.5, revenueMult: 1.5, riskMult: 1.1, description: "Models that take actions on their own for hours. Businesses pay a lot for it." },
     { id: "computeruse", name: "Computer use", stage: "post", feature: true, demandMult: 1.3, revenueMult: 1.4, riskMult: 1.1, description: "It uses a computer like a person: mouse, keyboard, any app." },
   ],
   interp: [
     { id: "steering", name: "Activation steering", stage: "post", alignBonus: 5, riskMult: 0.85, detect: 0.05, description: "Find the direction for 'honest' inside the model and turn it up." },
     { id: "features", name: "Sparse feature dictionaries", stage: "post", alignBonus: 8, riskMult: 0.6, detect: 0.15, description: "Break the model's thoughts into millions of readable concepts." },
     { id: "circuits", name: "Circuit tracing", stage: "post", alignBonus: 5, riskMult: 0.85, detect: 0.15, description: "Follow a thought step by step through the model." },
-    { id: "elk", name: "Eliciting latent knowledge", stage: "post", alignBonus: 15, riskMult: 0.4, detect: 0.25, description: "Get the model to tell you what it actually believes." },
+    { id: "elk", requires: ["debate"], name: "Eliciting latent knowledge", stage: "post", alignBonus: 15, riskMult: 0.4, detect: 0.25, description: "Get the model to tell you what it actually believes." },
   ],
   oversight: [
     { id: "redteam", name: "Red-teaming playbook", stage: "post", alignBonus: 4, description: "A checklist of ways to make a model misbehave, so you find them first." },
@@ -132,13 +134,13 @@ const BY_TRACK: Record<string, Draft[]> = {
   values: [
     { id: "charter", name: "Training on a written charter", stage: "post", alignBonus: 8, riskMult: 0.8, description: "Give the model principles in plain language and let it critique itself." },
     { id: "character", name: "Character training", stage: "post", alignBonus: 6, riskMult: 0.85, description: "Shape a model that is curious, honest and kind, not just obedient." },
-    { id: "corrigibility", name: "Provable corrigibility", stage: "post", alignBonus: 20, riskMult: 0.25, description: "A model that genuinely wants to be corrected. Nobody thought this was possible." },
+    { id: "corrigibility", requires: ["features"], name: "Provable corrigibility", stage: "post", alignBonus: 20, riskMult: 0.25, description: "A model that genuinely wants to be corrected. Nobody thought this was possible." },
   ],
   evals: [
     { id: "evals", family: "evals", name: "Dangerous capability evals I", riskMult: 0.85, detect: 0.15, description: "Test for the scary stuff before release, not after." },
     { id: "honeypots", name: "Honeypot tests", detect: 0.15, description: "Fake chances to misbehave. A model that takes the bait shows its hand." },
     { id: "organisms", name: "Model organisms of misalignment", riskMult: 0.85, detect: 0.1, description: "Build misaligned models on purpose to learn how to spot real ones." },
-    { id: "evals2", family: "evals", name: "Dangerous capability evals II", riskMult: 0.8, detect: 0.2, description: "Automated auditors that probe every model around the clock." },
+    { id: "evals2", requires: ["circuits"], family: "evals", name: "Dangerous capability evals II", riskMult: 0.8, detect: 0.2, description: "Automated auditors that probe every model around the clock." },
   ],
   crawl: [
     { id: "crawl1", family: "crawl", name: "Web crawler I", dataMult: 1.3, description: "A faster crawler that follows more links." },
@@ -190,9 +192,9 @@ export const ALGORITHM_BY_ID: Record<string, Algorithm> = Object.fromEntries(ALG
 
 export const RARITY_COLORS: Record<Rarity, string> = { common: "#a9b4b0", uncommon: "#7fb87a", rare: "#5f9fe0", legendary: "#d9a441" };
 
-/** Research points the n-th find in a track needs, on average. Each one is harder than the last. */
-export function discoveryCost(index: number): number {
-  return Math.round(1500 * 1.8 ** index);
+/** Research points an upgrade costs, by how deep it sits in its track. Each step costs 1.8× the last. */
+export function upgradeCost(index: number): number {
+  return Math.round((1000 * 1.8 ** index) / 50) * 50;
 }
 
 /** Model size (compute multiplier) and data (TB) past which more helps much less, before any research. */

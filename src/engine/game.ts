@@ -7,7 +7,7 @@ import {
   ALGORITHMS,
   BASE_DATA_CAP,
   BASE_PARAM_CAP,
-  discoveryCost,
+  upgradeCost,
   PAST_CAP_EXPONENT,
   TRACKS,
   TRACK_BY_ID,
@@ -197,7 +197,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 
 export interface GameState {
   startId: string;
@@ -215,8 +215,7 @@ export interface GameState {
   revenueToday: number; // what your released models earned yesterday, after serving power
   data: number; // terabytes of training data
   xp: Record<TaskId, number>; // accumulated work on each task (ML and alignment experience matter)
-  focus: Record<string, number>; // research weight on each track, 0–10; shares are within each field
-  research: Record<string, number>; // research points put into each track so far
+  points: Record<Field, number>; // research points to spend on upgrades, by field
   land: number; // plots owned
   buildings: Building[];
   nextBuildingId: number;
@@ -438,8 +437,7 @@ export function createGame(
     revenueToday: 0,
     data: 5,
     xp: mapTasks(() => 0),
-    focus: Object.fromEntries(TRACKS.map((t) => [t.id, 5])),
-    research: Object.fromEntries(TRACKS.map((t) => [t.id, 0])),
+    points: { ml: 0, alignment: 0, data: 0, security: 0 },
     land: start.land,
     buildings,
     nextBuildingId: buildings.length + 1,
@@ -1230,35 +1228,51 @@ export function tracksOf(field: Field) {
   return TRACKS.filter((t) => t.field === field);
 }
 
-/** Share of a field's research that goes to this track. */
-export function trackShare(state: GameState, track: string): number {
-  const field = TRACK_BY_ID[track].field;
-  const total = tracksOf(field).reduce((n, t) => n + (state.focus[t.id] ?? 0), 0);
-  return total > 0 ? (state.focus[track] ?? 0) / total : 0;
-}
-
-/** Research points a day going into a track. */
-export function trackEffort(state: GameState, track: string, e = effort(state)): number {
-  return e[TRACK_BY_ID[track].field] * trackShare(state, track);
-}
-
-/** The next thing this track can find, and how many finds it has had. */
+/** The next upgrade in a track you don't have yet, and its place in the track. */
 export function nextInTrack(state: GameState, track: string): { algo: Algorithm | null; index: number } {
   const list = ALGORITHMS.filter((a) => a.track === track);
   const index = list.findIndex((a) => !state.algorithms.includes(a.id));
   return index < 0 ? { algo: null, index: list.length } : { algo: list[index], index };
 }
 
-/** Chance today of this track's next find. */
-export function trackChance(state: GameState, track: string, e = effort(state)): number {
-  const { algo, index } = nextInTrack(state, track);
-  if (!algo) return 0;
-  return Math.min(0.2, trackEffort(state, track, e) / discoveryCost(index));
+/** Where an upgrade sits in its track, from 0. */
+export function trackIndex(id: string): number {
+  const a = ALGORITHM_BY_ID[id];
+  return ALGORITHMS.filter((x) => x.track === a.track).findIndex((x) => x.id === id);
 }
 
-export function setFocus(state: GameState, track: string, weight: number): GameState {
-  if (!TRACK_BY_ID[track]) return state;
-  return { ...state, focus: { ...state.focus, [track]: Math.max(0, Math.min(10, Math.round(weight))) } };
+export function unlockCost(id: string): number {
+  return upgradeCost(trackIndex(id));
+}
+
+/** What an upgrade needs first: the one before it in its track, plus any it names. */
+export function prerequisites(id: string): string[] {
+  const a = ALGORITHM_BY_ID[id];
+  const list = ALGORITHMS.filter((x) => x.track === a.track);
+  const i = list.findIndex((x) => x.id === id);
+  return [...(i > 0 ? [list[i - 1].id] : []), ...(a.requires ?? [])];
+}
+
+export function whyNotUnlock(state: GameState, id: string): string | null {
+  const a = ALGORITHM_BY_ID[id];
+  if (!a) return "No such upgrade.";
+  if (state.algorithms.includes(id)) return "Already researched.";
+  const missing = prerequisites(id).filter((p) => !state.algorithms.includes(p));
+  if (missing.length) return `Needs ${missing.map((p) => ALGORITHM_BY_ID[p].name).join(" and ")} first.`;
+  if (state.points[a.field] < unlockCost(id)) return `Needs ${unlockCost(id).toLocaleString("en-US")} points.`;
+  return null;
+}
+
+/** Spend research points on an upgrade. */
+export function unlockAlgorithm(state: GameState, id: string): GameState {
+  if (whyNotUnlock(state, id)) return state;
+  const a = ALGORITHM_BY_ID[id];
+  return {
+    ...state,
+    points: { ...state.points, [a.field]: state.points[a.field] - unlockCost(id) },
+    algorithms: [...state.algorithms, id],
+    news: addNews(state, `Researched ${a.name}: ${describeAlgorithm(a)}.`),
+  };
 }
 
 /** Sum of one bonus over your active algorithms. */
@@ -1289,7 +1303,7 @@ export function describeAlgorithm(a: Algorithm): string {
   if (a.defense) parts.push(`blocks ${Math.round(a.defense * 100)}% more sabotage`);
   if (a.counterintel) parts.push(`+${Math.round(a.counterintel * 100)}% a month to catch rival spies`);
   if (a.recon) parts.push(`your spies ${Math.round(a.recon * 100)}% likelier to succeed`);
-  if (a.family) parts.push("replaces the tier below");
+  if (a.family && ALGORITHMS.findIndex((x) => x.family === a.family) < ALGORITHMS.indexOf(a)) parts.push("replaces the tier below");
   return parts.join(", ");
 }
 
@@ -2362,19 +2376,9 @@ export function tick(state: GameState): GameState {
   }
 
   // discoveries
-  // research: every track adds points, and has a chance of its next find
-  const research = { ...state.research };
-  for (const t of TRACKS) {
-    research[t.id] = (research[t.id] ?? 0) + trackEffort(state, t.id, e);
-    let roll: number;
-    [roll, next.seed] = rand(next.seed);
-    const { algo } = nextInTrack(next, t.id);
-    if (algo && roll < trackChance(next, t.id, e)) {
-      next.algorithms = [...next.algorithms, algo.id];
-      next.news = addNews(next, `Discovery! Your ${t.name.toLowerCase()} research found ${algo.name}: ${describeAlgorithm(algo)}.`);
-    }
-  }
-  next.research = research;
+  // research earns points in each field, to spend on upgrades
+  next.points = { ...state.points };
+  for (const f of ["ml", "alignment", "data", "security"] as Field[]) next.points[f] = (state.points[f] ?? 0) + e[f];
 
   // elite staff get better at what they do
   const eliteXp = { ...state.eliteXp };
@@ -2745,11 +2749,11 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
   { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet in Investors. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 },
   { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Staff. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
   { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => b.type !== "hq" && b.daysLeft === 0) },
-  { id: "discovery", text: "Make a discovery", hint: "ML and alignment research each have a small daily chance of a discovery.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
+  { id: "discovery", text: "Research an upgrade", hint: "Research earns points. Spend them on upgrades in the Research tab.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
   { id: "elite", text: "Hire elite staff", hint: "Some objectives reward an elite, recruiting very rarely finds one, and you can poach from rival labs.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel"].includes(id)) || s.elites.length > 2 },
   { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
   { id: "seriesA", text: "Raise a Series A", hint: "Investors want a released model with intelligence 80 or more.", reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 },
-  { id: "align5", text: "Make 3 alignment discoveries", hint: "Put people on alignment research and pick a focus in Research.", reward: { trust: 5 }, done: (s) => s.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === "alignment").length >= 3 },
+  { id: "align5", text: "Research 3 alignment upgrades", hint: "Put people on alignment research and spend the points in Research.", reward: { trust: 5 }, done: (s) => s.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === "alignment").length >= 3 },
   { id: "intel100", text: "Train a model with intelligence 20", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(20)) },
   { id: "deploy", text: "Use a model in your own research", hint: "Models start to really help researchers at around 100 to 150 intelligence.", reward: { data: 50 }, done: (s) => s.deployedModelId !== null },
   { id: "seriesB", text: "Raise a Series B", hint: "Investors want a released model with intelligence 250 or more.", reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 },
