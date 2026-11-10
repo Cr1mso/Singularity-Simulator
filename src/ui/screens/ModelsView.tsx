@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TalentSlot } from "../components/TalentSlot";
 import { FARM_BY_KIND, FARM_SITES, FARMS } from "../../content/farms";
 import { RACK_SLOTS } from "../../content/buildings";
 import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../content/funding";
@@ -150,6 +151,7 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
         <div className="pv-grid">
         <section className="side-card">
           <h3>Pretraining run</h3>
+          <TalentSlot game={game} update={update} task="training" label="model training" />
           {run ? (
             <>
               <p>
@@ -321,6 +323,7 @@ export function DeployWindow({ game, update, onClose }: Props & { onClose: () =>
         </header>
         <section className="side-card">
           <h3>Release to the public</h3>
+          <TalentSlot game={game} update={update} task="alignment" label="alignment (for alignment tests)" />
           {game.models.length === 0 ? (
             <p className="muted small">No models yet. Train one first, then release it so investors can see it.</p>
           ) : (
@@ -600,6 +603,7 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
       <section className="modal post-train" role="dialog" aria-modal="true" aria-labelledby="post-title">
         <p className="eyebrow">Post-training</p>
         <h2 id="post-title">{m.name}</h2>
+        <TalentSlot game={game} update={update} task="training" label="model training" />
         <p className="muted small">
           {m.stage === "base"
             ? "A base model only knows how to continue text. Post-training with reinforcement learning teaches it to follow instructions, be useful and stay safe. Every method you add makes it better and takes a little longer."

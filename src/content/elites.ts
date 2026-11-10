@@ -26,8 +26,44 @@ export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
   recon: { intelligence: 0.4, loyalty: 0.6 },
 };
 
-/** An executive's skill at a kind of work, 0 to 10. */
+/** The kinds of work each talent can do at all. Everything else, they can't help with. */
+export const ABILITIES: Record<string, TaskId[]> = {
+  you: ["ml", "training", "fundraising", "recruiting"],
+  wes: ["ml", "training", "data"],
+  daniel: ["fundraising", "recruiting", "pr"],
+  ivan: ["ml", "training", "alignment"],
+  noor: ["ml", "training", "data"],
+  godfrey: ["ml", "alignment"],
+  yvon: ["ml", "data"],
+  yehuda: ["ml", "alignment"],
+  dimitris: ["ml", "training", "recruiting"],
+  avinash: ["ml", "training"],
+  felix: ["ml", "training", "data"],
+  fumei: ["data", "ml"],
+  nahum: ["training", "security"],
+  leo: ["training", "security", "data"],
+  mara: ["alignment", "ml"],
+  percival: ["alignment"],
+  curtis: ["alignment", "security"],
+  jurgen: ["alignment", "ml"],
+  eleazar: ["alignment", "pr"],
+  amara: ["security", "alignment", "recon"],
+  duilio: ["alignment", "ml", "recruiting"],
+  sofia: ["pr", "recruiting"],
+  hiro: ["recruiting", "recon", "fundraising"],
+  nadia: ["law", "pr", "recon"],
+  marta: ["fundraising", "recruiting", "law"],
+  reinhold: ["fundraising", "recruiting"],
+  jock: ["pr", "law"],
+};
+
+export function abilitiesOf(id: string): TaskId[] {
+  return ABILITIES[id] ?? [];
+}
+
+/** An executive's skill at a kind of work, 0 to 10: none at all outside their abilities. */
 export function skillAt(e: Elite, task: TaskId): number {
+  if (!abilitiesOf(e.id).includes(task)) return 0;
   return Object.entries(TASK_STATS[task]).reduce((n, [stat, w]) => n + e.stats[stat as Stat] * (w ?? 0), 0);
 }
 

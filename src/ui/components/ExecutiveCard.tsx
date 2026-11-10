@@ -1,4 +1,4 @@
-import { ELITE_BY_ID, eliteEquity, skillAt, STATS, type Stat } from "../../content/elites";
+import { abilitiesOf, ELITE_BY_ID, eliteEquity, skillAt, STATS, type Stat } from "../../content/elites";
 import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
 import { TASKS, type TaskId } from "../../content/tasks";
 import { eliteName, eliteSalary, pctText, signingBonus, setEliteTask, setPosition, whyNotEliteTask, whyNotPosition, type GameState } from "../../engine/game";
@@ -45,7 +45,7 @@ export function StatStar({ stats, size = 220 }: { stats: Record<Stat, number>; s
 /** What an executive is best at, best first. */
 function bestAt(id: string): { task: TaskId; name: string; skill: number }[] {
   const e = ELITE_BY_ID[id];
-  return TASKS.map((t) => ({ task: t.id, name: t.name, skill: skillAt(e, t.id) })).sort((a, b) => b.skill - a.skill);
+  return TASKS.filter((t) => abilitiesOf(id).includes(t.id)).map((t) => ({ task: t.id, name: t.name, skill: skillAt(e, t.id) })).sort((a, b) => b.skill - a.skill);
 }
 
 /** An executive's card: who they are, their stats, and what they work on. Pass `update` for one of yours. */
@@ -76,7 +76,8 @@ export function ExecutiveCard({ id, game, update, onClose }: { id: string; game:
         <div className="exec-body">
           <StatStar stats={el.stats} />
           <div className="exec-skills">
-            <h4 className="sub-head">Skill at each job</h4>
+            <h4 className="sub-head">Abilities</h4>
+            <p className="muted small">The only kinds of work {id === "you" ? "you" : "they"} can do.</p>
             <dl className="rate-list">
               {skills.map((s) => (
                 <div key={s.task}>

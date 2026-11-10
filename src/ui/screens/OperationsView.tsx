@@ -1,4 +1,5 @@
 import type React from "react";
+import { TalentSlot } from "../components/TalentSlot";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
 import { InvestorsSection } from "./FundingView";
@@ -22,6 +23,7 @@ import {
   recruitingOpen,
   hireLawyer,
   investigationActive,
+  INVESTIGATION_ON,
   investigationPace,
   LAWYERS,
   lawsuitChance,
@@ -206,6 +208,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
           </div>
         </dl>
         <h4 className="sub-head">Campaigns</h4>
+        <TalentSlot game={game} update={update} task="pr" label="public relations" />
         <p className="muted small">A month-long push. More people on public relations make it work harder.</p>
         {c ? (
           <p>
@@ -228,6 +231,8 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       {(recruitingOpen(game) || fieldOpen(game, "finance")) && (
       <section className="side-card" id="events">
         <h3>Events</h3>
+        {recruitingOpen(game) && <TalentSlot game={game} update={update} task="recruiting" />}
+        {fieldOpen(game, "finance") && <TalentSlot game={game} update={update} task="fundraising" />}
         <div className="op-row">
           {recruitingOpen(game) && (
           <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
@@ -312,7 +317,7 @@ function CampusCard({ game, update }: Pick<Props, "game" | "update">) {
           The department's research datasets, onto a stack of hard drives.
         </Action>
       </div>
-      <p className="muted small">Someone will notice.</p>
+      {INVESTIGATION_ON && <p className="muted small">Someone will notice.</p>}
     </section>
   );
 }
@@ -480,6 +485,7 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
         <div className="pv-grid">
           <section className="side-card">
             <h3>Reconnaissance</h3>
+            <TalentSlot game={game} update={update} task="recon" label="covert operations" />
             <p className="muted small">Each mission works {pctText(odds)} of the time. When it doesn't, it's a scandal.</p>
             <div className="op-row">
               {(Object.keys(RECON_TARGETS) as ReconTarget[]).map((t) => (

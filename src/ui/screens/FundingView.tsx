@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TalentSlot } from "../components/TalentSlot";
 import { ROUNDS } from "../../content/funding";
 import { IPO_DAYS, IPO_STAKE } from "../../content/funding";
 import { iqText,
@@ -88,6 +89,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
       <div className="pv-grid">
         <section className="side-card">
           <h3>{game.raising ? `${ROUNDS[game.raising.round].name} closing` : next ? next.name : "All rounds raised"}</h3>
+          <TalentSlot game={game} update={update} task="fundraising" />
           {game.raising ? (
             <>
               <p>

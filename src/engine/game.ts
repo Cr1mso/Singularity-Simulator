@@ -38,7 +38,7 @@ import {
   type CampusSize,
 } from "../content/buildings";
 import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
-import { ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk } from "../content/elites";
+import { abilitiesOf, ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk } from "../content/elites";
 import {
   GPU_DAYS_PER_TB,
   GPU_PRICE_2017,
@@ -270,7 +270,11 @@ export function campusCardOpen(state: GameState): boolean {
   return !whyNotCampusCard(state) && (!state.stoleGpus || !state.tookUniData);
 }
 
-function startInvestigation(state: GameState): Investigation {
+/** The university investigation is switched off for now. The code stays so it can come back. */
+export const INVESTIGATION_ON = false;
+
+function startInvestigation(state: GameState): Investigation | null {
+  if (!INVESTIGATION_ON) return null;
   return state.investigation ?? { opens: addDays(state.date, 7), progress: 10, noted: 0, watching: null, trails: 0, trial: null, closed: null };
 }
 
@@ -318,7 +322,7 @@ export function takeUniData(state: GameState): GameState {
 /** Is the investigation something you can see and do something about: open, and not over. */
 export function investigationActive(state: GameState): boolean {
   const inv = state.investigation;
-  return !!inv && !inv.closed && state.date >= inv.opens;
+  return INVESTIGATION_ON && !!inv && !inv.closed && state.date >= inv.opens;
 }
 
 /** How far they get each day: a little anyway, faster the more attention your company gets. */
@@ -377,12 +381,12 @@ export function hireLawyer(state: GameState, i: number): GameState {
 /** How good one of your talent is at quiet, careful work, 0 to 10. */
 export function covertSkill(id: string): number {
   const e = ELITE_BY_ID[id];
-  return e ? e.stats.intelligence * 0.4 + e.stats.loyalty * 0.3 + e.stats.creativity * 0.3 : 0;
+  return e && abilitiesOf(id).includes("recon") ? e.stats.intelligence * 0.4 + e.stats.loyalty * 0.3 + e.stats.creativity * 0.3 : 0;
 }
 
 /** Who on your team you'd send. */
 export function bestCovert(state: GameState): string | null {
-  return [...state.elites].sort((a, b) => covertSkill(b) - covertSkill(a))[0] ?? null;
+  return [...state.elites].filter((id) => abilitiesOf(id).includes("recon")).sort((a, b) => covertSkill(b) - covertSkill(a))[0] ?? null;
 }
 
 /** Chance a covert job works, from your best person and what you've learned in Reconnaissance. */
@@ -403,7 +407,7 @@ export function whyNotCaseOp(state: GameState, op: CaseOp): string | null {
   const inv = state.investigation;
   if (!inv || !investigationActive(state)) return "Nobody is investigating you.";
   if (op === "witnesses" ? !inv.trial : !!inv.trial) return op === "witnesses" ? "There's no trial yet." : "It's in court now.";
-  if (!bestCovert(state)) return "Only talent can do this.";
+  if (!bestCovert(state)) return "Needs talent who can do covert work.";
   if (state.cash < CASE_OPS[op].cost) return "Not enough cash.";
   return readyText(state, `case:${op}`);
 }
@@ -450,7 +454,7 @@ const INVESTIGATION_NEWS: [number, string][] = [
 
 function investigationDay(state: GameState, next: GameState, date: string): void {
   const inv = state.investigation;
-  if (!inv || inv.closed || date < inv.opens) return;
+  if (!INVESTIGATION_ON || !inv || inv.closed || date < inv.opens) return;
   if (date === inv.opens) next.news = addNews(next, "Halverford University has opened an investigation into GPUs and data missing from its engineering school.");
   if (inv.trial) {
     const t = { ...inv.trial, daysLeft: inv.trial.daysLeft - 1 };
@@ -578,7 +582,7 @@ export function agentReconCost(state: GameState): number {
 export function whyNotReconAgent(state: GameState): string | null {
   if (!state.govCase) return "No agent is looking at you.";
   if (state.govCase.intel) return "You already know what you need to.";
-  if (!bestCovert(state)) return "Only talent can do this.";
+  if (!bestCovert(state)) return "Needs talent who can do covert work.";
   if (state.cash < agentReconCost(state)) return "Not enough cash.";
   return readyText(state, "agentRecon");
 }
@@ -739,7 +743,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 
 export type AiField = Field;
 
@@ -1140,6 +1144,8 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       const task = p.task ?? tasksFor(p.aspect)[0] ?? null; // nobody sits idle any more: each role has one job
       return { ...p, task, building: p.building ?? 0, level: task && !GRADED_TASKS.includes(task) ? roleFor(task).level : p.level };
     });
+    // version 30: talent only work at what they can do
+    for (const id of game.elites) if (game.eliteTask[id] && !abilitiesOf(id).includes(game.eliteTask[id]!)) game.eliteTask = { ...game.eliteTask, [id]: bestTaskFor(id) };
     game.models = game.models.map((m) => ({ ...m, post: m.post ?? [], rounds: m.rounds ?? 0, quantized: m.quantized ?? false }));
     // version 29: skills open as you hire; anything you'd already learned keeps its skill open
     if (saved.fieldsOpen === undefined)
@@ -3974,7 +3980,7 @@ export function whyNotSabotage(state: GameState, rivalId: string, op: SabotageOp
   if (!rival || !visibleRivals(state).includes(rival)) return "That lab doesn't exist yet.";
   if (SABOTAGE_OPS[op].leadOnly && rivalId !== state.race.lead) return `Only worth it against the lab closest to superintelligence: ${leadRival(state).name}.`;
   if (op === "weights" && rivalModel(state, rival).score <= 0) return "They haven't released a model.";
-  if (!bestCovert(state)) return "Only talent can do this.";
+  if (!bestCovert(state)) return "Needs talent who can do covert work.";
   if (state.cash < sabotageCost(state, op)) return "Not enough cash.";
   return readyText(state, `sab:${rivalId}:${op}`);
 }
