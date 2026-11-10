@@ -870,6 +870,8 @@ html[data-theme="contrast"] {
   /* each column scrolls on its own: scroll over the campus side to move it, over the panel to move the panel */
   .hq { grid-template-columns: minmax(0, 1fr) 25rem; overflow: hidden; padding-block: 0; align-items: stretch; }
   .hq-main, .hq-side { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-block: 20px 60px; }
+  .hq-main, .hq-side { scrollbar-width: none; }
+  .hq-main::-webkit-scrollbar, .hq-side::-webkit-scrollbar { display: none; }
 }
 .hire-tbl td:first-child { line-height: 1.25; }
 .modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
