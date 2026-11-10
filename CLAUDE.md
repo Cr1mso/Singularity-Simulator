@@ -32,7 +32,7 @@ Don't check GitHub for updates before working. When the work is done:
 - Bankruptcy: below zero, a 30-day clock (`bankruptDays`, `BANKRUPT_DAYS`) runs; above zero it stops where it is, and resumes if you fall below again.
 - Campus zooms and pans like the map (d3-zoom in `Campus.tsx`). The overview cards beside it fold and drag into any order (`SideCards`, layout kept in local storage); each Output line has an info button listing what adds up to it (`outputBreakdown`). Leads from recruiting sit under the campus picture (`Leads` in `Executives.tsx`); there are no leadership titles in the UI for now.
 - `src/ui/components/OfficeScene.tsx`: the animated office on the home screen (canvas).
-- Skill trees (design and real history in `docs/skill-trees.md`): each field is a page of small trees (`BRANCHES`, three columns via `col`). Each upgrade names its `parent`; roots have none, and `requires` adds a skill from another tree. Sealed branches have a `gate` (`gateMet`, `gateText`, `branchOpen`); once met it's kept in `GameState.branchesOpen`, and it only opens the branch's root.
+- Skill trees (design and real history in `docs/skill-trees.md`): each field is a page of small trees (`BRANCHES` of three to five skills, drawn left to right in three lanes via `row`). Each upgrade names its `parent`; roots have none, and `requires` adds a skill from another tree. Sealed branches have a `gate` (`gateMet`, `gateText`, `branchOpen`); once met it's kept in `GameState.branchesOpen`, and it only opens the branch's root.
 
 ## Rules
 

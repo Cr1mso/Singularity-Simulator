@@ -17,6 +17,108 @@ Sealed branches have an **Opens when** line with the reason for the criterion.
 
 ---
 
+## Revision 2: small branches, left to right
+
+After feedback, every skill page is now made of **small branches of three to five skills**, drawn **left to right** (the root on the left, its children to its right) in three lanes. There are no category names or explanatory text on the page. Only a few roots per page are open from the start (three in Machine learning). Every other branch opens in one of two ways:
+
+- **Opens after** a skill in another branch. This is the "web": finishing one part of a small tree starts a new small tree. For example, Web-scale corpora opens Scaling laws, because the first scaling-laws paper was measured on exactly that kind of web corpus. Mixed precision opens both Kernels and Serving, because both are about doing more with fewer bits and less memory.
+- **Sealed** until something happens in your game, as before.
+
+This map replaces the "Leads to" lines further down wherever they differ. The Why, Gives and History notes for each skill still hold.
+
+New skills in this revision, so every branch has at least three:
+
+- **Secure enclaves** (Security, 2025): blocks another 10% of sabotage. Confidential-computing GPUs (NVIDIA H100, 2023) let weights stay encrypted except inside sealed hardware, which frontier labs adopted for weight security.
+- **Tax strategy** (Finance, 2019): monthly costs ×0.95. Research tax credits are the cheapest money a lab ever gets.
+- **Investor updates** (Finance, 2018): investor offers ×1.05. A small, cheap side step from a better pitch deck.
+- **Secondary sales** (Finance, 2021): investor offers ×1.1. Employee tender offers set new, higher prices between rounds, which became normal at AI labs from 2021.
+- **Shell companies** (Reconnaissance, 2020): failed bribes cost ×0.85.
+- **Disinformation** (Reconnaissance, 2022): adds to sabotage strength.
+
+Company expansion no longer seals building tiers behind owning the building. Instead, Research Lab II opens Alignment Center II, Data Lab II opens Recruiting Office II, and Headquarters II opens Marketing Center II and Law Office II. Those tiers are only useful once you've grown, and this keeps every branch three to five skills long.
+
+### Branch map
+
+### Machine learning
+
+- **Lane 1, open from the start:** Generative pretraining → (Byte-pair tokenizer → Web-scale corpora; Rotary position encoding)
+- **Lane 1, opens after Generative pretraining:** Model parallelism → (Mixture of experts I → Mixture of experts II; Long context → Hybrid attention)
+- **Lane 1, opens after Web-scale corpora:** Scaling laws I → (Scaling laws II; Data deduplication → Curriculum learning)
+- **Lane 1, opens after Scaling laws II and Distillation:** Training on synthetic data I → Training on synthetic data II → Learning from the physical world
+- **Lane 2, open from the start:** Deep learning frameworks → (Mixed precision; Distributed training)
+- **Lane 2, opens after Mixed precision:** Fused attention kernels I → Fused attention kernels II → Low-precision training
+- **Lane 2, opens after Mixed precision:** Quantization → Distillation → Speculative decoding
+- **Lane 2, opens after Distributed training:** Stable training → Fault-tolerant clusters → Optical interconnects → Reversible computing
+- **Lane 2, sealed: release your first model:** Developer API → (Coding assistants; Tool use → Computer use → Agentic AI)
+- **Lane 2, opens after Developer API:** Chat interface → (Multimodal vision; Long-term memory → Voice mode)
+- **Lane 3, open from the start:** Learning from human feedback → Instruction tuning → (Iterated post-training; Direct preference optimization)
+- **Lane 3, sealed: own a model of intelligence 20 or more:** Chain of thought → (Test-time search; Verifiable rewards)
+- **Lane 3, opens after Verifiable rewards:** Reasoning by reinforcement I → (Reasoning by reinforcement II; Thinking budgets → Latent reasoning)
+- **Lane 3, sealed: put a model of intelligence 70 or more on ML research:** AI research agents → (Continual learning → Recursive self-improvement; Automated AI research)
+- **Lane 3, opens after Automated AI research and Test-time search:** Self-play → (Open-ended learning; Self-designed architectures)
+
+### Alignment
+
+- **Lane 1, open from the start:** Learning human preferences → (AI debate; Reward model ensembles)
+- **Lane 1, opens after AI debate:** Scalable oversight → Weak-to-strong generalization → Superhuman oversight
+- **Lane 1, sealed: own a model of intelligence 7 or more:** Harm benchmarks → Red-teaming playbook → Dangerous capability evals I → Dangerous capability evals II
+- **Lane 2, open from the start:** Value learning → Alignment post-training → Training on a written charter → Character training
+- **Lane 2, sealed: an alignment test catches one of your models being misaligned:** Model organisms of misalignment → (Honeypot tests; Eliciting latent knowledge → Provable corrigibility)
+- **Lane 3, open from the start:** Saliency maps → (Linear probes → Activation steering; Circuit analysis)
+- **Lane 3, opens after Circuit analysis:** Sparse feature dictionaries → (Circuit tracing; Automated interpretability)
+
+### Data
+
+- **Lane 1, open from the start:** Web crawler I → (Web crawler II → Web crawler III; Code repositories)
+- **Lane 2, open from the start:** Quality filters I → (Quality filters II → Quality filters III; Data mixing)
+- **Lane 3, open from the start:** Licensing deals I → Licensing deals II → Licensing deals III
+- **Lane 2, sealed: own a model of intelligence 30 or more:** Synthetic data pipeline I → Synthetic data pipeline II → Synthetic data pipeline III
+
+### Security
+
+- **Lane 1, open from the start:** Network hardening I → (Network hardening II → Network hardening III; Bug bounty)
+- **Lane 2, open from the start:** Counterintelligence I → Counterintelligence II → Counterintelligence III
+- **Lane 3, sealed: own a model smarter than every rival's:** Weight security → (Insider threat program; Secure enclaves)
+
+### Marketing
+
+- **Lane 1, open from the start:** Launch events I → (Launch events II → Household name; Influencer program)
+- **Lane 2, open from the start:** Search ads → Referral program → Distribution deals
+- **Lane 3, sealed: one of your models has a public incident:** Crisis playbook → Rapid response team → Narrative control
+
+### Company expansion
+
+- **Lane 1, open from the start:** Open-plan offices → (Mezzanine floors → Campus towers; Headquarters II → Headquarters III)
+- **Lane 1, opens after Open-plan offices:** Research Lab II → (Research Lab III; Alignment Center II → Alignment Center III)
+- **Lane 1, opens after Open-plan offices:** Data Lab II → (Data Lab III; Recruiting Office II → Recruiting Office III)
+- **Lane 2, open from the start:** Small data centers → Medium data centers → Large data centers → Hyperscale data centers → Gigawatt data centers
+- **Lane 2, opens after Small data centers:** Dense racks → Liquid cooling → Immersion cooling
+- **Lane 3, open from the start:** Prefab construction → (Efficient buildings; Modular construction)
+- **Lane 3, opens after Headquarters II:** Marketing Center II → (Marketing Center III; Law Office II → Law Office III)
+
+### Law
+
+- **Lane 1, open from the start:** Outside counsel → In-house legal team → Litigation powerhouse
+- **Lane 2, open from the start:** Compliance office → Lobbyists → Regulatory capture
+- **Lane 3, sealed: have 3 people on legal:** Patent portfolio → Litigation team → Injunctions
+
+### Finance
+
+- **Lane 1, open from the start:** Treasury management → (Investment office; Tax strategy)
+- **Lane 2, open from the start:** Better pitch deck → (Financial models; Investor updates)
+- **Lane 3, open from the start:** Procurement → Lean operations → Automated back office
+- **Lane 2, sealed: raise 2 funding rounds:** Investment bankers → (Sovereign-style fund; Secondary sales)
+
+### Reconnaissance
+
+- **Lane 1, open from the start:** Tradecraft I → Tradecraft II → Tradecraft III
+- **Lane 2, open from the start:** Headhunters → Exploding offers → Acqui-hires
+- **Lane 3, open from the start:** Discreet payments → (Offshore accounts; Shell companies)
+- **Lane 1, sealed: get a spy inside a rival lab:** Dirty tricks → (Supply-chain attacks; Disinformation)
+
+
+---
+
 ## Machine learning
 
 Three roots, one per thing a lab can get better at: **making models bigger** (Generative pretraining), **making compute go further** (Deep learning frameworks) and **teaching a finished model to behave** (Learning from human feedback). Three sealed branches sit under them: Products, Reasoning and Self-improvement. Old tracks like "Architecture", "Training efficiency" and "Test-time compute" are gone as rows; their skills are spread across these trees where they really came from.
@@ -580,4 +682,4 @@ Three roots, **spy** (Tradecraft I), **poach** (Headhunters) and **pay off** (Di
 
 ## Layout on screen
 
-Like the sketch: the skill's name and points at the top, then three columns. Each column holds one or more trees stacked top to bottom, each tree drawn root-first with lines down to its children. Sealed branches appear in place with their first skill showing what opens them; the rest of a sealed tree shows as "Locked" until it opens. Skills you can't reach yet show "Locked" as now. Clicking a skill shows what it does, its year, what it needs and what it leads to.
+The skill's name at the top, then three lanes. Each lane holds small trees side by side, each drawn left to right with lines from a skill to its children, wrapping onto a new line when the screen is narrow. Sealed branches show their first skill as "Sealed" with what opens it; the rest of a sealed tree, and branches that open after another skill, show as "Locked" until they open. Clicking a skill shows what it does, its year, what it needs and what it leads to.
