@@ -1,6 +1,6 @@
 // A large, faint pencil-shaded silhouette of a quote's speaker, drawn behind the quote.
 import { useId, type ReactNode } from "react";
-import type { SpeakerLook } from "../../content/quotes";
+import { SPEAKERS, type Quote, type SpeakerLook } from "../../content/quotes";
 
 const PLAIN: SpeakerLook = { hair: "short", build: "medium" };
 
@@ -21,14 +21,15 @@ function curls(r: number, size: number, from: number, to: number, n: number, cy 
 
 function head(look: SpeakerLook): ReactNode[] {
   const rx = look.build === "heavy" ? 22 : 20.5;
-  const ry = look.hair === "dome" ? 27 : 25.5;
-  const cy = look.hair === "dome" ? 76.5 : 78;
+  const ry = 25.5;
+  const cy = 78;
   const parts: ReactNode[] = [];
   if (look.hair !== "long") {
     parts.push(<ellipse key="earL" cx={80 - rx} cy={82} rx={3.6} ry={6.5} />);
     parts.push(<ellipse key="earR" cx={80 + rx} cy={82} rx={3.6} ry={6.5} />);
   }
   parts.push(<ellipse key="head" cx={80} cy={cy} rx={rx} ry={ry} />);
+  if (look.stubble) parts.push(<path key="stubble" d="M60.5,86 C61,98 68,106 80,107 C92,106 99,98 99.5,86 Z" />);
   if (look.beard) parts.push(<path key="beard" d="M60,82 C60,98 66,110 74,114 L77,111 L80,116 L83,111 L86,114 C94,110 100,98 100,82 Z" />);
   switch (look.hair) {
     case "short":
@@ -40,9 +41,10 @@ function head(look: SpeakerLook): ReactNode[] {
       parts.push(<path key="sideL" d="M58,86 C56,72 59,64 65,62 C63,70 63,78 62,86 Z" />);
       parts.push(<path key="sideR" d="M102,86 C104,72 101,64 95,62 C97,70 97,78 98,86 Z" />);
       break;
-    case "dome":
-      parts.push(<path key="sideL" d="M57,90 C54,80 55,72 59,70 Q58,76 62,78 Q59,82 62,88 Z" />);
-      parts.push(<path key="sideR" d="M103,90 C106,80 105,72 101,70 Q102,76 98,78 Q101,82 98,88 Z" />);
+    case "cropped":
+      // Close-cropped hair hugging the sides and back, thin on top.
+      parts.push(<path key="crop" d="M57.5,86 C55,70 58,58 66,53 C72,49.5 88,49.5 94,53 C102,58 105,70 102.5,86 C100.5,76 99,68 95,62 C90,57.5 70,57.5 65,62 C61,68 59.5,76 57.5,86 Z" />);
+      parts.push(<path key="back" d="M58,90 C56,92 57,98 60,100 L61,90 Z M102,90 C104,92 103,98 100,100 L99,90 Z" />);
       break;
     case "curly":
       parts.push(...curls(22, 6.5, 170, 10, 11));
@@ -90,15 +92,37 @@ export function QuoteSilhouette({ look }: { look?: SpeakerLook }) {
         <pattern id={`${id}-hatch`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
           <line x1="0" y1="0" x2="0" y2="7" stroke="currentColor" strokeWidth="1.6" />
         </pattern>
+        {/* Only the outer edge gets a pencil line: strokes are masked off inside the figure. */}
+        <mask id={`${id}-out`} maskUnits="userSpaceOnUse" x="-50" y="-50" width="520" height="520">
+          <rect x="-50" y="-50" width="520" height="520" fill="#fff" />
+          <g fill="#000">{shape}</g>
+        </mask>
+        <mask id={`${id}-in`} maskUnits="userSpaceOnUse" x="-50" y="-50" width="520" height="520">
+          <g fill="#fff">{shape}</g>
+        </mask>
         <filter id={`${id}-soft`}>
           <feGaussianBlur stdDeviation="1.2" />
         </filter>
       </defs>
       <g filter={`url(#${id}-soft)`}>
         <g fill="currentColor" opacity={0.1}>{shape}</g>
-        <g fill={`url(#${id}-hatch)`} opacity={0.14}>{shape}</g>
-        <g fill="none" stroke="currentColor" strokeWidth={2} opacity={0.22}>{shape}</g>
+        <rect x="-50" y="-50" width="520" height="520" fill={`url(#${id}-hatch)`} opacity={0.14} mask={`url(#${id}-in)`} />
+        <g fill="none" stroke="currentColor" strokeWidth={4} opacity={0.24} mask={`url(#${id}-out)`}>{shape}</g>
       </g>
     </svg>
+  );
+}
+
+/** A quote with its speaker's silhouette behind it (loading screen and the debug quote browser). */
+export function QuoteFigure({ quote }: { quote: Quote }) {
+  return (
+    <figure className="quote">
+      <QuoteSilhouette look={SPEAKERS[quote.author]} />
+      <blockquote>{quote.text}</blockquote>
+      <figcaption>
+        <span className="quote-author">— {quote.author}</span>
+        {quote.source && <span className="quote-source">{quote.source}</span>}
+      </figcaption>
+    </figure>
   );
 }

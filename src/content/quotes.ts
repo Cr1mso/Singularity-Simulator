@@ -7,9 +7,10 @@ export interface Quote {
 
 /** The shape of a speaker's silhouette behind their quote (`QuoteSilhouette.tsx`). */
 export interface SpeakerLook {
-  hair: "short" | "receding" | "dome" | "curly" | "wild" | "long";
+  hair: "short" | "receding" | "cropped" | "curly" | "wild" | "long";
   build: "slim" | "medium" | "heavy";
   beard?: boolean;
+  stubble?: boolean;
 }
 
 /** Silhouettes by author. Anyone missing gets a plain one. */
@@ -19,7 +20,7 @@ export const SPEAKERS: Record<string, SpeakerLook> = {
   "John von Neumann": { hair: "receding", build: "heavy" },
   "Eliezer Yudkowsky": { hair: "receding", build: "heavy", beard: true },
   "Lev Lee": { hair: "long", build: "slim" },
-  "Ilya Sutskever": { hair: "dome", build: "medium" },
+  "Ilya Sutskever": { hair: "cropped", build: "medium", stubble: true },
   "Alex Karp": { hair: "wild", build: "slim" },
 };
 

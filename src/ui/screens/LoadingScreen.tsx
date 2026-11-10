@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { QUOTES, SPEAKERS } from "../../content/quotes";
-import { Backdrop } from "../components/Backdrop";
-import { QuoteSilhouette } from "../components/QuoteSilhouette";
+import { QUOTES } from "../../content/quotes";
+import { QuoteFigure } from "../components/QuoteSilhouette";
 import { loadCountries } from "../mapData";
 
 const STEPS = [
@@ -50,16 +49,8 @@ export function LoadingScreen({ onDone, quoteIndex }: { onDone: () => void; quot
 
   return (
     <main className="loading">
-      <Backdrop />
       <div className="loading-inner">
-        <figure className="quote">
-          <QuoteSilhouette look={SPEAKERS[quote.author]} />
-          <blockquote>{quote.text}</blockquote>
-          <figcaption>
-            <span className="quote-author">— {quote.author}</span>
-            {quote.source && <span className="quote-source">{quote.source}</span>}
-          </figcaption>
-        </figure>
+        <QuoteFigure quote={quote} />
         <div className="loadbar-wrap">
           <div className="loadbar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(shown * 100)}>
             <div className="loadbar-fill" style={{ transform: `scaleX(${shown})` }} />

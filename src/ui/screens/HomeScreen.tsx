@@ -11,9 +11,10 @@ interface Props {
   onContinue: () => void;
   onSingleplayer: () => void;
   onShowLoading: (quoteIndex?: number) => void;
+  onBrowseQuotes: () => void;
 }
 
-export function HomeScreen({ saved, onContinue, onSingleplayer, onShowLoading }: Props) {
+export function HomeScreen({ saved, onContinue, onSingleplayer, onShowLoading, onBrowseQuotes }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settings = useSettings();
 
@@ -53,7 +54,7 @@ export function HomeScreen({ saved, onContinue, onSingleplayer, onShowLoading }:
         </nav>
       </div>
       <footer className="home-foot mono">Version 0.1 · prototype</footer>
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onShowLoading={onShowLoading} />}
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onShowLoading={onShowLoading} onBrowseQuotes={onBrowseQuotes} />}
     </main>
   );
 }

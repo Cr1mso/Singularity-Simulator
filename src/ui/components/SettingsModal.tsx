@@ -56,9 +56,10 @@ interface Props {
   onClose: () => void;
   /** Home screen only: adds a Debug tab that replays the loading screen (optionally with one quote). */
   onShowLoading?: (quoteIndex?: number) => void;
+  onBrowseQuotes?: () => void;
 }
 
-export function SettingsModal({ onClose, onShowLoading }: Props) {
+export function SettingsModal({ onClose, onShowLoading, onBrowseQuotes }: Props) {
   const [tab, setTab] = useState<Tab>("General");
   const [quotePick, setQuotePick] = useState("random");
   const s = useSettings();
@@ -206,6 +207,11 @@ export function SettingsModal({ onClose, onShowLoading }: Props) {
                     </button>
                   </span>
                 </Row>
+                {onBrowseQuotes && (
+                  <Row label="Quotes" hint="Page through every quote with the left and right arrow keys.">
+                    <button id="debug-quotes" className="set-btn" onClick={onBrowseQuotes}>Browse</button>
+                  </Row>
+                )}
               </>
             )}
 

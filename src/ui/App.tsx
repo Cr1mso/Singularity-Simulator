@@ -4,6 +4,7 @@ import { STARTS, type StartCondition } from "../content/starts";
 import { createGame, type GameState } from "../engine/game";
 import { LoadingScreen } from "./screens/LoadingScreen";
 import { HomeScreen } from "./screens/HomeScreen";
+import { QuoteBrowser } from "./screens/QuoteBrowser";
 import { StartSelectScreen } from "./screens/StartSelectScreen";
 import { SetupScreen } from "./screens/SetupScreen";
 import { GameScreen } from "./screens/GameScreen";
@@ -12,6 +13,7 @@ import { loadGame } from "./save";
 type Screen =
   | { name: "loading"; quote?: number }
   | { name: "home" }
+  | { name: "quotes" }
   | { name: "starts" }
   | { name: "setup"; start: StartCondition }
   | { name: "game"; start: StartCondition; game: GameState; resumed: boolean }
@@ -34,6 +36,8 @@ export function App() {
       return <LoadingScreen quoteIndex={screen.quote} onDone={() => setScreen({ name: "home" })} />;
     case "reload":
       return <LoadingScreen onDone={() => setScreen({ name: "game", start: screen.start, game: screen.game, resumed: true })} />;
+    case "quotes":
+      return <QuoteBrowser onClose={() => setScreen({ name: "home" })} />;
     case "home":
       return (
         <HomeScreen
@@ -45,6 +49,7 @@ export function App() {
           }}
           onSingleplayer={() => setScreen({ name: "starts" })}
           onShowLoading={(quote) => setScreen({ name: "loading", quote })}
+          onBrowseQuotes={() => setScreen({ name: "quotes" })}
         />
       );
     case "starts":
