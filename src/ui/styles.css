@@ -76,6 +76,8 @@ h1, h2, h3, h4 { font-family: var(--f-display); font-weight: 600; letter-spacing
 .quote figcaption { margin-top: 20px; display: flex; flex-direction: column; gap: 2px; align-items: center; }
 .quote-author { font-family: var(--f-display); text-transform: uppercase; letter-spacing: 0.16em; color: var(--brass); font-size: 15px; }
 .quote-source { color: var(--muted); font-size: 13px; }
+.silhouette { display: block; width: clamp(110px, 19vh, 156px); height: auto; margin: 0 auto 28px; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45)); }
+.silhouette-marks { stroke: var(--brass); }
 .loadbar-wrap { width: min(36rem, 100%); }
 .loadbar { height: 4px; background: var(--edge); overflow: hidden; }
 .loadbar-fill { height: 100%; background: var(--brass); transform-origin: left; }

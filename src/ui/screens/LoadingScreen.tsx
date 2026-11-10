@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { QUOTES } from "../../content/quotes";
+import { QUOTES, SPEAKERS } from "../../content/quotes";
 import { Backdrop } from "../components/Backdrop";
+import { Silhouette } from "../components/Silhouette";
 import { loadCountries } from "../mapData";
 
 const STEPS = [
@@ -52,6 +53,7 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
       <Backdrop />
       <div className="loading-inner">
         <figure className="quote">
+          <Silhouette look={SPEAKERS[quote.author]} name={quote.author} />
           <blockquote>{quote.text}</blockquote>
           <figcaption>
             <span className="quote-author">{quote.author}</span>

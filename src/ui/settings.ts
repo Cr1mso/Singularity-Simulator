@@ -14,7 +14,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   general: { autoPauseOnEvents: true, tutorialTips: true, autosave: "monthly", language: "en" },
   audio: { master: 80, music: 70, effects: 80, muteInBackground: true },
-  visual: { theme: "dark", animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true },
+  visual: { theme: "parchment", animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true },
 };
 
 const KEY = "sis.settings.v1";

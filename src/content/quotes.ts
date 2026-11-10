@@ -5,6 +5,26 @@ export interface Quote {
   source?: string;
 }
 
+/** How a speaker's silhouette is drawn on the loading screen (`Silhouette.tsx`). */
+export interface SpeakerLook {
+  hair: "short" | "receding" | "dome" | "fedora" | "curly" | "wild" | "long";
+  build: "slim" | "medium" | "heavy";
+  wear: "suit" | "crew" | "hoodie" | "zip";
+  glasses?: boolean;
+  beard?: boolean;
+}
+
+/** Silhouettes by author. Anyone missing gets a plain one. */
+export const SPEAKERS: Record<string, SpeakerLook> = {
+  "John von Neumann": { hair: "receding", build: "heavy", wear: "suit" },
+  "Eliezer Yudkowsky": { hair: "fedora", build: "heavy", wear: "crew", beard: true },
+  "Sam Altman": { hair: "short", build: "slim", wear: "hoodie" },
+  "Lev Lee": { hair: "long", build: "slim", wear: "zip" },
+  "Ilya Sutskever": { hair: "dome", build: "medium", wear: "crew" },
+  "Dario Amodei": { hair: "curly", build: "medium", wear: "crew", glasses: true },
+  "Alex Karp": { hair: "wild", build: "slim", wear: "crew", glasses: true },
+};
+
 export const QUOTES: Quote[] = [
   {
     text:
