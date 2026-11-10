@@ -53,6 +53,7 @@ export interface Algorithm {
   bribeShield?: number; // multiplies what a failed bribe costs you
   poachBonus?: number; // added chance a poaching attempt lands someone
   sabotagePower?: number; // multiplies what sabotaging a rival does; any of it lets you try
+  unlock?: string; // a building tier ("ml_lab:2") or a data center ("farm:small") it lets you build
   starting?: boolean; // every lab starts with it
   year: number; // when it happened in the real world (after 2026: theoretical); sets the price
   cost: number; // research points
@@ -85,6 +86,14 @@ export const TRACKS: Track[] = [
   { id: "space", field: "buildings", name: "Office space", description: "Fitting more people into every building." },
   { id: "racks", field: "buildings", name: "Server rooms", description: "Fitting more server racks into every building that has them." },
   { id: "construction", field: "buildings", name: "Construction", description: "Building faster, and cheaper to run." },
+  { id: "t_hq", field: "buildings", name: "Headquarters", description: "Upgrades for your headquarters: more desks for talent, more server racks." },
+  { id: "t_ml_lab", field: "buildings", name: "Research Lab", description: "Bigger research labs." },
+  { id: "t_datacenter", field: "buildings", name: "Data Lab", description: "Bigger data labs." },
+  { id: "t_alignment_center", field: "buildings", name: "Alignment Center", description: "Bigger alignment centers." },
+  { id: "t_marketing_pod", field: "buildings", name: "Marketing Center", description: "Bigger marketing centers." },
+  { id: "t_recruiting_office", field: "buildings", name: "Recruiting Office", description: "Bigger recruiting offices." },
+  { id: "t_law_office", field: "buildings", name: "Law Office", description: "Bigger law offices." },
+  { id: "farms", field: "buildings", name: "Data centers", description: "Server halls on your campus, then upgrading them one size at a time." },
   { id: "counsel", field: "law", name: "Legal defense", description: "Lawyers who keep you out of court, and win when you're in it." },
   { id: "compliance", field: "law", name: "Compliance", description: "Paperwork, lobbyists and friends in Washington. Government cases grow more slowly." },
   { id: "lawfare", field: "law", name: "Lawfare", description: "Using the courts against rival labs." },
@@ -267,6 +276,41 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "build1", family: "build", year: 2018, name: "Prefab construction", buildSpeed: 1.5, description: "Buildings arrive in pieces on trucks." },
     { id: "upkeep1", year: 2021, name: "Efficient buildings", upkeepMult: 0.75, description: "Better insulation, smarter cooling, lower bills." },
     { id: "build2", family: "build", year: 2023, name: "Modular construction", buildSpeed: 2.5, description: "Whole floors built in a factory and craned into place." },
+  ],
+  t_hq: [
+    { id: "hq_t2", year: 2018, name: "Headquarters II", unlock: "hq:2", description: "A second floor for the people who run the company. Lets you upgrade a Headquarters to tier II." },
+    { id: "hq_t3", year: 2022, name: "Headquarters III", unlock: "hq:3", description: "A tower with your name on it. Lets you upgrade a Headquarters II to tier III." },
+  ],
+  t_ml_lab: [
+    { id: "ml_lab_t2", year: 2018, name: "Research Lab II", unlock: "ml_lab:2", description: "More desks, more whiteboards. Lets you upgrade a Research Lab to tier II." },
+    { id: "ml_lab_t3", year: 2021, name: "Research Lab III", unlock: "ml_lab:3", description: "A research institute in all but name. Lets you upgrade a Research Lab II to tier III." },
+  ],
+  t_datacenter: [
+    { id: "datacenter_t2", year: 2018, name: "Data Lab II", unlock: "datacenter:2", description: "More scrapers, more storage, more engineers. Lets you upgrade a Data Lab to tier II." },
+    { id: "datacenter_t3", year: 2021, name: "Data Lab III", unlock: "datacenter:3", description: "A data operation that never sleeps. Lets you upgrade a Data Lab II to tier III." },
+  ],
+  t_alignment_center: [
+    { id: "alignment_center_t2", year: 2019, name: "Alignment Center II", unlock: "alignment_center:2", description: "Room for a bigger safety team. Lets you upgrade a Alignment Center to tier II." },
+    { id: "alignment_center_t3", year: 2022, name: "Alignment Center III", unlock: "alignment_center:3", description: "The best place in the world to study what models really think. Lets you upgrade a Alignment Center II to tier III." },
+  ],
+  t_marketing_pod: [
+    { id: "marketing_pod_t2", year: 2018, name: "Marketing Center II", unlock: "marketing_pod:2", description: "A proper studio and a bigger pitch room. Lets you upgrade a Marketing Center to tier II." },
+    { id: "marketing_pod_t3", year: 2021, name: "Marketing Center III", unlock: "marketing_pod:3", description: "A media company inside your company. Lets you upgrade a Marketing Center II to tier III." },
+  ],
+  t_recruiting_office: [
+    { id: "recruiting_office_t2", year: 2018, name: "Recruiting Office II", unlock: "recruiting_office:2", description: "More interview rooms. Lets you upgrade a Recruiting Office to tier II." },
+    { id: "recruiting_office_t3", year: 2021, name: "Recruiting Office III", unlock: "recruiting_office:3", description: "A talent operation every lab envies. Lets you upgrade a Recruiting Office II to tier III." },
+  ],
+  t_law_office: [
+    { id: "law_office_t2", year: 2019, name: "Law Office II", unlock: "law_office:2", description: "A bigger library and more partners. Lets you upgrade a Law Office to tier II." },
+    { id: "law_office_t3", year: 2022, name: "Law Office III", unlock: "law_office:3", description: "A law firm that only has one client: you. Lets you upgrade a Law Office II to tier III." },
+  ],
+  farms: [
+    { id: "farm_small", year: 2017, name: "Small data centers", unlock: "farm:small", description: "A converted warehouse full of racks, on one of your plots." },
+    { id: "farm_medium", year: 2019, name: "Medium data centers", unlock: "farm:medium", description: "Upgrade a small data center to a purpose-built hall with its own cooling." },
+    { id: "farm_large", year: 2021, name: "Large data centers", unlock: "farm:large", description: "Upgrade a medium data center to several halls and a private power line." },
+    { id: "farm_hyperscale", year: 2024, name: "Hyperscale data centers", unlock: "farm:hyperscale", description: "Upgrade a large data center to warehouses as far as you can see." },
+    { id: "farm_gigawatt", year: 2026, name: "Gigawatt data centers", unlock: "farm:gigawatt", description: "Upgrade a hyperscale data center to a power plant's worth of machines." },
   ],
   counsel: [
     { id: "counsel1", family: "counsel", year: 2017, name: "Outside counsel", legalDefense: 5, description: "A law firm on retainer, before you need one." },

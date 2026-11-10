@@ -38,7 +38,7 @@ export function giveGpus(state: GameState, count: number): GameState {
   while (freeSlots(g) < count) {
     const short = count - freeSlots(g);
     const def = FARMS.find((f) => f.racks * RACK_SLOTS >= short) ?? FARMS[FARMS.length - 1];
-    g = { ...g, farms: [...g.farms, { id: g.farms.length + 1, kind: def.kind, site: g.farms.length % 12, daysLeft: 0 }] };
+    g = { ...g, farms: [...g.farms, { id: g.farms.length + 1, kind: def.kind, site: g.farms.length % 12, campus: null, plot: null, daysLeft: 0, upgrade: null }] };
   }
   g = { ...g, cash: g.cash + chipPrice(g) * count, chipsLeft: g.chipsLeft + count };
   g = buyGpus(g, count);
@@ -48,7 +48,11 @@ export function giveGpus(state: GameState, count: number): GameState {
 /** Every building and data center under construction opens now. */
 export function finishConstruction(state: GameState): GameState {
   return note(
-    { ...state, buildings: state.buildings.map((b) => ({ ...b, daysLeft: 0 })), farms: state.farms.map((f) => ({ ...f, daysLeft: 0 })) },
+    {
+      ...state,
+      buildings: state.buildings.map((b) => ({ ...b, daysLeft: 0, tier: b.upgradeDays > 0 ? b.tier + 1 : b.tier, upgradeDays: 0 })),
+      farms: state.farms.map((f) => ({ ...f, daysLeft: 0, kind: f.upgrade ? f.upgrade.kind : f.kind, upgrade: null })),
+    },
     "construction finished.",
   );
 }

@@ -973,3 +973,15 @@ html[data-theme="contrast"] {
 .si-card { border-color: var(--brass); }
 .progress.danger > div { background: var(--bad); }
 #bribe-amount { width: 12rem; background: var(--panel-2, #10181a); color: inherit; border: 1px solid var(--edge); padding: 6px 8px; font: inherit; }
+
+/* Campuses, and upgrading, moving or tearing down a building */
+.campus-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.campus-tab { background: transparent; color: var(--muted); border: 1px solid var(--edge); border-radius: 999px; padding: 4px 12px; font-size: 0.85rem; cursor: pointer; }
+.campus-tab:hover { color: var(--text); border-color: var(--muted); }
+.campus-tab.on { color: var(--on-accent); background: var(--brass); border-color: var(--brass); font-weight: 700; }
+.campus-tab.add { border-style: dashed; }
+.place-actions { margin-top: 12px; border-top: 1px solid var(--edge); padding-top: 4px; }
+.move-picker { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.move-picker select { background: var(--panel, #1b1f24); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 3px 6px; }
+.hq-btn.danger:not(:disabled), .primary-btn.danger { border-color: var(--bad); color: var(--bad); }
+.primary-btn.danger { background: var(--bad); color: #fff; }

@@ -28,6 +28,7 @@ export const TASK_ASPECTS: Record<TaskId, Aspect[]> = {
   pr: ["charisma"],
   fundraising: ["negotiation", "charisma"],
   recruiting: ["networking"],
+  law: ["negotiation"],
 };
 
 /** Executive aspects top out here. */
@@ -81,6 +82,7 @@ export const DEFAULT_SPECIALTY: Record<TaskId, Aspect> = {
   pr: "charisma",
   fundraising: "negotiation",
   recruiting: "networking",
+  law: "negotiation",
 };
 
 // Employees come in three rarities. Rarer ones work at a higher level and cost more.

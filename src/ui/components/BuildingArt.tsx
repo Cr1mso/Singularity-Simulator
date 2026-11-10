@@ -1,6 +1,6 @@
 import type { BuildingType } from "../../content/buildings";
 
-export type ArtType = BuildingType | "office";
+export type ArtType = BuildingType | "office" | "server_farm";
 
 export const ART_COLORS: Record<ArtType, string> = {
   apartment: "#a9715a",
@@ -12,6 +12,8 @@ export const ART_COLORS: Record<ArtType, string> = {
   marketing_pod: "#e06a4f",
   recruiting_office: "#c8a45a",
   datacenter: "#5b6b7a",
+  law_office: "#8a6fb0",
+  server_farm: "#46525c",
   office: "#8d9a95",
 };
 
@@ -56,9 +58,19 @@ export function Emblem({ type }: { type: ArtType }) {
       return <path d="M62 9 l-9 13 h6 l-3 10 l10 -14 h-6 z" fill="#ffd54a" stroke="#fff" strokeWidth="1" strokeLinejoin="round" />;
     case "hq":
       return <path d="M60 10 l2.9 6.2 6.6 0.8 -4.9 4.6 1.3 6.6 -5.9 -3.3 -5.9 3.3 1.3 -6.6 -4.9 -4.6 6.6 -0.8z" fill="#fff" />;
+    case "law_office":
+      return (
+        <g stroke="#fff" strokeWidth="1.6" fill="none">
+          <line x1="60" y1="10" x2="60" y2="30" />
+          <line x1="50" y1="14" x2="70" y2="14" />
+          <path d="M50 14 l-4 9 h8 z M70 14 l-4 9 h8 z" fill="#fff" />
+          <line x1="54" y1="30" x2="66" y2="30" />
+        </g>
+      );
     case "apartment":
     case "storage":
     case "office":
+    case "server_farm":
       return null;
   }
 }

@@ -26,8 +26,23 @@ import {
   lawsuitCost,
   raceLeader,
   reconAgent,
-  rivalSabotageCost,
-  sabotageRival,
+  poachTalent,
+  reconChance,
+  reconRival,
+  RECON_TARGETS,
+  rivalSecurity,
+  sabotageChance,
+  sabotageCost,
+  sabotageOp,
+  SABOTAGE_OPS,
+  securityDefense,
+  tipGovernment,
+  whyNotPoachTalent,
+  whyNotReconRival,
+  whyNotSabotage,
+  whyNotTipGovernment,
+  type ReconTarget,
+  type SabotageOp,
   siCaughtChance,
   siModel,
   siOp,
@@ -40,7 +55,6 @@ import {
   whyNotCaseOp,
   whyNotHireLawyer,
   whyNotReconAgent,
-  whyNotSabotageRival,
   whyNotSiOp,
   whyNotSue,
   type CaseOp,
@@ -67,21 +81,19 @@ import {
   pctText,
   plantAgent,
   recallAgent,
-  RECON_COST,
   RECRUIT_EVENT_COST,
   recruitEventChance,
-  sendRecon,
   spyChance,
   startCampaign,
   visibleRivals,
   whyNotCampaign,
   whyNotFundEvent,
   whyNotPlantAgent,
-  whyNotRecon,
   whyNotRecruitEvent,
   type GameState,
 } from "../../engine/game";
 import { longDate, money } from "../format";
+import { ELITE_BY_ID } from "../../content/elites";
 
 interface Props {
   game: GameState;
@@ -111,6 +123,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
   const run = game.training;
   const released = game.models.filter((m) => m.released).length;
   const inResearch = game.models.find((m) => m.id === game.deployedModelId);
+  const [ops, setOps] = useState<string | null>(null);
   return (
     <div className="panelview">
       <header className="hq-head">
@@ -128,6 +141,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       </header>
       {open === "train" && <TrainWindow game={game} update={update} onClose={() => setOpen(null)} />}
       {open === "deploy" && <DeployWindow game={game} update={update} onClose={() => setOpen(null)} />}
+      {ops && <RivalOpsWindow game={game} update={update} rivalId={ops} onClose={() => setOps(null)} />}
 
       {campusCardOpen(game) && <CampusCard game={game} update={update} />}
       {investigationActive(game) && <UniversityCase game={game} update={update} />}
@@ -222,38 +236,27 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       <section className="side-card" id="spies">
         <h3>Spies</h3>
         <p className="muted small">
-          Reconnaissance tells you what a lab is really working on, and whether it has a spy in your lab. An agent undercover may smuggle out research every month, until
-          they're caught. Each mission works {pctText(spyChance(game))} of the time; when it doesn't, it's a scandal. Rival labs send spies to you too: your security team
-          catches each one with a {pctText(moleCatchChance(game))} chance a month.{" "}
-          Security research makes both likelier to go your way.
+          Send spies after one thing at a time: a lab's plans, its research lab, its data centers or its talent. Each lab guards itself better as it grows. With Dirty tricks
+          from Reconnaissance, talent can sabotage them. An agent undercover may smuggle out research every month, until they're caught.
+        </p>
+        <p className="muted small">
+          Rival labs come after you too, once you have a model out: your security stops {pctText(securityDefense(game))} of their sabotage, and catches each of their spies
+          with a {pctText(moleCatchChance(game))} chance a month.
         </p>
         <ul className="spy-list">
           {visibleRivals(game).map((r) => {
             const agent = game.agents.find((a) => a.rival === r.id);
+            const intel = game.rivalIntel[r.id];
             return (
               <li key={r.id} className="spy-row">
                 <span className="spy-name" style={{ "--rival": r.color } as React.CSSProperties}>
                   <span className="swatch" style={{ background: r.color }} />
                   <strong>{r.name}</strong>
-                  {agent && <span className="muted small"> · your agent inside since {longDate(agent.since)} ({pctText(agentCatchChance(game))} a month of being caught)</span>}
+                  {intel?.evidence && !intel.tipped && <span className="badge-bad">Evidence</span>}
+                  {agent && <span className="muted small"> · your agent inside since {longDate(agent.since)}</span>}
                 </span>
                 <span className="spy-actions">
-                  {r.id === game.race.lead && (
-                    <>
-                      <Action id={`sue-${r.id}`} why={whyNotSue(game, r.id)} onClick={() => update((g) => sueRival(g, r.id))} label={`Sue · ${money(lawsuitCost(game))}`}>
-                        {pctText(lawsuitChance(game))} chance a judge slows them down.
-                      </Action>
-                      <Action id={`sabotage-${r.id}`} why={whyNotSabotageRival(game, r.id)} onClick={() => update((g) => sabotageRival(g, r.id))} label={`Sabotage · ${money(rivalSabotageCost(game))}`}>
-                        {pctText(covertChance(game, 0.15))} chance it works unnoticed.
-                      </Action>
-                    </>
-                  )}
-                  <Action id={`recon-${r.id}`} why={whyNotRecon(game, r.id)} onClick={() => update((g) => sendRecon(g, r.id))} label={`Reconnaissance · ${money(RECON_COST)}`} />
-                  {agent ? (
-                    <button className="hq-btn ghost" onClick={() => update((g) => recallAgent(g, agent.id))}>Bring agent home</button>
-                  ) : (
-                    <Action id={`agent-${r.id}`} why={whyNotPlantAgent(game, r.id)} onClick={() => update((g) => plantAgent(g, r.id))} label={`Plant an agent · ${money(AGENT_COST)}`} />
-                  )}
+                  <button id={`rival-ops-${r.id}`} className="hq-btn" onClick={() => setOps(r.id)}>Operations</button>
                 </span>
               </li>
             );
@@ -339,7 +342,7 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
           <div><dt>Chance of guilty</dt><dd className="bad">{Math.round(convictionChance(game) * 100)}%</dd></div>
         </dl>
         <h4 className="sub-head">Lawyers</h4>
-        <p className="muted small">{t.lawyer >= 0 ? `${LAWYERS[t.lawyer].name} is on your case.` : "You don't have a lawyer yet."} The Law skill adds to your defense.</p>
+        <p className="muted small">{t.lawyer >= 0 ? `${LAWYERS[t.lawyer].name} is on your case.` : "You don't have a lawyer yet."} The Law skill and the lawyers in your Law Offices add to your defense.</p>
         <div className="op-row">
           {LAWYERS.map((l, i) =>
             i > t.lawyer ? (
@@ -438,5 +441,108 @@ function SuperintelligenceSection({ game, update }: Pick<Props, "game" | "update
         })}
       </div>
     </section>
+  );
+}
+
+/** Everything you can do to one rival lab: targeted recon, offers to its talent, a tip-off, sabotage, lawsuits and an agent. */
+function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" | "update"> & { rivalId: string; onClose: () => void }) {
+  const r = visibleRivals(game).find((x) => x.id === rivalId);
+  if (!r) return null;
+  const intel = game.rivalIntel[rivalId];
+  const agent = game.agents.find((a) => a.rival === rivalId);
+  const odds = reconChance(game, rivalId);
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="rival-ops-title">
+        <header className="modal-head">
+          <div>
+            <p className="eyebrow">Operations against</p>
+            <h2 id="rival-ops-title">{r.name}</h2>
+          </div>
+          <button id="rival-ops-close" className="link-btn" onClick={onClose}>Close</button>
+        </header>
+        <p className="muted small">
+          Their security: {pctText(rivalSecurity(game, rivalId))} on top of the usual odds. {intel ? `Last report ${longDate(intel.date)}.` : "You haven't looked inside yet."}
+        </p>
+        <div className="pv-grid">
+          <section className="side-card">
+            <h3>Reconnaissance</h3>
+            <p className="muted small">Each mission works {pctText(odds)} of the time. When it doesn't, it's a scandal.</p>
+            <div className="op-row">
+              {(Object.keys(RECON_TARGETS) as ReconTarget[]).map((t) => (
+                <Action key={t} id={`recon-${rivalId}-${t}`} why={whyNotReconRival(game, rivalId, t)} onClick={() => update((g) => reconRival(g, rivalId, t))} label={`${RECON_TARGETS[t].name} · ${money(RECON_TARGETS[t].cost)}`}>
+                  {RECON_TARGETS[t].description}
+                </Action>
+              ))}
+            </div>
+            {intel?.lab && <p className="small"><strong>Research lab:</strong> {intel.lab}</p>}
+            {intel?.datacenter && <p className="small"><strong>Data centers:</strong> {intel.datacenter}</p>}
+            {intel?.evidence && (
+              <Action id={`tip-${rivalId}`} why={whyNotTipGovernment(game, rivalId)} onClick={() => update((g) => tipGovernment(g, rivalId))} label={intel.tipped ? "Government told" : "Tip off the government"}>
+                Pass on the evidence of their undisclosed model. A federal raid hurts their reputation for four months and freezes the leading lab for about two. There's a small
+                chance it leaks that it was you.
+              </Action>
+            )}
+          </section>
+          <section className="side-card">
+            <h3>Their talent</h3>
+            {!intel?.talent ? (
+              <p className="muted small">Send spies after their talent to see who's there, and who would leave.</p>
+            ) : intel.talent.length === 0 ? (
+              <p className="muted small">Nobody there you'd want.</p>
+            ) : (
+              <ul className="farm-list">
+                {intel.talent.map((t) => {
+                  const w = whyNotPoachTalent(game, rivalId, t.id);
+                  return (
+                    <li key={t.id}>
+                      <span>
+                        <strong>{ELITE_BY_ID[t.id]?.name}</strong>
+                        <br />
+                        <span className="muted small">{t.id === "ivan" ? "Almost never leaves Bastion. You pay a tenth even if he says no." : t.poachable ? `Would leave for about ${money(t.price)}.` : "Won't leave."}</span>
+                      </span>
+                      {t.poachable && (
+                        <button id={`offer-${t.id}`} className="hq-btn ghost small-btn" disabled={!!w} title={w ?? undefined} onClick={() => update((g) => poachTalent(g, rivalId, t.id))}>
+                          {game.elites.includes(t.id) ? "Hired" : `Make an offer · ${money(t.price)}`}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+          <section className="side-card">
+            <h3>Sabotage</h3>
+            <p className="muted small">Talent does the work. Get caught and it's a scandal, and the government hears about it.</p>
+            <div className="op-row">
+              {(Object.keys(SABOTAGE_OPS) as SabotageOp[]).map((op) => (
+                <Action key={op} id={`sab-${rivalId}-${op}`} why={whyNotSabotage(game, rivalId, op)} onClick={() => update((g) => sabotageOp(g, rivalId, op))} label={`${SABOTAGE_OPS[op].name} · ${money(sabotageCost(game, op))}`}>
+                  {SABOTAGE_OPS[op].description} {pctText(sabotageChance(game, rivalId, op))} chance it works.
+                </Action>
+              ))}
+            </div>
+          </section>
+          <section className="side-card">
+            <h3>Courts and agents</h3>
+            <div className="op-row">
+              <Action id={`sue-${rivalId}`} why={whyNotSue(game, rivalId)} onClick={() => update((g) => sueRival(g, rivalId))} label={`Sue · ${money(lawsuitCost(game))}`}>
+                {pctText(lawsuitChance(game))} chance a judge slows them down. Lawyers help.
+              </Action>
+              {agent ? (
+                <div className="op-action">
+                  <button className="hq-btn ghost" onClick={() => update((g) => recallAgent(g, agent.id))}>Bring agent home</button>
+                  <span className="muted small">Inside since {longDate(agent.since)}, {pctText(agentCatchChance(game))} a month of being caught.</span>
+                </div>
+              ) : (
+                <Action id={`agent-${rivalId}`} why={whyNotPlantAgent(game, rivalId)} onClick={() => update((g) => plantAgent(g, rivalId))} label={`Plant an agent · ${money(AGENT_COST)}`}>
+                  {pctText(spyChance(game))} chance they get in. They may smuggle out research every month.
+                </Action>
+              )}
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
   );
 }

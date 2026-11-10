@@ -1,7 +1,7 @@
 // The kinds of work your people can do. Basic employees can do any of them; executives only
 // the ones in their skill set.
 
-export type TaskId = "ml" | "alignment" | "data" | "training" | "security" | "pr" | "fundraising" | "recruiting";
+export type TaskId = "ml" | "alignment" | "data" | "training" | "security" | "pr" | "fundraising" | "recruiting" | "law";
 
 export interface TaskDef {
   id: TaskId;
@@ -17,6 +17,7 @@ export const TASKS: TaskDef[] = [
   { id: "security", name: "Security", description: "Guards your models, data and systems. Once AI reaches superintelligence, rival labs use theirs to sabotage you, and security is what stops it." },
   { id: "pr", name: "Public relations", description: "Builds hype, which raises what investors will pay." },
   { id: "fundraising", name: "Fundraising", description: "Pitches investors. You need someone on it to sign a term sheet, and good pitchers get better terms and close faster." },
+  { id: "law", name: "Legal", description: "Lawyers. They earn Law points, defend you at trial, slow any government case and win lawsuits against rivals." },
   { id: "recruiting", name: "Recruiting", description: "Hunts for talent. Each week there's a chance of a find. Regular employees you can hire any time in Campus." },
 ];
 

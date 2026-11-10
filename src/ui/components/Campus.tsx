@@ -31,6 +31,8 @@ const HEIGHT: Record<ArtType, number> = {
   marketing_pod: 32,
   recruiting_office: 36,
   datacenter: 26,
+  law_office: 44,
+  server_farm: 22,
   office: 84,
 };
 
@@ -83,7 +85,7 @@ function Tree({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
 function Building({ type, gx, gy, progress }: { type: ArtType; gx: number; gy: number; progress: number }) {
   const color = ART_COLORS[type];
   const full = HEIGHT[type];
-  const inset = type === "datacenter" ? 0.25 : type === "storage" ? 0.55 : type === "apartment" ? 0.75 : type === "office" ? 0.7 : 0.4;
+  const inset = type === "datacenter" || type === "server_farm" ? 0.2 : type === "storage" ? 0.55 : type === "apartment" ? 0.75 : type === "office" ? 0.7 : 0.4;
   const x0 = gx + inset, y0 = gy + inset, x1 = gx + 3 - inset, y1 = gy + 3 - inset;
   if (progress < 1) {
     const h = Math.max(4, full * progress);
@@ -107,12 +109,12 @@ function Building({ type, gx, gy, progress }: { type: ArtType; gx: number; gy: n
     );
   }
   const [rx, ry] = p((x0 + x1) / 2, (y0 + y1) / 2, full);
-  const floors = type === "office" ? 6 : type === "datacenter" || type === "storage" ? 0 : Math.round(full / 18);
+  const floors = type === "office" ? 6 : type === "datacenter" || type === "storage" || type === "server_farm" ? 0 : Math.round(full / 18);
   return (
     <g>
       <polygon points={pts([p(x0 - 0.15, y0 - 0.15), p(x1 + 0.15, y0 - 0.15), p(x1 + 0.15, y1 + 0.15), p(x0 - 0.15, y1 + 0.15)])} fill="rgba(0,0,0,0.25)" />
       <Box x0={x0} y0={y0} x1={x1} y1={y1} h={full} color={color} windows={floors} />
-      {type === "datacenter" && (
+      {(type === "datacenter" || type === "server_farm") && (
         <g>
           {[0.6, 1.3, 2.0].map((t) => {
             const [fx, fy] = p(x0 + t, y0 + 0.9, full);
@@ -135,7 +137,7 @@ function Building({ type, gx, gy, progress }: { type: ArtType; gx: number; gy: n
           })()}
         </g>
       )}
-      {type !== "datacenter" && type !== "office" && (
+      {type !== "datacenter" && type !== "office" && type !== "server_farm" && (
         <g transform={`translate(${rx} ${ry - 18})`}>
           <rect x="-16" y="-14" width="32" height="28" rx="3" fill="rgba(0,0,0,0.35)" />
           <line x1="-10" y1="14" x2="-10" y2="20" stroke="#3a3a3a" strokeWidth="2" />

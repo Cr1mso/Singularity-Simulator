@@ -1,4 +1,4 @@
-// Data centers: sites away from your campus, built full of server racks. Fill the racks with Envy GPUs.
+// Data centers: server halls on your campus plots, built full of server racks. Fill the racks with Envy GPUs.
 // Each takes time to build. Hire technicians to run them and security to guard them.
 export type FarmKind = "small" | "medium" | "large" | "hyperscale" | "gigawatt";
 

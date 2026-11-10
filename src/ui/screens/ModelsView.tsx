@@ -468,7 +468,7 @@ export function ComputeCard({ game, update, onOpen }: Props & { onOpen: (facilit
               <li key={f.id}>
                 <span>
                   {FARM_BY_KIND[f.kind].name}
-                  {f.site !== null && <span className="muted"> · {FARM_SITES[f.site].city}</span>}
+                  {f.upgrade && <span className="warn small"> · upgrading, {f.upgrade.daysLeft} days</span>}
                   <br />
                   <span className={`small ${f.daysLeft ? "warn" : "muted"}`}>{f.daysLeft ? `${f.daysLeft} days to go` : `${FARM_BY_KIND[f.kind].racks.toLocaleString()} racks`}</span>
                 </span>
@@ -478,26 +478,10 @@ export function ComputeCard({ game, update, onOpen }: Props & { onOpen: (facilit
           </ul>
         </>
       )}
-      <h4 className="sub-head">Build a data center</h4>
-      <ul className="farm-list">
-        {FARMS.map((f) => {
-          const w = whyNotBuyFarm(game, f.kind);
-          return (
-            <li key={f.kind}>
-              <span>
-                <strong>{f.name}</strong> · {f.racks.toLocaleString()} server racks
-                <br />
-                <span className="muted small">
-                  {(f.racks * RACK_SLOTS).toLocaleString()} GPU slots · {f.days} days to build · {f.desks} desks for technicians · {f.posts} security posts
-                </span>
-              </span>
-              <button id={`buy-farm-${f.kind}`} className="hq-btn ghost small-btn" disabled={!!w} title={w ?? f.description} onClick={() => update((g) => buyFarm(g, f.kind))}>
-                {money(farmCost(game, f.kind))}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <p className="small">
+        Data centers go on empty plots of your campus. Learn <strong>Small data centers</strong> in the Buildings skill to build one, then each bigger size there
+        to upgrade it. Open an empty plot in Campus to start.
+      </p>
       <p className="muted small">
         Envy launches a faster chip about once a year, and each GPU keeps the speed it was made with, so swapping old ones out is how you grow once your racks are full. You pay
         the power bill when a run starts; a Power Plant on your campus cuts it.

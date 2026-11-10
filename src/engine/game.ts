@@ -15,7 +15,27 @@ import {
   type Field,
 } from "../content/algorithms";
 import { ASPECT_NAME, aspectLevel, aspectXpFor, DEFAULT_SPECIALTY, PROMOTION_DAYS, SPECIALTIES, SPECIALTY_BY_ASPECT, TASK_ASPECTS, TIERS, tasksFor, type Aspect } from "../content/aspects";
-import { BUILDING_BONUS, BUILDING_ORDER, BUILDINGS, isHq, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
+import {
+  BUILDING_BONUS,
+  BUILDING_ORDER,
+  BUILDINGS,
+  CAMPUS_CITIES,
+  CAMPUS_SIZES,
+  isHq,
+  MAX_PLOTS,
+  MAX_TIER,
+  RACK_COST,
+  RACK_SLOTS,
+  TIER_DESKS,
+  TIER_NAMES,
+  TIER_POSTS,
+  TIER_RACKS,
+  TIERED,
+  tierCost,
+  tierDays,
+  type BuildingType,
+  type CampusSize,
+} from "../content/buildings";
 import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
 import { ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk } from "../content/elites";
 import {
@@ -59,9 +79,19 @@ import { TASK_BY_ID, TASKS, type TaskId } from "../content/tasks";
 export interface Building {
   id: number;
   type: BuildingType;
-  plot: number; // index into the HQ plot grid
+  plot: number; // index into its campus's plot grid
+  campus: number; // 0 for your first campus, or a CampusSite id
   daysLeft: number; // construction days remaining; 0 = open
   racks: number; // server racks for GPUs
+  tier: number; // 1–3: upgrades add desks, posts and racks
+  upgradeDays: number; // days left on an upgrade to the next tier; it keeps working meanwhile
+}
+
+/** A campus beyond your first one. You own all its plots. */
+export interface CampusSite {
+  id: number; // 1 and up; your first campus is 0
+  size: CampusSize;
+  city: string;
 }
 
 /** Someone your recruiters found: an executive, or a regular employee of some rarity. */
@@ -138,8 +168,11 @@ export interface TrainingRun {
 export interface Farm {
   id: number;
   kind: FarmKind;
-  site: number | null; // index into FARM_SITES for big sites; small ones sit near HQ
+  site: number | null; // index into FARM_SITES, for old data centers away from any campus
+  campus: number | null; // the campus it stands on (null for old off-campus ones)
+  plot: number | null;
   daysLeft: number;
+  upgrade: { kind: FarmKind; daysLeft: number } | null; // growing into the next size; it keeps working meanwhile
 }
 
 /** GPUs of one Envy generation that you own. */
@@ -294,7 +327,17 @@ export function investigationPace(state: GameState): number {
 /** Your defense at trial: your lawyers plus what you've learned in Law. */
 export function trialDefense(state: GameState): number {
   const t = state.investigation?.trial;
-  return (t && t.lawyer >= 0 ? LAWYERS[t.lawyer].defense : 0) + algoSum(state, "legalDefense");
+  return (t && t.lawyer >= 0 ? LAWYERS[t.lawyer].defense : 0) + algoSum(state, "legalDefense") + lawDefense(state);
+}
+
+/** What your own lawyers (in Law Offices) add to your defense at trial. */
+export function lawDefense(state: GameState): number {
+  return Math.min(25, effort(state).law * 1.5);
+}
+
+/** How much your own lawyers slow a government case: harm and scrutiny both count for less. */
+export function lawShield(state: GameState): number {
+  return 1 / (1 + effort(state).law * 0.03);
 }
 
 /** Chance the jury finds you guilty, as things stand. */
@@ -474,12 +517,12 @@ export function agentVisitChance(state: GameState): number {
 
 /** How much the case grows each day from scrutiny alone: high scrutiny keeps an agent busy. */
 export function casePressure(state: GameState): number {
-  return state.scrutiny / 50;
+  return (state.scrutiny / 50) * lawShield(state);
 }
 
 /** Something harmful happened: it adds to the government's case if there is one, or to scrutiny if not. */
 function harm(state: GameState, amount: number, why?: string): Partial<GameState> {
-  const n = Math.round(amount * algoProduct(state, "caseShield") * 10) / 10;
+  const n = Math.round(amount * algoProduct(state, "caseShield") * lawShield(state) * 10) / 10;
   if (n <= 0) return {};
   if (!state.govCase) {
     const scrutiny = Math.min(100, state.scrutiny + n / 2);
@@ -691,7 +734,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 
 export type AiField = Field;
 
@@ -702,6 +745,9 @@ export interface GameState {
   tookUniData: boolean; // you copied your old university's datasets
   stoleGpus: boolean; // you took a rack of the university's GPUs
   campusCardUntil: string | null; // your old campus card opens the GPU lab until this date
+  campuses: CampusSite[]; // campuses beyond your first
+  rivalIntel: Record<string, RivalIntel>; // what your spies have learned about each rival lab
+  rivalHit: Record<string, string>; // rival id -> date its reputation recovers from your sabotage
   investigation: Investigation | null; // the university looking for what went missing
   govCase: GovCase | null; // a federal agent building a case against you
   chipDesign: number; // generations of chips your superintelligence has designed; your new chips are this much faster
@@ -809,7 +855,7 @@ function perkTotal(state: GameState, key: keyof Perk): number {
 }
 
 function emptyAssign(): Assignments {
-  return { ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0 };
+  return { ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0, law: 0 };
 }
 
 function mapTasks<T>(fn: (t: TaskId) => T): Record<TaskId, T> {
@@ -939,7 +985,7 @@ export function createGame(
   [leadRoll, seed] = rand(seed);
   const lead = BIG_THREE[Math.floor(leadRoll * BIG_THREE.length)];
   const hqRacks = Math.min(BUILDINGS[start.buildings[0]].maxRacks, start.gpus > 0 ? Math.max(1, Math.ceil(start.gpus / RACK_SLOTS)) : 0);
-  const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0, racks: i === 0 ? hqRacks : 0 }));
+  const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, campus: 0, daysLeft: 0, racks: i === 0 ? hqRacks : 0, tier: 1, upgradeDays: 0 }));
   const staff: Employee[] = [];
   for (const t of TASKS.map((x) => x.id)) {
     (start.team[t] ?? []).forEach((n, i) => {
@@ -949,7 +995,9 @@ export function createGame(
   }
   const homes = { buildings, farms: [] as Farm[], staff, land: start.land, nextBuildingId: buildings.length + 1 };
   settleStaff(homes);
-  const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + 1)); // always a free plot to build on
+  const farmPlot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !buildings.some((b) => b.plot === i)) ?? MAX_PLOTS - 1;
+  const hasFarm = start.gpus - hqRacks * RACK_SLOTS > 0;
+  const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + 1 + (hasFarm ? 1 : 0))); // always a free plot to build on
   const eliteXp: GameState["eliteXp"] = {};
   for (const id of start.elites) eliteXp[id] = initialXp(id);
   // Executives start with their given title and task, or on what they're best at.
@@ -966,6 +1014,9 @@ export function createGame(
     tookUniData: false,
     stoleGpus: false,
     campusCardUntil: start.campusCardUntil ?? null,
+    campuses: [],
+    rivalIntel: {},
+    rivalHit: {},
     investigation: null,
     govCase: null,
     chipDesign: 0,
@@ -1018,7 +1069,7 @@ export function createGame(
     owners: startingOwners(start, founderName),
     ipo: null,
     isPublic: false,
-    farms: startFarms(start.gpus - hqRacks * RACK_SLOTS),
+    farms: startFarms(start.gpus - hqRacks * RACK_SLOTS, farmPlot),
     chips: [{ gen: chipGenAt(start.startDate), count: start.gpus }],
     chipsLeft: marketShare(chipGenAt(start.startDate)),
     chipShock: 1,
@@ -1087,17 +1138,39 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     }
     const oldFarms = game.farms as unknown as { id: number; kind: string; site: number | null; daysLeft: number }[];
     const hadSlots = !game.buildings.some((b) => typeof b.racks === "number");
-    game.farms = oldFarms.map((f) => ({ ...f, kind: (OLD_FARM_KINDS[f.kind] ?? f.kind) as FarmKind, site: f.site ?? 0 }));
+    game.farms = oldFarms.map((f) => ({ campus: null, plot: null, upgrade: null, ...f, kind: (OLD_FARM_KINDS[f.kind] ?? f.kind) as FarmKind, site: f.site ?? 0 }) as Farm);
     game.buildings = game.buildings.map((b) => ({ ...b, racks: b.racks ?? (b.type === "hq" ? 1 : 0) }));
     if (hadSlots) {
       // older saves kept every GPU in data centers: make sure the racks hold them all
       const short = game.chips.reduce((n, c) => n + c.count, 0) - (gpuSlots(game) + slotsComing(game));
       if (short > 0) {
         const def = FARMS.find((f) => f.racks * RACK_SLOTS >= short) ?? FARMS[FARMS.length - 1];
-        game.farms = [...game.farms, { id: game.farms.length + 1, kind: def.kind, site: 0, daysLeft: 0 }];
+        game.farms = [...game.farms, { id: game.farms.length + 1, kind: def.kind, site: 0, campus: null, plot: null, daysLeft: 0, upgrade: null }];
       }
     }
-    game.buildings = game.buildings.map((b) => ({ ...b }));
+    // version 28: tiers, more campuses, and data centers that stand on campus plots
+    game.buildings = game.buildings.map((b) => ({ ...b, campus: b.campus ?? 0, tier: b.tier ?? 1, upgradeDays: b.upgradeDays ?? 0 }));
+    game.campuses = game.campuses ?? [];
+    game.farms = game.farms.map((f) => ({ ...f, campus: f.campus ?? null, plot: f.plot ?? null, upgrade: f.upgrade ?? null }));
+    for (const f of game.farms) {
+      if (f.plot !== null) continue;
+      let spot: { campus: number; plot: number } | null = null;
+      for (const c of [0, ...game.campuses.map((x) => x.id)]) {
+        const owned = campusGrid(game, c).owned;
+        for (let i = 0; i < owned && !spot; i++) if (!whyNotPlot(game, c, i)) spot = { campus: c, plot: i };
+        if (spot) break;
+      }
+      if (!spot) {
+        const id = game.campuses.reduce((n, x) => Math.max(n, x.id), 0) + 1;
+        game.campuses = [...game.campuses, { id, size: "large", city: CAMPUS_CITIES[game.campuses.length % CAMPUS_CITIES.length] }];
+        spot = { campus: id, plot: 0 };
+      }
+      f.campus = spot.campus;
+      f.plot = spot.plot;
+      f.site = null; // it stands on a campus now
+    }
+    // anyone who already had data centers keeps the skill for them
+    if (game.farms.length && !game.algorithms.includes("farm_small")) game.algorithms = [...game.algorithms, "farm_small"];
     settleStaff(game); // regular staff move out of Headquarters, which is for executives now
     game.models = game.models.map((m) => ({
       ...m,
@@ -1121,10 +1194,10 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
 }
 
 /** The data center a start comes with: the smallest one that holds its GPUs. */
-function startFarms(gpus: number): Farm[] {
+function startFarms(gpus: number, plot: number): Farm[] {
   if (gpus <= 0) return [];
   const def = FARMS.find((f) => f.racks * RACK_SLOTS >= gpus) ?? FARMS[FARMS.length - 1];
-  return [{ id: 1, kind: def.kind, site: 0, daysLeft: 0 }];
+  return [{ id: 1, kind: def.kind, site: null, campus: 0, plot, daysLeft: 0, upgrade: null }];
 }
 
 function startingOwners(start: StartCondition, founderName: string): Owner[] {
@@ -1185,7 +1258,10 @@ export interface Facility {
 export function facilities(state: Pick<GameState, "buildings" | "farms">): Facility[] {
   const campus = state.buildings.map((b) => {
     const def = BUILDINGS[b.type];
-    return { id: b.id, name: def.name, roles: def.roles, desks: buildingDesks(state, b.type), posts: def.posts, racks: b.racks ?? 0, maxRacks: buildingRacks(state, b.type), ready: b.daysLeft === 0 };
+    const t = (b.tier ?? 1) - 1;
+    const desks = Math.floor(buildingDesks(state, b.type) * TIER_DESKS[t]);
+    const maxRacks = buildingRacks(state, b.type) + (BUILDINGS[b.type].maxRacks > 0 ? TIER_RACKS[t] : 0);
+    return { id: b.id, name: def.name + TIER_NAMES[t], roles: def.roles, desks, posts: Math.floor(def.posts * TIER_POSTS[t]), racks: b.racks ?? 0, maxRacks, ready: b.daysLeft === 0 };
   });
   const sites = state.farms.map((f) => {
     const def = FARM_BY_KIND[f.kind];
@@ -1244,9 +1320,9 @@ function settleStaff(g: Pick<GameState, "buildings" | "farms" | "staff" | "land"
     if (here && facilityAllows(here, p.task)) continue;
     let seat = findSeat(places, g.staff, p.task);
     const type = BUILDING_ORDER.find((t) => buildingAllows(t, p.task));
-    const plot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !g.buildings.some((b) => b.plot === i));
+    const plot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !g.buildings.some((b) => (b.campus ?? 0) === 0 && b.plot === i) && !g.farms.some((f) => f.campus === 0 && f.plot === i));
     if (!seat && type && plot !== undefined) {
-      const b: Building = { id: g.nextBuildingId++, type, plot, daysLeft: 0, racks: 0 };
+      const b: Building = { id: g.nextBuildingId++, type, plot, campus: 0, daysLeft: 0, racks: 0, tier: 1, upgradeDays: 0 };
       g.buildings.push(b);
       g.land = Math.max(g.land, plot + 1);
       seat = facility(g, b.id);
@@ -1335,7 +1411,7 @@ export function whyNotBuyRack(state: GameState, buildingId: number): string | nu
   const b = state.buildings.find((x) => x.id === buildingId);
   if (!b) return "No such building.";
   if (b.daysLeft > 0) return "It isn't finished yet.";
-  if (b.racks >= buildingRacks(state, b.type)) return BUILDINGS[b.type].maxRacks ? "No room for another rack here." : "This building can't hold server racks.";
+  if (b.racks >= (facility(state, b.id)?.maxRacks ?? 0)) return BUILDINGS[b.type].maxRacks ? "No room for another rack here." : "This building can't hold server racks.";
   if (state.cash < rackCost(state, buildingId)) return "Not enough cash.";
   return null;
 }
@@ -1588,6 +1664,8 @@ export function levelPerkText(state: GameState, task: TaskId): string {
       return `+${pct(p.recruit)} chance a week of finding talent.`;
     case "security":
       return `Blocks ${Math.round(securityDefense(state) * 100)}% of sabotage attempts at today's effort.`;
+    case "law":
+      return `+${Math.round(lawDefense(state))} defense at trial, and government cases grow ${Math.round((1 - lawShield(state)) * 100)}% slower.`;
   }
 }
 
@@ -1631,7 +1709,7 @@ export const AI_FIELDS: AiField[] = ["ml", "alignment", "data", "security", "mar
 export const AI_APTITUDE: Record<AiField, number> = { ml: 1, alignment: 0.6, data: 1.2, security: 0.9, marketing: 0.8, buildings: 0.3, law: 1, finance: 1.1, recon: 0.5 };
 
 /** The work each skill also counts as, where there is some. */
-export const FIELD_TASK: Partial<Record<Field, TaskId>> = { ml: "ml", alignment: "alignment", data: "data", security: "security", marketing: "pr", finance: "fundraising" };
+export const FIELD_TASK: Partial<Record<Field, TaskId>> = { ml: "ml", alignment: "alignment", data: "data", security: "security", marketing: "pr", finance: "fundraising", law: "law" };
 
 /** Where each skill's points come from: kinds of work, and how much each counts. */
 export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
@@ -1640,8 +1718,8 @@ export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
   data: { data: 1 },
   security: { security: 1 },
   marketing: { pr: 1 },
-  buildings: { training: 0.4, data: 0.2 },
-  law: { fundraising: 0.4, pr: 0.3 },
+  buildings: { training: 0.4, data: 0.2, security: 0.3 },
+  law: { law: 1, fundraising: 0.2, pr: 0.1 },
   finance: { fundraising: 1 },
   recon: { security: 0.4, recruiting: 0.6 },
 };
@@ -1856,19 +1934,19 @@ export function buyLand(state: GameState): GameState {
   return { ...state, cash: state.cash - landPrice(state), land: state.land + 1 };
 }
 
-export function whyNotBuild(state: GameState, type: BuildingType, plot: number): string | null {
+export function whyNotBuild(state: GameState, type: BuildingType, plot: number, campus = 0): string | null {
   if (isHq(type)) return "You already have a headquarters.";
   if (hqBuilding(state).type !== "hq") return "Move into a real headquarters before you build a campus.";
-  if (plot >= state.land) return "You don't own this plot.";
-  if (state.buildings.some((b) => b.plot === plot)) return "This plot is taken.";
+  const why = whyNotPlot(state, campus, plot);
+  if (why) return why;
   if (state.cash < BUILDINGS[type].cost) return "Not enough cash.";
   return null;
 }
 
-export function build(state: GameState, type: BuildingType, plot: number): GameState {
-  if (whyNotBuild(state, type, plot)) return state;
+export function build(state: GameState, type: BuildingType, plot: number, campus = 0): GameState {
+  if (whyNotBuild(state, type, plot, campus)) return state;
   const def = BUILDINGS[type];
-  const b: Building = { id: state.nextBuildingId, type, plot, daysLeft: Math.ceil(def.buildDays / algoProduct(state, "buildSpeed")), racks: 0 };
+  const b: Building = { id: state.nextBuildingId, type, plot, campus, daysLeft: Math.ceil(def.buildDays / algoProduct(state, "buildSpeed")), racks: 0, tier: 1, upgradeDays: 0 };
   return {
     ...state,
     cash: state.cash - def.cost,
@@ -2547,7 +2625,7 @@ export function sendRecon(state: GameState, rivalId: string): GameState {
   const rival = RIVALS.find((r) => r.id === rivalId)!;
   const [roll, seed] = rand(state.seed);
   const base: GameState = { ...state, seed, cash: state.cash - RECON_COST, readyOn: { ...state.readyOn, [`recon:${rivalId}`]: addDays(state.date, 30) } };
-  if (roll >= spyChance(state)) return { ...base, ...spyCaught(base, rival.name) };
+  if (roll >= reconChance(state, rivalId)) return { ...base, ...spyCaught(base, rival.name) };
   const now = rivalModel(state, rival);
   const soon = rivalModel(state, rival, addDays(state.date, 120));
   const lines = [
@@ -2655,26 +2733,233 @@ export function farmCost(_state: GameState, kind: FarmKind): number {
   return FARM_BY_KIND[kind].buildCost;
 }
 
-/** Where the next big site would go. */
-function nextSite(state: GameState): number {
-  return state.farms.filter((f) => f.site !== null).length % FARM_SITES.length;
-}
-
-export function whyNotBuyFarm(state: GameState, kind: FarmKind): string | null {
-  if (state.cash < farmCost(state, kind)) return "Not enough cash.";
+/** Only small data centers are built; bigger ones are upgrades. */
+export function whyNotBuyFarm(state: GameState, campus: number, plot: number): string | null {
+  if (!hasUnlock(state, "farm:small")) return "Needs Small data centers from the Buildings skill.";
+  if (hqBuilding(state).type !== "hq") return "Move into a real headquarters first.";
+  const why = whyNotPlot(state, campus, plot);
+  if (why) return why;
+  if (state.cash < farmCost(state, "small")) return "Not enough cash.";
   return null;
 }
 
-export function buyFarm(state: GameState, kind: FarmKind): GameState {
-  if (whyNotBuyFarm(state, kind)) return state;
-  const def = FARM_BY_KIND[kind];
-  const site = nextSite(state);
-  const where = site !== null ? ` in ${FARM_SITES[site].city}` : "";
+export function buyFarm(state: GameState, campus: number, plot: number): GameState {
+  if (whyNotBuyFarm(state, campus, plot)) return state;
+  const def = FARM_BY_KIND.small;
+  const days = Math.ceil(def.days / algoProduct(state, "buildSpeed"));
   return {
     ...state,
-    cash: state.cash - farmCost(state, kind),
-    farms: [...state.farms, { id: state.farms.length + 1, kind, site, daysLeft: def.days }],
-    news: addNews(state, `Started building a ${def.name.toLowerCase()}${where}: ${def.racks.toLocaleString("en-US")} server racks with room for ${(def.racks * RACK_SLOTS).toLocaleString("en-US")} GPUs, ready in ${def.days} days.`),
+    cash: state.cash - farmCost(state, "small"),
+    farms: [...state.farms, { id: state.farms.reduce((n, f) => Math.max(n, f.id), 0) + 1, kind: "small", site: null, campus, plot, daysLeft: days, upgrade: null }],
+    news: addNews(state, `Started building a small data center: ${def.racks.toLocaleString("en-US")} server racks with room for ${(def.racks * RACK_SLOTS).toLocaleString("en-US")} GPUs, ready in ${days} days.`),
+  };
+}
+
+/** The next size up for a data center, if there is one. */
+export function nextFarmKind(kind: FarmKind): FarmKind | null {
+  const i = FARMS.findIndex((f) => f.kind === kind);
+  return FARMS[i + 1]?.kind ?? null;
+}
+
+export function farmUpgradeCost(kind: FarmKind): number {
+  const to = nextFarmKind(kind);
+  return to ? FARM_BY_KIND[to].buildCost - FARM_BY_KIND[kind].buildCost * 0.5 : 0;
+}
+
+export function whyNotUpgradeFarm(state: GameState, farmId: number): string | null {
+  const f = state.farms.find((x) => x.id === farmId);
+  if (!f) return "No such data center.";
+  if (f.daysLeft > 0) return "It isn't finished yet.";
+  if (f.upgrade) return "It's already being upgraded.";
+  const to = nextFarmKind(f.kind);
+  if (!to) return "It's as big as data centers get.";
+  if (!hasUnlock(state, `farm:${to}`)) return `Needs ${FARM_BY_KIND[to].name}s from the Buildings skill.`;
+  if (state.cash < farmUpgradeCost(f.kind)) return "Not enough cash.";
+  return null;
+}
+
+/** Grow a data center to the next size. It keeps running while the work goes on. */
+export function upgradeFarm(state: GameState, farmId: number): GameState {
+  if (whyNotUpgradeFarm(state, farmId)) return state;
+  const f = state.farms.find((x) => x.id === farmId)!;
+  const to = nextFarmKind(f.kind)!;
+  const days = Math.ceil(FARM_BY_KIND[to].days / 2 / algoProduct(state, "buildSpeed"));
+  return {
+    ...state,
+    cash: state.cash - farmUpgradeCost(f.kind),
+    farms: state.farms.map((x) => (x.id === farmId ? { ...x, upgrade: { kind: to, daysLeft: days } } : x)),
+    news: addNews(state, `Started turning your ${FARM_BY_KIND[f.kind].name.toLowerCase()} into a ${FARM_BY_KIND[to].name.toLowerCase()}. Ready in ${days} days.`),
+  };
+}
+
+// ---------- Campuses, plots, upgrades, moving and tearing down ----------
+
+/** Have you learned the skill that unlocks this ("ml_lab:2", "farm:medium")? */
+export function hasUnlock(state: Pick<GameState, "algorithms">, key: string): boolean {
+  return state.algorithms.some((id) => ALGORITHM_BY_ID[id]?.unlock === key);
+}
+
+/** A campus's grid: columns, rows and how many of its plots you own. */
+export function campusGrid(state: GameState, campus: number): { cols: number; rows: number; owned: number } {
+  if (campus === 0) return { cols: 4, rows: 3, owned: state.land };
+  const c = state.campuses.find((x) => x.id === campus);
+  const size = CAMPUS_SIZES[c?.size ?? "small"];
+  return { cols: size.cols, rows: size.rows, owned: size.cols * size.rows };
+}
+
+export function campusName(state: GameState, campus: number): string {
+  if (campus === 0) return `${state.hq.city} (main campus)`;
+  return state.campuses.find((x) => x.id === campus)?.city ?? "Campus";
+}
+
+/** What stands on a plot. */
+export function plotContents(state: GameState, campus: number, plot: number): { building?: Building; farm?: Farm } {
+  const building = state.buildings.find((b) => (b.campus ?? 0) === campus && b.plot === plot);
+  const farm = state.farms.find((f) => f.campus === campus && f.plot === plot);
+  return { building, farm };
+}
+
+/** Can you put something on this plot? */
+export function whyNotPlot(state: GameState, campus: number, plot: number): string | null {
+  if (campus !== 0 && !state.campuses.some((c) => c.id === campus)) return "You don't have that campus.";
+  if (plot < 0 || plot >= campusGrid(state, campus).owned) return "You don't own this plot.";
+  const here = plotContents(state, campus, plot);
+  if (here.building || here.farm) return "This plot is taken.";
+  return null;
+}
+
+export function whyNotBuyCampus(state: GameState, size: CampusSize): string | null {
+  if (hqBuilding(state).type !== "hq") return "Move into a real headquarters first.";
+  if (state.land < MAX_PLOTS) return `Fill out your first campus first: you own ${state.land} of its ${MAX_PLOTS} plots.`;
+  if (state.campuses.length >= CAMPUS_CITIES.length) return "You have a campus in every city worth having one.";
+  if (state.cash < CAMPUS_SIZES[size].cost) return "Not enough cash.";
+  return null;
+}
+
+/** Buy land for another campus somewhere else. You can't build a second headquarters there. */
+export function buyCampus(state: GameState, size: CampusSize): GameState {
+  if (whyNotBuyCampus(state, size)) return state;
+  const id = state.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
+  const city = CAMPUS_CITIES[state.campuses.length];
+  return {
+    ...state,
+    cash: state.cash - CAMPUS_SIZES[size].cost,
+    campuses: [...state.campuses, { id, size, city }],
+    news: addNews(state, `${state.companyName} bought a ${CAMPUS_SIZES[size].name.toLowerCase()} in ${city} for a new campus.`),
+  };
+}
+
+export function whyNotUpgradeBuilding(state: GameState, buildingId: number): string | null {
+  const b = state.buildings.find((x) => x.id === buildingId);
+  if (!b) return "No such building.";
+  if (!TIERED.includes(b.type)) return BUILDINGS[b.type].name + " can't be upgraded.";
+  if (b.daysLeft > 0) return "It isn't finished yet.";
+  if (b.upgradeDays > 0) return "It's already being upgraded.";
+  const tier = (b.tier ?? 1) + 1;
+  if (tier > MAX_TIER) return "It's fully upgraded.";
+  if (!hasUnlock(state, `${b.type}:${tier}`)) return `Needs ${BUILDINGS[b.type].name}${TIER_NAMES[tier - 1]} from the Buildings skill.`;
+  if (state.cash < tierCost(b.type, tier)) return "Not enough cash.";
+  return null;
+}
+
+/** Upgrade a building to its next tier. It keeps working while the builders are in. */
+export function upgradeBuilding(state: GameState, buildingId: number): GameState {
+  if (whyNotUpgradeBuilding(state, buildingId)) return state;
+  const b = state.buildings.find((x) => x.id === buildingId)!;
+  const tier = b.tier + 1;
+  const days = Math.ceil(tierDays(b.type) / algoProduct(state, "buildSpeed"));
+  return {
+    ...state,
+    cash: state.cash - tierCost(b.type, tier),
+    buildings: state.buildings.map((x) => (x.id === buildingId ? { ...x, upgradeDays: days } : x)),
+    news: addNews(state, `Builders started upgrading your ${BUILDINGS[b.type].name} to tier ${tier}. Done in ${days} days.`),
+  };
+}
+
+/** What moving costs: a tenth of what it cost to build. */
+export function moveCost(state: GameState, what: { building?: number; farm?: number }): number {
+  const b = state.buildings.find((x) => x.id === what.building);
+  const f = state.farms.find((x) => x.id === what.farm);
+  return Math.max(10_000, Math.round(((b ? BUILDINGS[b.type].cost : 0) + (f ? FARM_BY_KIND[f.kind].buildCost : 0)) / 10));
+}
+
+export function whyNotMove(state: GameState, what: { building?: number; farm?: number }, campus: number, plot: number): string | null {
+  const b = state.buildings.find((x) => x.id === what.building);
+  const f = state.farms.find((x) => x.id === what.farm);
+  if (!b && !f) return "Nothing to move.";
+  if (b && isHq(b.type)) return "Headquarters stays where it is.";
+  if ((b?.daysLeft ?? 0) > 0 || (f?.daysLeft ?? 0) > 0) return "Finish building it first.";
+  const why = whyNotPlot(state, campus, plot);
+  if (why) return why === "This plot is taken." ? "Pick an empty plot." : why;
+  if (state.cash < moveCost(state, what)) return "Not enough cash.";
+  return null;
+}
+
+/** Move a building or data center to another plot, on this campus or another. People and GPUs move with it. */
+export function moveBuilding(state: GameState, what: { building?: number; farm?: number }, campus: number, plot: number): GameState {
+  if (whyNotMove(state, what, campus, plot)) return state;
+  return {
+    ...state,
+    cash: state.cash - moveCost(state, what),
+    buildings: state.buildings.map((b) => (b.id === what.building ? { ...b, campus, plot } : b)),
+    farms: state.farms.map((f) => (f.id === what.farm ? { ...f, campus, plot } : f)),
+    news: addNews(state, `Movers took a ${what.building ? BUILDINGS[state.buildings.find((b) => b.id === what.building)!.type].name : "data center"} apart and put it back together on plot ${plot + 1} in ${campusName(state, campus)}.`),
+  };
+}
+
+/** What tearing a place down would do: who has nowhere to go and would be fired, by role. */
+export function demolishPreview(state: GameState, what: { building?: number; farm?: number }): { fired: { role: Role; n: number }[]; gpusStuck: number } {
+  const after = withoutPlace(state, what);
+  const fid = what.building ?? -(what.farm ?? 0);
+  const moving = state.staff.filter((p) => p.building === fid);
+  const others = state.staff.filter((p) => p.building !== fid);
+  const places = facilities(after);
+  const fired: Record<string, number> = {};
+  const seated = [...others];
+  for (const p of moving) {
+    const seat = findSeat(places, seated, p.task);
+    if (seat) seated.push({ ...p, building: seat.id });
+    else fired[roleOf(p).id] = (fired[roleOf(p).id] ?? 0) + 1;
+  }
+  const gpusStuck = Math.max(0, chipCount(state) - gpuSlots(after));
+  return { fired: Object.entries(fired).map(([id, n]) => ({ role: ROLE_BY_ID[id], n })), gpusStuck };
+}
+
+function withoutPlace(state: GameState, what: { building?: number; farm?: number }): GameState {
+  return { ...state, buildings: state.buildings.filter((b) => b.id !== what.building), farms: state.farms.filter((f) => f.id !== what.farm) };
+}
+
+export function whyNotDemolish(state: GameState, what: { building?: number; farm?: number }): string | null {
+  const b = state.buildings.find((x) => x.id === what.building);
+  const f = state.farms.find((x) => x.id === what.farm);
+  if (!b && !f) return "Nothing to tear down.";
+  if (b && isHq(b.type)) return "You can't tear down your headquarters.";
+  const stuck = demolishPreview(state, what).gpusStuck;
+  if (stuck > 0) return `Its ${stuck.toLocaleString("en-US")} GPUs have nowhere else to go. Make room in other racks first.`;
+  return null;
+}
+
+/** Tear a building or data center down. Its people move to other buildings with room; anyone left over is fired. */
+export function demolish(state: GameState, what: { building?: number; farm?: number }): GameState {
+  if (whyNotDemolish(state, what)) return state;
+  const preview = demolishPreview(state, what);
+  const fid = what.building ?? -(what.farm ?? 0);
+  const next = withoutPlace(state, what);
+  const places = facilities(next);
+  const staff: Employee[] = state.staff.filter((p) => p.building !== fid);
+  for (const p of state.staff.filter((x) => x.building === fid)) {
+    const seat = findSeat(places, staff, p.task);
+    if (seat) staff.push({ ...p, building: seat.id });
+  }
+  const gpuHome = { ...state.gpuHome };
+  delete gpuHome[fid];
+  const name = what.building ? BUILDINGS[state.buildings.find((b) => b.id === what.building)!.type].name : FARM_BY_KIND[state.farms.find((f) => f.id === what.farm)!.kind].name.toLowerCase();
+  const firedN = preview.fired.reduce((n, x) => n + x.n, 0);
+  return {
+    ...next,
+    staff,
+    gpuHome,
+    news: addNews(state, `You tore down your ${name}.${firedN ? ` ${firedN} ${firedN === 1 ? "person had" : "people had"} nowhere to go and ${firedN === 1 ? "was" : "were"} let go.` : ""}`),
   };
 }
 
@@ -2851,7 +3136,8 @@ function appeal(m: Model): number {
 
 /** Rival products gain features too as the race goes on. */
 function rivalAppeal(state: GameState, r: Rival): number {
-  return rivalModel(state, r).score ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state));
+  const hit = (state.rivalHit?.[r.id] ?? "") > state.date ? 0.6 : 1;
+  return rivalModel(state, r).score ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit;
 }
 
 /** Users who would use this model each day: its share of everyone using AI, against your other releases and every rival. */
@@ -3292,7 +3578,7 @@ export function lawsuitCost(state: GameState): number {
 }
 
 export function lawsuitChance(state: GameState): number {
-  return Math.min(0.85, 0.3 + 0.1 * algoSum(state, "lawsuitPower") + algoSum(state, "legalDefense") / 100);
+  return Math.min(0.85, 0.3 + 0.1 * algoSum(state, "lawsuitPower") + algoSum(state, "legalDefense") / 100 + effort(state).law * 0.01);
 }
 
 export function whyNotSue(state: GameState, rivalId: string): string | null {
@@ -3320,31 +3606,277 @@ export function sueRival(state: GameState, rivalId: string): GameState {
   };
 }
 
-export function rivalSabotageCost(state: GameState): number {
-  return 300_000 * (1 + state.fundingStage);
+// ---------- Targeted reconnaissance ----------
+// Spies can go after one thing at a rival: its plans, its research lab, its data centers or its talent.
+// Rival labs guard themselves better as they grow. What you learn stays in your notes on that lab.
+
+export interface RivalIntel {
+  date: string; // when you last learned anything
+  lab?: string; // what you saw in their research lab
+  datacenter?: string;
+  talent?: { id: string; poachable: boolean; price: number }[];
+  internalIq?: number; // their internal model, if you've seen it
+  evidence?: boolean; // proof of a model at 200+ the government doesn't know about
+  tipped?: boolean; // you've passed it to the government
 }
 
-export function whyNotSabotageRival(state: GameState, rivalId: string): string | null {
-  if (algoSum(state, "sabotagePower") <= 0) return "Needs Dirty tricks from the Reconnaissance skill.";
-  if (rivalId !== state.race.lead) return `Only worth it against the lab closest to superintelligence: ${leadRival(state).name}.`;
-  if (state.date >= state.race.siDate) return "Their AI would see you coming.";
-  if (!bestCovert(state)) return "Only talent can do this.";
-  if (state.cash < rivalSabotageCost(state)) return "Not enough cash.";
-  return readyText(state, `sab:${rivalId}`);
+export type ReconTarget = "plans" | "lab" | "datacenter" | "talent";
+
+export const RECON_TARGETS: Record<ReconTarget, { name: string; cost: number; description: string }> = {
+  plans: { name: "Their plans", cost: 250_000, description: "What they're about to release, when they expect superintelligence, and whether they have a spy in your lab." },
+  lab: { name: "Their research lab", cost: 300_000, description: "Who works there, and whether an internal model is doing their research, and how smart it is." },
+  datacenter: { name: "Their data centers", cost: 200_000, description: "How much compute they really have." },
+  talent: { name: "Their talent", cost: 150_000, description: "Who their stars are, whether they'd leave, and for how much." },
+};
+
+/** How well a rival guards itself: more as it grows, most of all the lab in the lead. */
+export function rivalSecurity(state: GameState, rivalId: string): number {
+  const r = RIVAL_BY_ID[rivalId];
+  if (!r) return 0;
+  const from = state.rivalDates[rivalId] ?? r.appearsOn ?? "2015-01-01";
+  return Math.min(0.35, 0.05 + 0.02 * Math.max(0, yearsBetween(from, state.date)) + (rivalId === state.race.lead ? 0.08 : 0));
 }
 
-/** Slow the leading lab down: late shipments, broken GPUs, a fire alarm at the wrong time. */
-export function sabotageRival(state: GameState, rivalId: string): GameState {
-  if (whyNotSabotageRival(state, rivalId)) return state;
+/** Chance a reconnaissance mission against this lab works without your people getting caught. */
+export function reconChance(state: GameState, rivalId: string): number {
+  return Math.max(0.05, Math.min(0.95, spyChance(state) - rivalSecurity(state, rivalId) / 2));
+}
+
+function hashOf(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** The talent who work at a rival lab now: stars nobody has hired yet, spread among the labs, and Ivan at Bastion. */
+export function rivalTalent(state: GameState, rivalId: string): string[] {
+  const labs = visibleRivals(state);
+  const here = elitePool(state).filter((id) => labs.length && labs[hashOf(id) % labs.length].id === rivalId);
+  return rivalId === IVAN_LAB && labs.some((r) => r.id === IVAN_LAB) && !state.elites.includes("ivan") ? ["ivan", ...here] : here;
+}
+
+export function whyNotReconRival(state: GameState, rivalId: string, target: ReconTarget): string | null {
+  if (!visibleRivals(state).some((r) => r.id === rivalId)) return "That lab doesn't exist yet.";
+  if (state.cash < RECON_TARGETS[target].cost) return "Not enough cash.";
+  return readyText(state, `recon:${rivalId}:${target}`);
+}
+
+/** Send spies after one thing at a rival lab. */
+export function reconRival(state: GameState, rivalId: string, target: ReconTarget): GameState {
+  if (whyNotReconRival(state, rivalId, target)) return state;
   const rival = RIVAL_BY_ID[rivalId];
   const [roll, seed] = rand(state.seed);
-  const base = { ...state, seed, cash: state.cash - rivalSabotageCost(state), readyOn: { ...state.readyOn, [`sab:${rivalId}`]: addDays(state.date, 120) } };
-  if (roll >= covertChance(state, 0.15)) {
-    const hot = { ...base, controversy: Math.min(100, state.controversy + 8) };
-    return { ...hot, ...harm(hot, 12, `${rival.name} caught your people sabotaging its data center. Controversy +8.`) };
+  const base: GameState = { ...state, seed, cash: state.cash - RECON_TARGETS[target].cost, readyOn: { ...state.readyOn, [`recon:${rivalId}:${target}`]: addDays(state.date, 30) } };
+  if (roll >= reconChance(state, rivalId)) return { ...base, ...spyCaught(base, rival.name) };
+  const intel: RivalIntel = { ...(state.rivalIntel[rivalId] ?? {}), date: state.date };
+  const now = rivalModel(state, rival);
+  const soon = rivalModel(state, rival, addDays(state.date, 120));
+  const years = Math.max(0, yearsBetween(rival.appearsOn ?? "2015-01-01", state.date));
+  let report = "";
+  if (target === "plans") {
+    const lines = [
+      now.score > 0 ? `Their best public model is ${now.name}, at intelligence ${iqText(now.score)}.` : "They haven't released a model yet.",
+      soon.score > now.score ? `Inside, they're testing something at about ${iqText(soon.score)}, likely out within a few months.` : "Nothing new looks close to release.",
+    ];
+    if (rival.id === state.race.lead && state.date < state.race.siDate) lines.push(`Their plans aim for superintelligence around ${state.race.siDate.slice(0, 4)}.`);
+    const moles = state.moles.filter((m) => m.rival === rivalId).length;
+    lines.push(moles ? `They had ${moles === 1 ? "a spy" : `${moles} spies`} inside your lab. You've found and fired ${moles === 1 ? "them" : "all of them"}.` : "They don't seem to have anyone inside your lab.");
+    report = lines.join(" ");
+    base.moles = state.moles.filter((m) => m.rival !== rivalId);
+  } else if (target === "lab") {
+    const people = Math.round(15 + toIq(now.score) * 4 + years * 35);
+    const internal = state.date >= "2022-06-01" && soon.score > 0;
+    const iq = toIq(soon.score);
+    intel.internalIq = internal ? iq : undefined;
+    intel.evidence = intel.evidence || (internal && iq >= 200);
+    report = `About ${people.toLocaleString("en-US")} researchers work in ${rival.name}'s research lab.${
+      internal
+        ? ` An internal model is running their ML research: about intelligence ${iqText(soon.score)}${soon.score > now.score ? ", well past anything they've released" : ""}.${iq >= 200 ? " That's a model over 200 the government doesn't know about. You could tell them." : ""}`
+        : " Nobody there is using a model for research yet."
+    }`;
+    intel.lab = report;
+  } else if (target === "datacenter") {
+    const gpus = Math.round((300 * 1.9 ** years * (rival.share ?? 1)) / 100) * 100;
+    report = `${rival.name} runs about ${gpus.toLocaleString("en-US")} GPUs across its data centers.`;
+    intel.datacenter = report;
+  } else {
+    const people = rivalTalent(state, rivalId);
+    intel.talent = people.map((id) => {
+      const h = hashOf(id + rivalId);
+      return { id, poachable: id === "ivan" || h % 100 < 65, price: Math.round((signingBonus(state, id) * (1.5 + (h % 100) / 100)) / 10_000) * 10_000 };
+    });
+    report = people.length
+      ? `Their stars: ${intel.talent.map((t) => `${ELITE_BY_ID[t.id].name} (${t.id === "ivan" ? "hard to get, but you can try" : t.poachable ? `would leave for about ${fmtMoney(t.price)}` : "won't leave"})`).join("; ")}.`
+      : "Nobody there you'd want.";
   }
-  const days = Math.round(15 * algoSum(state, "sabotagePower"));
-  return { ...base, race: { ...state.race, siDate: addDays(state.race.siDate, days) }, news: addNews(state, `Somehow, ${rival.name}'s new GPUs arrived broken. They've lost about ${days} days.`) };
+  return {
+    ...base,
+    rivalIntel: { ...state.rivalIntel, [rivalId]: intel },
+    popups: [...state.popups, { kind: "event", title: `${RECON_TARGETS[target].name}: ${rival.name}`, text: report }],
+    news: addNews(state, `Your spies came back from ${rival.name} with a report.`),
+  };
+}
+
+export function whyNotPoachTalent(state: GameState, rivalId: string, eliteId: string): string | null {
+  const t = state.rivalIntel[rivalId]?.talent?.find((x) => x.id === eliteId);
+  if (!t) return "Find out about their talent first.";
+  if (state.elites.includes(eliteId)) return "Already works for you.";
+  if (!t.poachable) return "They won't leave.";
+  const hire = whyNotHireElite(state, eliteId, true);
+  if (hire) return hire;
+  if (state.cash < t.price) return "Not enough cash.";
+  return readyText(state, `offer:${eliteId}`);
+}
+
+/** Make an offer to someone your spies found. Ivan says no most of the time, and you pay for the attempt either way. */
+export function poachTalent(state: GameState, rivalId: string, eliteId: string): GameState {
+  if (whyNotPoachTalent(state, rivalId, eliteId)) return state;
+  const t = state.rivalIntel[rivalId]!.talent!.find((x) => x.id === eliteId)!;
+  const rival = RIVAL_BY_ID[rivalId];
+  if (eliteId === "ivan") {
+    const [roll, seed] = rand(state.seed);
+    const paid = { ...state, seed, cash: state.cash - t.price * 0.1, readyOn: { ...state.readyOn, [`offer:${eliteId}`]: addDays(state.date, 90) } };
+    if (roll >= 0.12 + algoSum(state, "poachBonus")) return { ...paid, news: addNews(state, `Ivan Sevinchi heard you out, thanked you, and said no. Bastion is his. The lawyers and the dinner cost ${fmtMoney(t.price * 0.1)}.`) };
+    const hired = hireElite(paid, eliteId, true);
+    return { ...hired, cash: hired.cash - t.price * 0.9, news: addNews(hired, `Ivan Sevinchi has left ${rival.name} for ${state.companyName}. Nobody saw it coming.`) };
+  }
+  const hired = hireElite(state, eliteId, true);
+  return { ...hired, cash: hired.cash - t.price, news: addNews(hired, `${ELITE_BY_ID[eliteId].name} left ${rival.name} for ${state.companyName}, for ${fmtMoney(t.price)}.`) };
+}
+
+export function whyNotTipGovernment(state: GameState, rivalId: string): string | null {
+  const i = state.rivalIntel[rivalId];
+  if (!i?.evidence) return "You need evidence of a model over 200: look inside their research lab.";
+  if (i.tipped) return "You already told them.";
+  return null;
+}
+
+/** Pass the evidence to the government. A federal investigation slows them down. */
+export function tipGovernment(state: GameState, rivalId: string): GameState {
+  if (whyNotTipGovernment(state, rivalId)) return state;
+  const rival = RIVAL_BY_ID[rivalId];
+  const [roll, seed] = rand(state.seed);
+  const lead = rivalId === state.race.lead && state.date < state.race.siDate;
+  const base: GameState = {
+    ...state,
+    seed,
+    rivalIntel: { ...state.rivalIntel, [rivalId]: { ...state.rivalIntel[rivalId], tipped: true } },
+    rivalHit: { ...state.rivalHit, [rivalId]: addDays(state.date, 120) },
+    race: lead ? { ...state.race, siDate: addDays(state.race.siDate, 60) } : state.race,
+    news: addNews(state, `Federal agents raided ${rival.name} over a model it never disclosed. ${lead ? "Its work is frozen for about two months." : "Its reputation took a beating."}`),
+  };
+  if (roll < 0.15) return { ...base, controversy: Math.min(100, state.controversy + 5), news: addNews(base, `It leaked that ${state.companyName} tipped off the government about ${rival.name}. Controversy +5.`) };
+  return base;
+}
+
+// ---------- Sabotage ----------
+// With Dirty tricks from Reconnaissance, you can go after rival labs. Their security can stop you;
+// get caught and it's a scandal. Rival labs do the same to you, and your security is what stops them.
+
+export type SabotageOp = "smear" | "hack" | "supply" | "weights";
+
+export const SABOTAGE_OPS: Record<SabotageOp, { name: string; verb: string; cost: number; base: number; cooldown: number; leadOnly?: boolean; description: string }> = {
+  smear: { name: "Smear campaign", verb: "plant stories about them", cost: 200_000, base: 0.35, cooldown: 60, description: "Stories about them, true enough to stick. For three months fewer people use their models, and more use yours." },
+  hack: { name: "Hack their servers", verb: "hack their servers", cost: 500_000, base: 0.25, cooldown: 90, description: "Take their systems down for a while. Their models go dark for a month, and the leading lab loses time." },
+  supply: { name: "Break their GPUs", verb: "break their GPUs", cost: 300_000, base: 0.2, cooldown: 120, leadOnly: true, description: "Late shipments and broken chips. The leading lab loses about two weeks." },
+  weights: { name: "Steal their model", verb: "steal their model", cost: 2_000_000, base: 0.1, cooldown: 180, description: "Copy their best public model's weights onto your own servers. You get the model; get caught, and it's a federal crime." },
+};
+
+export function sabotageCost(state: GameState, op: SabotageOp): number {
+  return SABOTAGE_OPS[op].cost * (1 + state.fundingStage);
+}
+
+export function sabotageChance(state: GameState, rivalId: string, op: SabotageOp): number {
+  return Math.max(0.05, Math.min(0.9, covertChance(state, SABOTAGE_OPS[op].base) - rivalSecurity(state, rivalId)));
+}
+
+export function whyNotSabotage(state: GameState, rivalId: string, op: SabotageOp): string | null {
+  if (algoSum(state, "sabotagePower") <= 0) return "Needs Dirty tricks from the Reconnaissance skill.";
+  const rival = RIVAL_BY_ID[rivalId];
+  if (!rival || !visibleRivals(state).includes(rival)) return "That lab doesn't exist yet.";
+  if (SABOTAGE_OPS[op].leadOnly && rivalId !== state.race.lead) return `Only worth it against the lab closest to superintelligence: ${leadRival(state).name}.`;
+  if (op === "weights" && rivalModel(state, rival).score <= 0) return "They haven't released a model.";
+  if (!bestCovert(state)) return "Only talent can do this.";
+  if (state.cash < sabotageCost(state, op)) return "Not enough cash.";
+  return readyText(state, `sab:${rivalId}:${op}`);
+}
+
+export function sabotageOp(state: GameState, rivalId: string, op: SabotageOp): GameState {
+  if (whyNotSabotage(state, rivalId, op)) return state;
+  const rival = RIVAL_BY_ID[rivalId];
+  const def = SABOTAGE_OPS[op];
+  const [roll, seed] = rand(state.seed);
+  const base: GameState = { ...state, seed, cash: state.cash - sabotageCost(state, op), readyOn: { ...state.readyOn, [`sab:${rivalId}:${op}`]: addDays(state.date, def.cooldown) } };
+  if (roll >= sabotageChance(state, rivalId, op)) {
+    const heat = op === "weights" ? 12 : op === "smear" ? 6 : 8;
+    const hot = { ...base, controversy: Math.min(100, state.controversy + heat) };
+    return { ...hot, ...harm(hot, op === "weights" ? 25 : op === "smear" ? 5 : 10, `${rival.name} caught your people trying to ${def.verb}. Controversy +${heat}.`) };
+  }
+  const power = algoSum(state, "sabotagePower");
+  const lead = rivalId === state.race.lead && state.date < state.race.siDate;
+  const until = (days: number) => ({ ...state.rivalHit, [rivalId]: addDays(state.date, days) });
+  switch (op) {
+    case "smear":
+      return { ...base, rivalHit: until(90), news: addNews(state, `Stories about ${rival.name} are everywhere, and people are switching to other models.`) };
+    case "hack": {
+      const days = Math.round(10 * power);
+      return {
+        ...base,
+        rivalHit: until(30),
+        race: lead ? { ...state.race, siDate: addDays(state.race.siDate, days) } : state.race,
+        news: addNews(state, `${rival.name}'s servers went down, and nobody can say why.${lead ? ` They've lost about ${days} days.` : ""}`),
+      };
+    }
+    case "supply": {
+      const days = Math.round(15 * power);
+      return { ...base, race: lead ? { ...state.race, siDate: addDays(state.race.siDate, days) } : state.race, news: addNews(state, `Somehow, ${rival.name}'s new GPUs arrived broken. They've lost about ${days} days.`) };
+    }
+    case "weights": {
+      const theirs = rivalModel(state, rival);
+      const id = state.models.reduce((n, m) => Math.max(n, m.id), 0) + 1;
+      const model: Model = {
+        id, name: `${theirs.name} (copied)`, score: theirs.score, alignment: 60, facade: 60, risk: 0.2, roll: 1, trainedOn: state.date, released: false, misaligned: false,
+        size: "large", serving: 0, incidents: 0, features: [], post: [], stage: "post", tested: null, flagged: false,
+      };
+      return { ...base, models: [model, ...state.models], news: addNews(state, `Your people copied ${rival.name}'s ${theirs.name} onto your servers. It's yours now, as long as nobody finds out.`) };
+    }
+  }
+}
+
+/** Rival labs come after you too, once you have a model out. Your security stops some of it. */
+function rivalSabotageMonth(state: GameState, next: GameState): void {
+  const rivals = visibleRivals(state);
+  if (!rivals.length || !state.models.some((m) => m.released) || sabotageActive(state)) return;
+  let roll: number, pick: number, kind: number, block: number;
+  [roll, next.seed] = rand(next.seed);
+  [pick, next.seed] = rand(next.seed);
+  [kind, next.seed] = rand(next.seed);
+  [block, next.seed] = rand(next.seed);
+  if (roll >= 0.03 + 0.015 * state.fundingStage) return;
+  const who = rivals[Math.floor(pick * rivals.length)].name;
+  const ops = ["wipe", "smear", "hack", "poach"] as const;
+  const op = ops[Math.floor(kind * ops.length)];
+  const what = { wipe: "wipe your training data", smear: "plant stories about you", hack: "break into your training cluster", poach: "lure away your people" }[op];
+  if (block < securityDefense(state)) {
+    next.news = addNews(next, `Your security team caught ${who} trying to ${what}, and stopped it.`);
+    return;
+  }
+  if (op === "wipe") {
+    next.data = next.data * 0.9;
+    next.news = addNews(next, `${who} got into your storage and wiped a tenth of your training data.`);
+  } else if (op === "smear") {
+    next.controversy = Math.min(100, next.controversy + 5);
+    next.hype = Math.max(0, next.hype - 4);
+    next.news = addNews(next, `${who} fed reporters a story about ${state.companyName}. Controversy +5.`);
+  } else if (op === "hack") {
+    if (next.training) next.training = { ...next.training, daysLeft: next.training.daysLeft + 7 };
+    else next.cash -= Math.round(next.cash * 0.01);
+    next.news = addNews(next, `${who} broke into your systems. ${next.training ? "Your training run lost a week." : "Cleaning up cost 1% of your cash."}`);
+  } else if (next.staff.length) {
+    const gone = next.staff[Math.floor(kind * 997) % next.staff.length];
+    next.staff = next.staff.filter((p) => p.id !== gone.id);
+    next.news = addNews(next, `${who} hired away one of your ${roleOf(gone).plural.toLowerCase()}.`);
+  }
 }
 
 // ---------- Time ----------
@@ -3460,8 +3992,13 @@ export function tick(state: GameState): GameState {
   const e = effort(state);
   const r = rates(state);
 
-  // construction
+  // construction, and upgrades to buildings
   next.buildings = state.buildings.map((b) => {
+    if (b.upgradeDays > 0) {
+      if (b.upgradeDays > 1) return { ...b, upgradeDays: b.upgradeDays - 1 };
+      next.news = addNews(next, `Your ${BUILDINGS[b.type].name} is now tier ${b.tier + 1}.`);
+      return { ...b, upgradeDays: 0, tier: b.tier + 1 };
+    }
     if (b.daysLeft === 0) return b;
     if (b.daysLeft === 1) next.news = addNews(next, `Your new ${BUILDINGS[b.type].name} is open.`);
     return { ...b, daysLeft: b.daysLeft - 1 };
@@ -3601,6 +4138,11 @@ export function tick(state: GameState): GameState {
 
   // data centers finish building
   next.farms = state.farms.map((f) => {
+    if (f.upgrade) {
+      if (f.upgrade.daysLeft > 1) return { ...f, upgrade: { ...f.upgrade, daysLeft: f.upgrade.daysLeft - 1 } };
+      next.news = addNews(next, `Your data center is now a ${FARM_BY_KIND[f.upgrade.kind].name.toLowerCase()}: room for ${(FARM_BY_KIND[f.upgrade.kind].racks * RACK_SLOTS).toLocaleString("en-US")} GPUs.`);
+      return { ...f, kind: f.upgrade.kind, upgrade: null };
+    }
     if (f.daysLeft === 0) return f;
     if (f.daysLeft === 1) {
       const def = FARM_BY_KIND[f.kind];
@@ -3721,8 +4263,9 @@ export function tick(state: GameState): GameState {
   if (date.endsWith("-01")) next.scrutiny = Math.max(0, next.scrutiny - 2);
   next.scrutiny = Math.min(100, next.scrutiny + Math.max(0, next.controversy - 40) / 400);
 
-  // spies, every month
+  // spies, every month, and rival labs' dirty tricks
   if (date.endsWith("-01")) Object.assign(next, spyMonth(next));
+  if (date.endsWith("-01")) rivalSabotageMonth(state, next);
 
   // world events: the real ones on their day, made-up ones only after real history
   for (const ev of WORLD_EVENTS) {

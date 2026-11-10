@@ -2,7 +2,7 @@
 // Other buildings add desks: room to employ more people for one kind of work. Money values are in dollars.
 import type { TaskId } from "./tasks";
 
-export type BuildingType = "apartment" | "storage" | "hq" | "ml_lab" | "datacenter" | "alignment_center" | "marketing_pod" | "recruiting_office" | "power_plant";
+export type BuildingType = "apartment" | "storage" | "hq" | "ml_lab" | "datacenter" | "alignment_center" | "marketing_pod" | "recruiting_office" | "law_office" | "power_plant";
 
 export interface BuildingDef {
   type: BuildingType;
@@ -126,6 +126,19 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     desks: 8,
     upkeep: 0,
   },
+  law_office: {
+    type: "law_office",
+    maxRacks: 0,
+    roles: ["law"],
+    posts: 1,
+    name: "Law Office",
+    description: "Bookshelves, a conference room and a lot of billable hours. Room for lawyers.",
+    task: "law",
+    cost: 250_000,
+    buildDays: 45,
+    desks: 8,
+    upkeep: 0,
+  },
   power_plant: {
     type: "power_plant",
     maxRacks: 0,
@@ -150,7 +163,35 @@ export function isHq(type: BuildingType): boolean {
 }
 
 /** Buildings the player can build (Headquarters comes with the company). */
-export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "power_plant"];
+export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office", "power_plant"];
+
+/** Buildings you can upgrade, each once you've learned it in the Buildings skill. Tier 1 is what you build. */
+export const TIERED: BuildingType[] = ["hq", "ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office"];
+export const MAX_TIER = 3;
+/** Desks and security posts at each tier, as a multiple of tier 1; and extra server racks where it has any. */
+export const TIER_DESKS = [1, 1.75, 2.5];
+export const TIER_POSTS = [1, 1.5, 2];
+export const TIER_RACKS = [0, 1, 3];
+export const TIER_NAMES = ["", " II", " III"];
+
+/** What an upgrade to a tier costs, as a multiple of what the building cost. Headquarters has its own prices. */
+export function tierCost(type: BuildingType, tier: number): number {
+  if (type === "hq") return tier === 2 ? 1_000_000 : 5_000_000;
+  return BUILDINGS[type].cost * (tier === 2 ? 1 : 2.5);
+}
+
+export function tierDays(type: BuildingType): number {
+  return type === "hq" ? 60 : Math.round(BUILDINGS[type].buildDays * 0.75);
+}
+
+/** More campuses, once your first one is full. You own every plot as soon as you buy one. */
+export type CampusSize = "small" | "medium" | "large";
+export const CAMPUS_SIZES: Record<CampusSize, { name: string; cols: number; rows: number; cost: number }> = {
+  small: { name: "Small plot", cols: 2, rows: 2, cost: 3_000_000 },
+  medium: { name: "Medium plot", cols: 3, rows: 2, cost: 8_000_000 },
+  large: { name: "Large plot", cols: 4, rows: 3, cost: 20_000_000 },
+};
+export const CAMPUS_CITIES = ["Austin, Texas", "Denver, Colorado", "Raleigh, North Carolina", "Pittsburgh, Pennsylvania", "Salt Lake City, Utah", "Toronto, Canada", "London, UK", "Zurich, Switzerland", "Tokyo, Japan", "Bangalore, India"];
 
 /** Buildings no longer speed work up; they add desks. Kept at 0 for old references. */
 export const BUILDING_BONUS = 0;

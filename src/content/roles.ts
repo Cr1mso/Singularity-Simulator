@@ -21,6 +21,7 @@ export const ROLES: Role[] = [
   { id: "pr", name: "PR specialist", plural: "PR specialists", task: "pr", aspect: "charisma", level: 2, hireCost: 20_000, salary: 15_000 },
   { id: "fund", name: "Fundraiser", plural: "Fundraisers", task: "fundraising", aspect: "negotiation", level: 2, hireCost: 25_000, salary: 18_000 },
   { id: "recruiter", name: "Recruiter", plural: "Recruiters", task: "recruiting", aspect: "networking", level: 2, hireCost: 20_000, salary: 15_000 },
+  { id: "lawyer", name: "Lawyer", plural: "Lawyers", task: "law", aspect: "negotiation", level: 2, hireCost: 40_000, salary: 25_000 },
   { id: "security", name: "Security specialist", plural: "Security specialists", task: "security", aspect: "infra", level: 2, hireCost: 20_000, salary: 16_000 },
 ];
 
