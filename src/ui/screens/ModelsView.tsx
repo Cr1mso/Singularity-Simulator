@@ -481,7 +481,7 @@ export function ComputeCard({ game, update, onOpen }: Props & { onOpen: (facilit
         </>
       )}
       <p className="small">
-        Data centers go on empty plots of your campus. Learn <strong>Small data centers</strong> in the Buildings skill to build one, then each bigger size there
+        Data centers go on empty plots of your campus. Learn <strong>Small data centers</strong> in the Company expansion skill to build one, then each bigger size there
         to upgrade it. Open an empty plot in Campus to start.
       </p>
       <p className="muted small">

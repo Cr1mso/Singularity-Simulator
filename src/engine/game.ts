@@ -1148,8 +1148,7 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     for (const id of game.elites) if (game.eliteTask[id] && !abilitiesOf(id).includes(game.eliteTask[id]!)) game.eliteTask = { ...game.eliteTask, [id]: bestTaskFor(id) };
     game.models = game.models.map((m) => ({ ...m, post: m.post ?? [], rounds: m.rounds ?? 0, quantized: m.quantized ?? false }));
     // version 29: skills open as you hire; anything you'd already learned keeps its skill open
-    if (saved.fieldsOpen === undefined)
-      game.fieldsOpen = [...new Set(game.algorithms.filter((id) => !fresh.algorithms.includes(id)).map((id) => ALGORITHM_BY_ID[id].field))].filter((f) => !STARTING_FIELDS.includes(f));
+    game.fieldsOpen = [...new Set([...(game.fieldsOpen ?? []), ...game.algorithms.filter((id) => !fresh.algorithms.includes(id)).map((id) => ALGORITHM_BY_ID[id].field)])].filter((f) => !STARTING_FIELDS.includes(f));
     if (saved.bankruptDays === undefined) game.bankruptDays = game.cash < 0 ? BANKRUPT_DAYS : null;
     // the race now follows real history, with superintelligence in 2027: older saves move to the new timeline
     if (game.race.siDate > "2028-12-31") game.race = { ...game.race, siDate: game.date < fresh.race.siDate ? fresh.race.siDate : addDays(game.date, 365) };
@@ -1749,16 +1748,17 @@ export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
 };
 
 // ---------- Which skills you can see ----------
-// Machine learning, alignment, data and company expansion are open from the start. The rest open
+// Machine learning, data and company expansion are open from the start. The rest open
 // when you hire or build what they need, and stay open.
 
-export const STARTING_FIELDS: Field[] = ["ml", "alignment", "data", "buildings"];
+export const STARTING_FIELDS: Field[] = ["ml", "data", "buildings"];
 
 function hasWorker(state: GameState, task: TaskId): boolean {
   return state.staff.some((p) => p.task === task) || state.elites.some((id) => state.eliteTask[id] === task);
 }
 
 export const FIELD_UNLOCK: Partial<Record<Field, { text: string; open: (s: GameState) => boolean }>> = {
+  alignment: { text: "Hire an alignment researcher to open Alignment.", open: (s) => hasWorker(s, "alignment") },
   marketing: { text: "Build a Marketing Center to open Marketing and public relations.", open: (s) => s.buildings.some((b) => b.type === "marketing_pod" && b.daysLeft === 0) },
   security: { text: "Hire a security specialist to open Security.", open: (s) => hasWorker(s, "security") },
   law: { text: "Hire a lawyer to open Law.", open: (s) => hasWorker(s, "law") },
@@ -2918,7 +2918,7 @@ export function farmCost(_state: GameState, kind: FarmKind): number {
 
 /** Only small data centers are built; bigger ones are upgrades. */
 export function whyNotBuyFarm(state: GameState, campus: number, plot: number): string | null {
-  if (!hasUnlock(state, "farm:small")) return "Needs Small data centers from the Buildings skill.";
+  if (!hasUnlock(state, "farm:small")) return "Needs Small data centers from the Company expansion skill.";
   if (hqBuilding(state).type !== "hq") return "Move into a real headquarters first.";
   const why = whyNotPlot(state, campus, plot);
   if (why) return why;
@@ -2956,7 +2956,7 @@ export function whyNotUpgradeFarm(state: GameState, farmId: number): string | nu
   if (f.upgrade) return "It's already being upgraded.";
   const to = nextFarmKind(f.kind);
   if (!to) return "It's as big as data centers get.";
-  if (!hasUnlock(state, `farm:${to}`)) return `Needs ${FARM_BY_KIND[to].name}s from the Buildings skill.`;
+  if (!hasUnlock(state, `farm:${to}`)) return `Needs ${FARM_BY_KIND[to].name}s from the Company expansion skill.`;
   if (state.cash < farmUpgradeCost(f.kind)) return "Not enough cash.";
   return null;
 }
@@ -3040,7 +3040,7 @@ export function whyNotUpgradeBuilding(state: GameState, buildingId: number): str
   if (b.upgradeDays > 0) return "It's already being upgraded.";
   const tier = (b.tier ?? 1) + 1;
   if (tier > MAX_TIER) return "It's fully upgraded.";
-  if (!hasUnlock(state, `${b.type}:${tier}`)) return `Needs ${BUILDINGS[b.type].name}${TIER_NAMES[tier - 1]} from the Buildings skill.`;
+  if (!hasUnlock(state, `${b.type}:${tier}`)) return `Needs ${BUILDINGS[b.type].name}${TIER_NAMES[tier - 1]} from the Company expansion skill.`;
   if (state.cash < tierCost(b.type, tier)) return "Not enough cash.";
   return null;
 }

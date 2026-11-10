@@ -997,3 +997,9 @@ html[data-theme="contrast"] {
 .talent-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 10px; padding: 6px 8px; border: 1px dashed var(--edge); }
 .talent-chip { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; padding: 1px 6px; background: var(--panel-2); border: 1px solid var(--edge); }
 .talent-chip .link-btn { padding: 0 2px; }
+
+/* Zooming the campus */
+.campus-zoom { position: relative; overflow: hidden; }
+.campus-zoom .campus-svg { cursor: grab; touch-action: none; }
+.campus-zoom .campus-svg:active { cursor: grabbing; }
+.campus-zoom-btns { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }

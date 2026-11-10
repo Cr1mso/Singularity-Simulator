@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { ELITE_BY_ID, eliteEquity } from "../../content/elites";
-import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
+import { POSITION_BY_ID } from "../../content/positions";
 import { roleFor } from "../../content/roles";
 import { tasksFor } from "../../content/aspects";
 import { TASK_BY_ID } from "../../content/tasks";
-import { eliteName, eliteSalary, hireCandidate, roleHireCost, roleSalary, signingBonus, holder, passOnCandidate, pctText, rates, whyNotHireCandidate, type GameState } from "../../engine/game";
+import { eliteName, eliteSalary, hireCandidate, roleHireCost, roleSalary, signingBonus, passOnCandidate, pctText, rates, whyNotHireCandidate, type GameState } from "../../engine/game";
 import { longDate, money } from "../format";
 import { ExecutiveCard, StatStar } from "./ExecutiveCard";
 
@@ -13,10 +13,9 @@ interface Props {
   update: (fn: (g: GameState) => GameState) => void;
 }
 
-/** Headquarters: your executives (click one for their card), leadership titles and leads from recruiting. */
+/** Headquarters: your talent (click one for their card). */
 export function Executives({ game, update }: Props) {
   const [card, setCard] = useState<string | null>(null);
-  const r = rates(game);
   return (
     <>
       {card && <ExecutiveCard id={card} game={game} update={game.elites.includes(card) ? update : undefined} onClose={() => setCard(null)} />}
@@ -44,25 +43,19 @@ export function Executives({ game, update }: Props) {
         </ul>
       )}
 
-      <h4 className="sub-head">Leadership</h4>
-      <dl className="rate-list leadership">
-        <div>
-          <dt>CEO</dt>
-          <dd className="plain">{game.founderName} <span className="muted">(you)</span></dd>
-        </div>
-        {POSITIONS.filter((p) => p.unique).map((p) => {
-          const who = holder(game, p.id);
-          return (
-            <div key={p.id} title={p.description}>
-              <dt>{p.name}</dt>
-              <dd className="plain">{who ? eliteName(game, who) : <span className="muted">Vacant</span>}</dd>
-            </div>
-          );
-        })}
-      </dl>
-      <p className="muted small">Click someone to change their work or title. A title makes its holder better at the work in its area.</p>
+      <p className="muted small">Click someone to see their abilities and change their work.</p>
+    </>
+  );
+}
 
-      <h4 className="sub-head" id="leads">Leads{game.candidates.length ? ` (${game.candidates.length})` : ""}</h4>
+/** People your recruiters have found, waiting for a yes or a no. */
+export function Leads({ game, update }: Props) {
+  const [card, setCard] = useState<string | null>(null);
+  const r = rates(game);
+  return (
+    <section className="side-card leads-card">
+      {card && <ExecutiveCard id={card} game={game} update={game.elites.includes(card) ? update : undefined} onClose={() => setCard(null)} />}
+      <h3 id="leads">Leads{game.candidates.length ? ` (${game.candidates.length})` : ""}</h3>
       <p className="muted small">
         Recruiting hunts for talent: this week, a {(r.recruit * 100).toFixed(1)}% chance of a find. Objectives and poaching from rival labs are other ways to land one.
       </p>
@@ -106,6 +99,6 @@ export function Executives({ game, update }: Props) {
           })}
         </ul>
       )}
-    </>
+    </section>
   );
 }

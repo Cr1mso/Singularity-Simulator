@@ -65,7 +65,7 @@ import {
   whyNotUpgradeFarm,
 } from "../../engine/game";
 import { Campus, type PlotState } from "../components/Campus";
-import { Executives } from "../components/Executives";
+import { Executives, Leads } from "../components/Executives";
 import { ComputeCard } from "./ModelsView";
 import { flops, money } from "../format";
 
@@ -148,6 +148,7 @@ export function HqView({ game, update }: Props) {
             label={`${campusName(game, here)} campus`}
           />
         </div>
+        <Leads game={game} update={update} />
       </div>
       {buying && <BuyCampusWindow game={game} update={update} onClose={() => setBuying(false)} onBought={(id) => (setBuying(false), goTo(id, null))} />}
 
@@ -612,7 +613,7 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
         </dl>
         <p className="muted small">Click a building to hire people, buy server racks and fill them with GPUs.</p>
         <button id="open-hq" className="link-btn" onClick={onOpenHq}>
-          Talent{game.candidates.length ? ` and ${game.candidates.length} ${game.candidates.length === 1 ? "lead" : "leads"}` : ""} at Headquarters →
+          Talent at Headquarters →
         </button>
       </section>
 

@@ -165,7 +165,7 @@ export function isHq(type: BuildingType): boolean {
 /** Buildings the player can build (Headquarters comes with the company). */
 export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office", "power_plant"];
 
-/** Buildings you can upgrade, each once you've learned it in the Buildings skill. Tier 1 is what you build. */
+/** Buildings you can upgrade, each once you've learned it in the Company expansion skill. Tier 1 is what you build. */
 export const TIERED: BuildingType[] = ["hq", "ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office"];
 export const MAX_TIER = 3;
 /** Desks and security posts at each tier, as a multiple of tier 1; and extra server racks where it has any. */

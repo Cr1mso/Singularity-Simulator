@@ -1,5 +1,8 @@
 // An isometric campus: plots on a grid with roads between them, buildings drawn as 3D boxes,
 // people walking the roads. Used for your HQ (clickable) and for rival HQs (look only).
+import { useEffect, useRef, useState } from "react";
+import { select } from "d3-selection";
+import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { ART_COLORS, Emblem, type ArtType } from "./BuildingArt";
 
 export type PlotState =
@@ -183,8 +186,35 @@ export function Campus({ cols, rows, plots, selected = null, onSelect, label }: 
     return { path, dur: 40 + ((i * 13) % 25), color: ["#e8d9b5", "#9fc3e6", "#e6a39f", "#b9e0b0"][i % 4], begin: -i * 5 };
   });
 
+  // scroll or pinch to zoom, drag to pan, like the world map
+  const svgRef = useRef<SVGSVGElement>(null);
+  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const [view, setView] = useState<ZoomTransform>(zoomIdentity);
+  useEffect(() => {
+    const svg = select(svgRef.current!);
+    const z = zoom<SVGSVGElement, unknown>()
+      .scaleExtent([1, 4])
+      .extent([
+        [minX, minY],
+        [maxX, maxY],
+      ])
+      .translateExtent([
+        [minX, minY],
+        [maxX, maxY],
+      ])
+      .on("zoom", (e) => setView(e.transform));
+    svg.call(z);
+    zoomRef.current = z;
+    return () => {
+      svg.on(".zoom", null);
+    };
+  }, [minX, minY, maxX, maxY]);
+  const zoomBy = (k: number) => zoomRef.current && select(svgRef.current!).call(zoomRef.current.scaleBy, k);
+
   return (
-    <svg className="campus-svg" viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} role="img" aria-label={label}>
+    <div className="campus-zoom">
+    <svg ref={svgRef} className="campus-svg" viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} role="img" aria-label={label}>
+      <g transform={view.toString()}>
       {/* ground */}
       <polygon points={pts([p(-1, -1), p(GW + 1, -1), p(GW + 1, GH + 1), p(-1, GH + 1)])} fill="#24402d" />
       <polygon points={pts([p(GW + 1, -1), p(GW + 1, GH + 1), p(GW + 1, GH + 1, -14), p(GW + 1, -1, -14)])} fill="#1a2c20" />
@@ -270,7 +300,13 @@ export function Campus({ cols, rows, plots, selected = null, onSelect, label }: 
             </text>
           );
         })}
+      </g>
     </svg>
+      <div className="campus-zoom-btns">
+        <button className="clock-btn" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1.5)}>+</button>
+        <button className="clock-btn" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / 1.5)}>−</button>
+      </div>
+    </div>
   );
 }
 

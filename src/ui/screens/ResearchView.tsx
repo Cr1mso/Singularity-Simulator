@@ -1,18 +1,10 @@
 import { useState } from "react";
 import { ALGORITHM_BY_ID, ALGORITHMS, FIELD_NAMES, LAST_REAL_YEAR, RARITY_COLORS, type Field } from "../../content/algorithms";
-import { MODEL_SIZES } from "../../content/funding";
 import {
   activeAlgorithms,
-  algoProduct,
-  alignLevel,
-  dataCap,
   describeAlgorithm,
   FIELD_SOURCES,
-  FIELD_UNLOCK,
   fieldOpen,
-  misalignRisk,
-  mlLevel,
-  paramCap,
   pointsPerDay,
   prerequisites,
   trackIndex,
@@ -68,7 +60,6 @@ export function ResearchView({ game, update }: Props) {
   const [pick, setField] = useState<Field>("ml");
   const field: Field = fieldOpen(game, pick) ? pick : "ml";
   const shown = FIELDS.filter((f) => fieldOpen(game, f.id));
-  const closed = FIELDS.filter((f) => !fieldOpen(game, f.id));
   const [picked, setPicked] = useState<string | null>(null);
   const perDay = pointsPerDay(game);
   const tracks = tracksOf(field);
@@ -111,17 +102,6 @@ export function ResearchView({ game, update }: Props) {
             <span className="small muted">+{perDay[f.id] < 10 ? perDay[f.id].toFixed(2) : Math.round(perDay[f.id]).toLocaleString("en-US")} a day</span>
           </button>
         ))}
-        {closed.length > 0 && (
-          <div className="closed-fields">
-            <p className="eyebrow">More skills</p>
-            <ul className="muted small">
-              {closed.map((f) => (
-                <li key={f.id}>{FIELD_UNLOCK[f.id]?.text}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <Summary game={game} />
       </aside>
 
       <section className="research-main">
@@ -203,25 +183,6 @@ export function ResearchView({ game, update }: Props) {
 /** An upgrade whose prerequisites you haven't learned: you don't see what it is yet. */
 function isLocked(game: GameState, id: string): boolean {
   return !game.algorithms.includes(id) && prerequisites(id).some((q) => !game.algorithms.includes(q));
-}
-
-function Summary({ game }: { game: GameState }) {
-  const risk = misalignRisk(game);
-  const sizeLimit = [...MODEL_SIZES].reverse().find((m) => m.computeMult <= paramCap(game)) ?? MODEL_SIZES[0];
-  return (
-    <div className="research-summary">
-      <dl className="rate-list">
-        <div><dt>Bigger pays off to</dt><dd>{paramCap(game) > MODEL_SIZES[MODEL_SIZES.length - 1].computeMult ? "any size" : sizeLimit.params}</dd></div>
-        <div><dt>More data pays off to</dt><dd>{Math.round(dataCap(game)).toLocaleString("en-US")} TB</dd></div>
-        <div><dt>Training compute</dt><dd>{Math.round(100 / algoProduct(game, "computeEff"))}%</dd></div>
-        <div><dt>Data a day</dt><dd>×{algoProduct(game, "dataMult").toFixed(2)}</dd></div>
-      </dl>
-      <p className="muted small">Past those limits, bigger models and more data help much less. Architecture and data scaling upgrades raise them.</p>
-      <p className={`small ${risk > 0.25 ? "why" : "muted"}`}>
-        Misalignment risk now: {Math.round(risk * 100)}%. {mlLevel(game) > alignLevel(game) ? "ML is ahead of alignment." : "Alignment is keeping up."}
-      </p>
-    </div>
-  );
 }
 
 /** Ways to get data right now, besides people gathering it every day. */
