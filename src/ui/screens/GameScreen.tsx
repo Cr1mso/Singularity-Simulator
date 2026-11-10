@@ -261,6 +261,12 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
             <dt>Cash</dt>
             <dd className={game.cash < 0 || runway < 3 ? "bad" : runway < 6 ? "warn" : ""}>{money(game.cash)}</dd>
           </div>
+          {game.cash < 0 && game.bankruptDays !== null && (
+            <div id="bankrupt-clock" title="Get your cash above zero before the clock runs out, or the company goes bankrupt. Above zero, the clock stops.">
+              <dt>Bankrupt in</dt>
+              <dd className="bad">{game.bankruptDays} {game.bankruptDays === 1 ? "day" : "days"}</dd>
+            </div>
+          )}
           <div title={`What your models earn in a month at today's rate. Monthly costs: ${money(monthlyCosts(game).total)}. After costs: ${money(monthlyNet(game))} a month.`}>
             <dt>
               Revenue

@@ -116,10 +116,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   recruiting_office: {
     type: "recruiting_office",
     maxRacks: 0,
-    roles: ["recruiting"],
+    roles: ["recruiting", "recon"],
     posts: 1,
     name: "Recruiting Office",
-    description: "Headhunters and a very nice interview room. Room for more recruiters.",
+    description: "Headhunters, a very nice interview room and a back room nobody talks about. Room for recruiters and secret operators.",
     task: "recruiting",
     cost: 120_000,
     buildDays: 30,

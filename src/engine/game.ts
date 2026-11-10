@@ -7,6 +7,7 @@ import {
   ALGORITHMS,
   BASE_DATA_CAP,
   BASE_PARAM_CAP,
+  FIELD_NAMES,
   POINTS_PER_EFFORT,
   PAST_CAP_EXPONENT,
   TRACKS,
@@ -133,6 +134,8 @@ export interface Model {
   tested: number | null; // how aligned it looked in its last alignment test
   flagged: boolean; // an alignment test caught it being misaligned
   post: string[]; // post-training methods it has had
+  rounds: number; // extra rounds of post-training after its first (each adds less)
+  quantized: boolean; // stored in fewer bits: serves twice the users per GPU
 }
 
 /** Post-training: the methods to use, and how much to lean towards capability (1) or safety (0). */
@@ -161,7 +164,9 @@ export interface TrainingRun {
   features: string[]; // features it will have
   teamEffort: number; // total training effort so far
   kind: "pre" | "post";
-  modelId?: number; // the model being post-trained
+  modelId?: number; // the model being post-trained (or the teacher, for distillation)
+  protocol?: Protocol; // a special kind of post-training
+  outcome?: Partial<Model>; // what that protocol does to the model, worked out when it starts
 }
 
 /** A server farm you bought. Its GPUs join your fleet when setup finishes. */
@@ -734,7 +739,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 
 export type AiField = Field;
 
@@ -810,6 +815,8 @@ export interface GameState {
   moles: Mole[]; // rival spies inside your lab (you don't see these)
   campaign: Campaign | null; // the PR campaign running now
   readyOn: Record<string, string>; // action key -> date it can be done again (events, reconnaissance)
+  bankruptDays: number | null; // days left on the bankruptcy clock once you've first gone below zero; it stops while you're above
+  fieldsOpen: Field[]; // skills you've opened beyond the starting ones (they stay open)
 }
 
 /** The AI race: when Moodol will reach superintelligence. */
@@ -819,6 +826,9 @@ export interface Race {
   lead: string; // the leading rival's id
   milestones: number; // how many RACE_MILESTONES have been announced
 }
+
+/** Days you get to climb back above zero before the company goes bankrupt. */
+export const BANKRUPT_DAYS = 30;
 
 // ---------- Helpers ----------
 
@@ -855,7 +865,7 @@ function perkTotal(state: GameState, key: keyof Perk): number {
 }
 
 function emptyAssign(): Assignments {
-  return { ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0, law: 0 };
+  return { ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0, law: 0, recon: 0 };
 }
 
 function mapTasks<T>(fn: (t: TaskId) => T): Record<TaskId, T> {
@@ -1089,6 +1099,8 @@ export function createGame(
     moles: [],
     campaign: null,
     readyOn: {},
+    bankruptDays: null,
+    fieldsOpen: [],
   };
 }
 
@@ -1128,7 +1140,11 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       const task = p.task ?? tasksFor(p.aspect)[0] ?? null; // nobody sits idle any more: each role has one job
       return { ...p, task, building: p.building ?? 0, level: task && !GRADED_TASKS.includes(task) ? roleFor(task).level : p.level };
     });
-    game.models = game.models.map((m) => ({ ...m, post: m.post ?? [] }));
+    game.models = game.models.map((m) => ({ ...m, post: m.post ?? [], rounds: m.rounds ?? 0, quantized: m.quantized ?? false }));
+    // version 29: skills open as you hire; anything you'd already learned keeps its skill open
+    if (saved.fieldsOpen === undefined)
+      game.fieldsOpen = [...new Set(game.algorithms.filter((id) => !fresh.algorithms.includes(id)).map((id) => ALGORITHM_BY_ID[id].field))].filter((f) => !STARTING_FIELDS.includes(f));
+    if (saved.bankruptDays === undefined) game.bankruptDays = game.cash < 0 ? BANKRUPT_DAYS : null;
     // the race now follows real history, with superintelligence in 2027: older saves move to the new timeline
     if (game.race.siDate > "2028-12-31") game.race = { ...game.race, siDate: game.date < fresh.race.siDate ? fresh.race.siDate : addDays(game.date, 365) };
     game.aiUsers = Math.max(game.aiUsers, aiUsersOn(game.date));
@@ -1666,6 +1682,8 @@ export function levelPerkText(state: GameState, task: TaskId): string {
       return `Blocks ${Math.round(securityDefense(state) * 100)}% of sabotage attempts at today's effort.`;
     case "law":
       return `+${Math.round(lawDefense(state))} defense at trial, and government cases grow ${Math.round((1 - lawShield(state)) * 100)}% slower.`;
+    case "recon":
+      return `Your spies are ${Math.round(Math.min(0.15, effort(state).recon * 0.01) * 100)}% likelier to get in and out unseen.`;
   }
 }
 
@@ -1709,7 +1727,7 @@ export const AI_FIELDS: AiField[] = ["ml", "alignment", "data", "security", "mar
 export const AI_APTITUDE: Record<AiField, number> = { ml: 1, alignment: 0.6, data: 1.2, security: 0.9, marketing: 0.8, buildings: 0.3, law: 1, finance: 1.1, recon: 0.5 };
 
 /** The work each skill also counts as, where there is some. */
-export const FIELD_TASK: Partial<Record<Field, TaskId>> = { ml: "ml", alignment: "alignment", data: "data", security: "security", marketing: "pr", finance: "fundraising", law: "law" };
+export const FIELD_TASK: Partial<Record<Field, TaskId>> = { ml: "ml", alignment: "alignment", data: "data", security: "security", marketing: "pr", finance: "fundraising", law: "law", recon: "recon" };
 
 /** Where each skill's points come from: kinds of work, and how much each counts. */
 export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
@@ -1721,8 +1739,36 @@ export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
   buildings: { training: 0.4, data: 0.2, security: 0.3 },
   law: { law: 1, fundraising: 0.2, pr: 0.1 },
   finance: { fundraising: 1 },
-  recon: { security: 0.4, recruiting: 0.6 },
+  recon: { recon: 1, security: 0.2, recruiting: 0.3 },
 };
+
+// ---------- Which skills you can see ----------
+// Machine learning, alignment, data and company expansion are open from the start. The rest open
+// when you hire or build what they need, and stay open.
+
+export const STARTING_FIELDS: Field[] = ["ml", "alignment", "data", "buildings"];
+
+function hasWorker(state: GameState, task: TaskId): boolean {
+  return state.staff.some((p) => p.task === task) || state.elites.some((id) => state.eliteTask[id] === task);
+}
+
+export const FIELD_UNLOCK: Partial<Record<Field, { text: string; open: (s: GameState) => boolean }>> = {
+  marketing: { text: "Build a Marketing Center to open Marketing and public relations.", open: (s) => s.buildings.some((b) => b.type === "marketing_pod" && b.daysLeft === 0) },
+  security: { text: "Hire a security specialist to open Security.", open: (s) => hasWorker(s, "security") },
+  law: { text: "Hire a lawyer to open Law.", open: (s) => hasWorker(s, "law") },
+  finance: { text: "Hire a financial manager to open Finance and investor dinners.", open: (s) => hasWorker(s, "fundraising") },
+  recon: { text: "Hire a secret operator to open Reconnaissance and spying.", open: (s) => hasWorker(s, "recon") },
+};
+
+/** Can you see this skill yet? */
+export function fieldOpen(state: GameState, field: Field): boolean {
+  return STARTING_FIELDS.includes(field) || (state.fieldsOpen ?? []).includes(field) || !!FIELD_UNLOCK[field]?.open(state);
+}
+
+/** Can you hold recruiting events: once you have a Recruiting Office or a recruiter. */
+export function recruitingOpen(state: GameState): boolean {
+  return hasWorker(state, "recruiting") || state.buildings.some((b) => b.type === "recruiting_office" && b.daysLeft === 0);
+}
 
 function emptySplit(): Record<AiField, number> {
   return { ml: 0, alignment: 0, data: 0, security: 0, marketing: 0, buildings: 0, law: 0, finance: 0, recon: 0 };
@@ -1775,6 +1821,7 @@ export function deployModel(state: GameState, modelId: number): GameState {
 /** Set the GPUs running your model on one field of research. */
 export function setAiGpus(state: GameState, field: AiField, gpus: number): GameState {
   if (state.deployedModelId === null) return state;
+  if (!fieldOpen(state, field)) return state;
   const n = Math.max(0, Math.min(state.aiSplit[field] + freeGpus(state), Math.round(gpus)));
   const aiSplit = { ...state.aiSplit, [field]: n };
   return { ...state, aiSplit, researchGpus: AI_FIELDS.reduce((t, f) => t + aiSplit[f], 0) };
@@ -2444,6 +2491,131 @@ export function startPostTraining(state: GameState, modelId: number, plan: PostP
   };
 }
 
+// ---------- Training protocols ----------
+// Skills unlock other kinds of training: more rounds of post-training, alignment post-training,
+// distilling a model into a smaller one, and quantizing it to serve more users.
+
+export type Protocol = "round" | "align" | "distill" | "quant";
+
+export const PROTOCOLS: Record<Protocol, { name: string; skill: string; description: string }> = {
+  round: { name: "Another round of post-training", skill: "iterated", description: "More reinforcement learning on a model that's had its first. Each round adds less: about +5% intelligence, then +2%, then +1%, then almost nothing." },
+  align: { name: "Alignment post-training", skill: "aligntune", description: "Train on safety alone. It may raise the model's alignment, and costs about 4% of its intelligence. Run an alignment test afterwards to see if it worked. You can repeat it." },
+  distill: { name: "Distillation", skill: "distill", description: "The model teaches a new, smaller one. A medium student keeps about 85% of its teacher's intelligence, a small one about 70%, and both are far cheaper to serve." },
+  quant: { name: "Quantization", skill: "int8", description: "Store the model in fewer bits. It serves twice the users on each GPU and loses about 3% of its intelligence. Once per model." },
+};
+
+/** Intelligence each extra round of post-training adds, as a share: less every time. */
+export const ROUND_GAINS = [0.05, 0.02, 0.01];
+const DISTILL_KEEP: Record<string, number> = { s: 0.7, m: 0.85, l: 0.9, xl: 0.93 };
+/** How much smarter (raw) a model with continual learning gets each day it works. */
+const CONTINUAL_RATE = 1.0005;
+
+export function roundGain(m: Model): number {
+  return ROUND_GAINS[m.rounds] ?? 0.002;
+}
+
+/** Sizes a model can be distilled into: anything smaller than itself. */
+export function distillSizes(m: Model): string[] {
+  const i = MODEL_SIZES.findIndex((x) => x.id === m.size);
+  return MODEL_SIZES.slice(0, Math.max(0, i)).map((x) => x.id);
+}
+
+export function protocolCompute(m: Model, p: Protocol, size = "s"): number {
+  const c = sizeOf(m.size).computeMult;
+  if (p === "distill") return c * 10 + sizeOf(size).computeMult * 60;
+  return c * 20 * (p === "quant" ? 1 : p === "align" ? 3 : 4);
+}
+
+export function protocolDays(m: Model, p: Protocol, gpus: number, size?: string): number {
+  return Math.max(1, Math.ceil(protocolCompute(m, p, size) / Math.max(1, gpus)));
+}
+
+export function protocolCost(state: GameState, m: Model, p: Protocol, size?: string): number {
+  return Math.round(protocolCompute(m, p, size) * computePowerPrice(state));
+}
+
+export function whyNotProtocol(state: GameState, modelId: number, p: Protocol, gpus: number, size?: string): string | null {
+  const m = state.models.find((x) => x.id === modelId);
+  if (!m) return "No such model.";
+  const skill = ALGORITHM_BY_ID[PROTOCOLS[p].skill];
+  if (!state.algorithms.includes(skill.id)) return `Needs ${skill.name} from ${FIELD_NAMES[skill.field]} in Skills.`;
+  if (state.training) return "Wait for the current training run to finish.";
+  if (effort(state).training <= 0) return "Put someone on model training first.";
+  if (m.stage === "base") return "Post-train it first.";
+  if (p === "quant" && m.quantized) return "It's already quantized.";
+  if (p === "distill" && (!size || !distillSizes(m).includes(size))) return distillSizes(m).length ? "Pick a smaller size for the student." : "It's already as small as models get.";
+  if (gpus < 1 || gpus > freeGpus(state)) return "Not enough free GPUs.";
+  if (state.cash < protocolCost(state, m, p, size)) return "Not enough cash for the power bill.";
+  return null;
+}
+
+/** Start a protocol. What it does is worked out now and kept from you until it finishes. */
+export function startProtocol(state: GameState, modelId: number, p: Protocol, gpus: number, size?: string): GameState {
+  if (whyNotProtocol(state, modelId, p, gpus, size)) return state;
+  const m = state.models.find((x) => x.id === modelId)!;
+  let [luck, seed] = rand(state.seed);
+  let roll: number;
+  [roll, seed] = rand(seed);
+  const iq = toIq(m.score);
+  let outcome: Partial<Model>;
+  let name = m.name;
+  if (p === "round") outcome = { score: fromIq(iq * (1 + roundGain(m) * (0.7 + 0.6 * luck))), rounds: m.rounds + 1 };
+  else if (p === "quant") outcome = { score: fromIq(iq * 0.97), quantized: true };
+  else if (p === "align") {
+    const up = roll < Math.min(0.9, 0.45 + 0.04 * alignLevel(state)) ? Math.round(5 + 8 * luck) : 0;
+    const facade = Math.min(99, m.facade + (up || 2)); // even when it doesn't take, the model learns to look safer
+    const cured = m.misaligned && up > 0 && luck < 0.3;
+    outcome = { score: fromIq(iq * 0.96), facade, alignment: cured ? facade : Math.min(99, m.alignment + up), misaligned: m.misaligned && !cured, flagged: cured ? false : m.flagged, tested: null };
+  } else {
+    name = `${m.name} ${size === "s" ? "Mini" : size === "m" ? "Lite" : "Distilled"}`;
+    outcome = { size, score: fromIq(iq * DISTILL_KEEP[size!] * (0.95 + 0.1 * luck)) };
+  }
+  const days = protocolDays(m, p, gpus, size);
+  return {
+    ...state,
+    seed,
+    cash: state.cash - protocolCost(state, m, p, size),
+    training: {
+      name,
+      plan: { size: size ?? m.size, gpus, data: 0, passes: 1, algorithms: [] },
+      days,
+      daysLeft: days,
+      baseScore: outcome.score ?? m.score,
+      alignment: outcome.facade ?? m.facade,
+      risk: m.risk,
+      features: [],
+      teamEffort: 0,
+      kind: "post",
+      modelId,
+      protocol: p,
+      outcome,
+    },
+    news: addNews(state, `${PROTOCOLS[p].name} started on ${m.name}, about ${days} days.`),
+  };
+}
+
+function finishProtocol(next: GameState, run: TrainingRun): void {
+  const old = next.models.find((m) => m.id === run.modelId);
+  if (!old) return;
+  const o = run.outcome ?? {};
+  if (run.protocol === "distill") {
+    const id = next.models.reduce((n, m) => Math.max(n, m.id), 0) + 1;
+    const model: Model = { ...old, ...o, id, name: run.name, released: false, serving: 0, incidents: 0, trainedOn: next.date, tested: null, rounds: 0, quantized: false };
+    next.models = [model, ...next.models];
+    next.news = addNews(next, `Distillation finished: ${model.name}, a ${sizeOf(model.size).name.toLowerCase()} student of ${old.name}, has intelligence ${iqText(model.score)}.`);
+    return;
+  }
+  const model = { ...old, ...o };
+  next.models = next.models.map((m) => (m.id === old.id ? model : m));
+  const text =
+    run.protocol === "round"
+      ? `Another round of post-training finished: ${model.name} now has intelligence ${iqText(model.score)}.`
+      : run.protocol === "quant"
+        ? `${model.name} is quantized: it serves twice the users on each GPU, at intelligence ${iqText(model.score)}.`
+        : `Alignment post-training on ${model.name} finished. It's at intelligence ${iqText(model.score)} now. Run an alignment test to see whether it worked.`;
+  next.news = addNews(next, text);
+}
+
 // ---------- Alignment tests ----------
 // You never see a model's real alignment. A test tells you how aligned it looks; a misaligned model
 // looks fine unless the test catches it, which gets likelier with alignment research.
@@ -2505,6 +2677,7 @@ export function campaignPush(state: GameState): number {
 }
 
 export function whyNotCampaign(state: GameState, kind: Campaign["kind"]): string | null {
+  if (!fieldOpen(state, "marketing")) return "Build a Marketing Center first.";
   if (state.campaign) return "A campaign is already running.";
   if (effort(state).pr <= 0) return "Put someone on public relations first.";
   if (state.cash < campaignCost(state, kind)) return "Not enough cash.";
@@ -2534,6 +2707,7 @@ export function recruitEventChance(state: GameState): number {
 }
 
 export function whyNotRecruitEvent(state: GameState): string | null {
+  if (!recruitingOpen(state)) return "Build a Recruiting Office first.";
   if (state.cash < RECRUIT_EVENT_COST) return "Not enough cash.";
   if (!elitePool(state).length) return "All the talent you could find is already working for you or on your list.";
   if (state.candidates.length >= MAX_LEADS) return "Your lead list is full. Hire or pass on someone first.";
@@ -2570,6 +2744,7 @@ export function fundEventDeal(state: GameState): { amount: number; stake: number
 }
 
 export function whyNotFundEvent(state: GameState): string | null {
+  if (!fieldOpen(state, "finance")) return "Hire a financial manager first.";
   if (state.isPublic || state.ipo) return "You're going public: money comes from the stock market now.";
   if (effort(state).fundraising <= 0) return "Put someone on fundraising first.";
   if (state.cash < FUND_EVENT_COST) return "Not enough cash.";
@@ -2595,7 +2770,8 @@ export const AGENT_COST = 500_000;
 
 /** Chance a spy mission works without your people getting caught. */
 export function spyChance(state: GameState): number {
-  return Math.min(0.95, 0.5 + algoSum(state, "recon") + Math.min(0.15, effort(state).security * 0.005));
+  const e = effort(state);
+  return Math.min(0.95, 0.5 + algoSum(state, "recon") + Math.min(0.15, e.security * 0.005) + Math.min(0.15, e.recon * 0.01));
 }
 
 /** Chance each month an undercover agent gets caught. */
@@ -2645,6 +2821,7 @@ export function sendRecon(state: GameState, rivalId: string): GameState {
 }
 
 export function whyNotPlantAgent(state: GameState, rivalId: string): string | null {
+  if (!fieldOpen(state, "recon")) return "Hire a secret operator first.";
   if (!visibleRivals(state).some((r) => r.id === rivalId)) return "That lab doesn't exist yet.";
   if (state.agents.some((a) => a.rival === rivalId)) return "You already have someone inside.";
   if (state.cash < AGENT_COST) return "Not enough cash.";
@@ -3122,7 +3299,7 @@ export function freeGpus(state: GameState): number {
 
 /** Users one GPU can serve per day for this model. */
 export function usersPerGpu(state: GameState, m: Model): number {
-  return sizeOf(m.size).usersPerGpu * algoProduct(state, "serveMult");
+  return sizeOf(m.size).usersPerGpu * algoProduct(state, "serveMult") * (m.quantized ? 2 : 1);
 }
 
 function featureMult(m: Model, key: "demandMult" | "revenueMult"): number {
@@ -3656,6 +3833,7 @@ export function rivalTalent(state: GameState, rivalId: string): string[] {
 }
 
 export function whyNotReconRival(state: GameState, rivalId: string, target: ReconTarget): string | null {
+  if (!fieldOpen(state, "recon")) return "Hire a secret operator first.";
   if (!visibleRivals(state).some((r) => r.id === rivalId)) return "That lab doesn't exist yet.";
   if (state.cash < RECON_TARGETS[target].cost) return "Not enough cash.";
   return readyText(state, `recon:${rivalId}:${target}`);
@@ -3836,7 +4014,7 @@ export function sabotageOp(state: GameState, rivalId: string, op: SabotageOp): G
       const id = state.models.reduce((n, m) => Math.max(n, m.id), 0) + 1;
       const model: Model = {
         id, name: `${theirs.name} (copied)`, score: theirs.score, alignment: 60, facade: 60, risk: 0.2, roll: 1, trainedOn: state.date, released: false, misaligned: false,
-        size: "large", serving: 0, incidents: 0, features: [], post: [], stage: "post", tested: null, flagged: false,
+        size: "large", serving: 0, incidents: 0, features: [], post: [], stage: "post", tested: null, flagged: false, rounds: 0, quantized: false,
       };
       return { ...base, models: [model, ...state.models], news: addNews(state, `Your people copied ${rival.name}'s ${theirs.name} onto your servers. It's yours now, as long as nobody finds out.`) };
     }
@@ -3901,14 +4079,21 @@ export function securityDefense(state: GameState): number {
 }
 
 /** How fast your superintelligence improves itself per day (raw capability), from the effort it puts into ML research. */
-export function selfImproveRate(state: GameState): number {
-  return SELF_IMPROVE_RATE * Math.min(2.5, Math.sqrt(effort(state).ml / 60));
+export function selfImproveRate(state: GameState, m = state.models.find((x) => x.id === state.deployedModelId)): number {
+  const base = SELF_IMPROVE_RATE * Math.min(2.5, Math.sqrt(effort(state).ml / 60));
+  // below superintelligence it improves itself, but slowly; past it, growth is exponential
+  return m && m.score < SUPERINTELLIGENCE ? base * 0.15 * (m.score / SUPERINTELLIGENCE) : base;
+}
+
+/** Your model on ML research rewrites itself, once you know Recursive self-improvement. */
+export function canSelfImprove(state: GameState): boolean {
+  return state.algorithms.includes("rsi") && aiOnMl(state) && state.models.some((m) => m.id === state.deployedModelId);
 }
 
 /** Days until your AI employee ascends at today's rate, or null if it isn't improving itself. */
 export function daysToAscend(state: GameState): number | null {
   const ai = state.models.find((m) => m.id === state.deployedModelId);
-  if (!ai || ai.score < SUPERINTELLIGENCE || !aiOnMl(state)) return null;
+  if (!ai || !canSelfImprove(state)) return null;
   const r = selfImproveRate(state);
   return r > 0 ? Math.ceil(Math.log(ASCENSION / ai.score) / Math.log(1 + r)) : null;
 }
@@ -4047,10 +4232,12 @@ export function tick(state: GameState): GameState {
     const run = { ...state.training, daysLeft: Math.max(0, state.training.daysLeft - step), teamEffort: state.training.teamEffort + e.training * step };
     if (run.daysLeft > 0) next.training = run;
     else {
+      next.training = null;
+      if (run.protocol) finishProtocol(next, run);
+      else {
       let roll: number, luck: number;
       [roll, next.seed] = rand(next.seed);
       [luck, next.seed] = rand(next.seed);
-      next.training = null;
       const old = run.kind === "post" ? next.models.find((m) => m.id === run.modelId) : undefined;
       let model: Model;
       if (old) {
@@ -4073,7 +4260,7 @@ export function tick(state: GameState): GameState {
       } else {
         const misaligned = roll < run.risk;
         model = {
-          id: next.models.length + 1,
+          id: next.models.reduce((n, m) => Math.max(n, m.id), 0) + 1,
           name: run.name,
           score: run.baseScore * teamBonus(run.teamEffort / run.days) * (1 - SCORE_SPREAD + 2 * SCORE_SPREAD * luck),
           alignment: misaligned ? hiddenAlignment(run.alignment, roll) : run.alignment,
@@ -4091,20 +4278,27 @@ export function tick(state: GameState): GameState {
           stage: "base",
           tested: null,
           flagged: false,
+          rounds: 0,
+          quantized: false,
         };
         next.models = [model, ...next.models];
       }
       const what = old ? `Post-training finished: ${model.name} now has intelligence ${iqText(model.score)}.` : `Training finished: ${model.name} is a base model with intelligence ${iqText(model.score)}. Post-train it before you release it.`;
       next.news = addNews(
         next,
-        model.score >= SUPERINTELLIGENCE ? `${model.name} is a superintelligence, at intelligence ${iqText(model.score)}. Put it to work on ML research and it will improve itself.` : what,
+        model.score >= SUPERINTELLIGENCE ? `${model.name} is a superintelligence, at intelligence ${iqText(model.score)}. With Recursive self-improvement, put it to work on ML research and it will improve itself.` : what,
       );
+      }
     }
   }
 
+  // models with continual learning get a little smarter every day they work
+  if (next.models.some((m) => m.post.includes("continual")))
+    next.models = next.models.map((m) => (m.post.includes("continual") && (m.serving > 0 || m.id === next.deployedModelId) ? { ...m, score: m.score * CONTINUAL_RATE } : m));
+
   // a superintelligence working on ML research improves itself, and ascends at intelligence 1,000,000
   const ai = next.models.find((m) => m.id === next.deployedModelId);
-  if (ai && ai.score >= SUPERINTELLIGENCE && aiOnMl(next)) {
+  if (ai && canSelfImprove(next)) {
     const grown = ai.score * (1 + selfImproveRate(next));
     next.models = next.models.map((m) => (m.id === ai.id ? { ...m, score: grown } : m));
     for (const mark of [1_000, 10_000, 100_000])
@@ -4383,12 +4577,33 @@ export function tick(state: GameState): GameState {
   // monthly bills on the 1st
   if (date.endsWith("-01")) next.cash = next.cash - monthlyCosts(next).total;
 
-  // out of money: the company is bankrupt
+  // below zero, the bankruptcy clock runs; above zero it stops where it is
   if (next.cash < 0) {
-    const text = `${state.companyName} ran out of money and went bankrupt. The lights are off, the GPUs are sold, and the race goes on without you.`;
-    next.gameOver = { date, text, won: false };
-    next.news = addNews(next, text);
-  }
+    if (next.bankruptDays === null) {
+      next.bankruptDays = BANKRUPT_DAYS;
+      next.popups = [
+        ...next.popups,
+        {
+          kind: "event",
+          title: "Out of money",
+          text: `${state.companyName} is below zero. You have ${BANKRUPT_DAYS} days to get your cash back above zero: raise money, release a model, or let people go. If you get back above zero the clock stops, but it starts again where it left off if you fall below.`,
+        },
+      ];
+    } else if (state.cash >= 0) next.news = addNews(next, `You're below zero again. ${next.bankruptDays} days left on the bankruptcy clock.`);
+    next.bankruptDays -= 1;
+    if (next.bankruptDays <= 0) {
+      const text = `${state.companyName} ran out of money and went bankrupt. The lights are off, the GPUs are sold, and the race goes on without you.`;
+      next.gameOver = { date, text, won: false };
+      next.news = addNews(next, text);
+    }
+  } else if (state.cash < 0 && next.bankruptDays !== null) next.news = addNews(next, `Back above zero. The bankruptcy clock stopped with ${next.bankruptDays} days left.`);
+
+  // skills open as you hire and build what they need
+  for (const f of Object.keys(FIELD_UNLOCK) as Field[])
+    if (!next.fieldsOpen.includes(f) && FIELD_UNLOCK[f]!.open(next)) {
+      next.fieldsOpen = [...next.fieldsOpen, f];
+      next.news = addNews(next, `New skill: ${FIELD_NAMES[f]}. Find it in Skills.`);
+    }
 
   return next;
 }

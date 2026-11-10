@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FARM_BY_KIND, FARM_SITES, FARMS } from "../../content/farms";
 import { RACK_SLOTS } from "../../content/buildings";
 import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../content/funding";
-import { ALGORITHM_BY_ID } from "../../content/algorithms";
+import { ALGORITHM_BY_ID, FIELD_NAMES } from "../../content/algorithms";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { SUPERINTELLIGENCE, toIq } from "../../content/difficulty";
 import {
@@ -20,8 +20,15 @@ import {
   whyNotPostTrain,
   whyNotTestAlignment,
   type PostPlan,
-  buyFarm,
-  farmCost,
+  distillSizes,
+  fieldOpen,
+  PROTOCOLS,
+  protocolCost,
+  protocolDays,
+  roundGain,
+  startProtocol,
+  whyNotProtocol,
+  type Protocol,
   deployModel,
   effort,
   estimateScore,
@@ -60,7 +67,6 @@ import {
   startTraining,
   teamBonus,
   visibleRivals,
-  whyNotBuyFarm,
   gpuSlots,
   slotsComing,
   chipCount,
@@ -255,7 +261,7 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
           <h3>Post-training</h3>
           <p className="muted small">
             Post-training uses reinforcement learning to teach a model to be useful and safe. A base model needs it before release. You can post-train any model again later
-            with methods it hasn't had yet, like continual learning once you discover it.
+            with methods it hasn't had yet. Some skills add other kinds of training: more rounds, alignment post-training, distillation and quantization.
           </p>
           {game.models.length === 0 ? (
             <p className="muted small">No models yet. Finish a pretraining run first.</p>
@@ -263,7 +269,7 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
             <ul className="farm-list owned">
               {game.models.map((m) => {
                 const left = postMethods(game, m);
-                const can = m.stage === "base" || left.length > 0;
+                const can = m.stage === "base" || left.length > 0 || (Object.keys(PROTOCOLS) as Protocol[]).some((p) => game.algorithms.includes(PROTOCOLS[p].skill));
                 return (
                   <li key={m.id}>
                     <span>
@@ -271,6 +277,8 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
                       <br />
                       <span className="muted small">
                         {m.stage === "base" ? "Base model" : `Post-trained${m.post.length ? ` with ${m.post.map((id) => ALGORITHM_BY_ID[id]?.name).filter(Boolean).join(", ")}` : ""}`}
+                        {m.rounds > 0 ? ` · ${m.rounds} more ${m.rounds === 1 ? "round" : "rounds"}` : ""}
+                        {m.quantized ? " · quantized" : ""}
                         {m.released ? " · released" : ""}
                       </span>
                     </span>
@@ -278,7 +286,7 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
                       id={`post-${m.id}`}
                       className="hq-btn ghost small-btn"
                       disabled={!can || !!run}
-                      title={!can ? "No new methods to teach it. Discover more in Research." : run ? "Wait for the current run to finish." : "Choose methods and start"}
+                      title={!can ? "No new methods to teach it. Discover more in Skills." : run ? "Wait for the current run to finish." : "Choose how to train it"}
                       onClick={() => setPostFor(m.id)}
                     >
                       Post-train
@@ -346,17 +354,7 @@ function ResearchUse({ game, update }: Props) {
   const chosen = game.models.find((m) => m.id === (pick ?? on?.id ?? game.models[0]?.id)) ?? null;
   const free = Math.max(0, freeGpus(game));
   const ascend = daysToAscend(game);
-  const FIELD_NAME: Record<AiField, string> = {
-    ml: "ML research",
-    alignment: "Alignment",
-    data: "Data",
-    security: "Security",
-    marketing: "Marketing",
-    buildings: "Buildings",
-    law: "Law",
-    finance: "Finance",
-    recon: "Reconnaissance",
-  };
+  const FIELD_NAME: Record<AiField, string> = { ...FIELD_NAMES, ml: "ML research" };
   const deployWhy = chosen ? whyNotDeploy(game, chosen.id) : "No models yet.";
   return (
     <section className="side-card" id="research-use">
@@ -364,7 +362,7 @@ function ResearchUse({ game, update }: Props) {
       <p className="muted small">
         Copies of your model work alongside your researchers. Each copy is as skilled as its intelligence allows (an average-human model at 100 works like a postdoc), and more
         compute runs more copies. Split its compute between skills: it earns their points, and does the work where there is some (data, security, public relations,
-        fundraising). It's best at work done on a computer and worst at buildings and spying. A superintelligence (150) on ML research improves itself until it ascends.
+        fundraising). It's best at work done on a computer and worst at company expansion and spying. With Recursive self-improvement, a model on ML research rewrites itself: slowly at first, then exponentially past intelligence 150, all the way to 1,000,000.
       </p>
       {game.models.length === 0 ? (
         <p className="muted small">No models yet.</p>
@@ -393,7 +391,7 @@ function ResearchUse({ game, update }: Props) {
             <strong>{on.name}</strong> is doing research: skill {aiSkill(on).toFixed(aiSkill(on) < 1 ? 2 : 1)} per copy.
           </p>
           <ul className="farm-list owned">
-            {AI_FIELDS.map((f) => {
+            {AI_FIELDS.filter((f) => fieldOpen(game, f)).map((f) => {
               const step = Math.max(1, Math.round(Math.max(game.aiSplit[f], gpusForCopies(game, on)) / 10));
               return (
                 <li key={f}>
@@ -415,7 +413,8 @@ function ResearchUse({ game, update }: Props) {
           </ul>
           <p className="muted small">{flops(free)} free. Power for these GPUs is billed monthly.</p>
           {ascend !== null && <span className="small good">Improving itself: ascends in about {ascend.toLocaleString()} days at this rate</span>}
-          {on.score >= SUPERINTELLIGENCE && game.aiSplit.ml <= 0 && <span className="small warn">Give it compute on ML research to let it improve itself.</span>}
+          {on.score >= SUPERINTELLIGENCE && !game.algorithms.includes("rsi") && <span className="small warn">Learn Recursive self-improvement in Machine learning to let it improve itself.</span>}
+          {game.algorithms.includes("rsi") && game.aiSplit.ml <= 0 && <span className="small warn">Give it compute on ML research to let it improve itself.</span>}
         </>
       )}
     </section>
@@ -641,6 +640,7 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
           Takes {postDays(m, plan).toLocaleString()} days · power bill {money(postCost(game, m, plan))}
         </p>
         {why && <span className="why small">{why}</span>}
+        <Protocols m={m} game={game} update={update} gpus={plan.gpus} onDone={onClose} />
         <div className="modal-actions">
           <button className="link-btn" onClick={onClose}>Cancel</button>
           <button
@@ -657,5 +657,56 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
         </div>
       </section>
     </div>
+  );
+}
+
+/** Other kinds of training that skills unlock: more rounds, alignment post-training, distillation and quantization. */
+function Protocols({ m, game, update, gpus, onDone }: { m: Model; game: GameState; update: Props["update"]; gpus: number; onDone: () => void }) {
+  const sizes = distillSizes(m);
+  const [size, setSize] = useState(sizes[sizes.length - 1] ?? "s");
+  const known = (Object.keys(PROTOCOLS) as Protocol[]).filter((p) => game.algorithms.includes(PROTOCOLS[p].skill));
+  if (!known.length)
+    return <p className="muted small">Skills in Machine learning and Alignment can unlock other kinds of training here, like distillation or alignment post-training.</p>;
+  return (
+    <>
+      <h4 className="sub-head">Other kinds of training</h4>
+      <ul className="farm-list protocol-list">
+        {known.map((p) => {
+          const sz = p === "distill" ? size : undefined;
+          const why = whyNotProtocol(game, m.id, p, gpus, sz);
+          const extra = p === "round" ? ` Next round: about +${Math.round(roundGain(m) * 100 * 10) / 10}% intelligence.` : "";
+          return (
+            <li key={p}>
+              <span>
+                <strong>{PROTOCOLS[p].name}</strong>
+                <br />
+                <span className="muted small">{PROTOCOLS[p].description}{extra}</span>
+                {p === "distill" && sizes.length > 0 && (
+                  <span className="seg protocol-sizes" role="radiogroup" aria-label="Student size">
+                    {sizes.map((id) => (
+                      <button key={id} role="radio" aria-checked={id === size} className={`seg-btn ${id === size ? "is-on" : ""}`} onClick={() => setSize(id)}>
+                        {SIZE_NAME[id]}
+                      </button>
+                    ))}
+                  </span>
+                )}
+                {why && <span className="why small"> {why}</span>}
+              </span>
+              <button
+                id={`protocol-${p}`}
+                className="hq-btn ghost small-btn"
+                disabled={!!why}
+                onClick={() => {
+                  update((g) => startProtocol(g, m.id, p, gpus, sz));
+                  onDone();
+                }}
+              >
+                {protocolDays(m, p, gpus, sz)} days · {money(protocolCost(game, m, p, sz))}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

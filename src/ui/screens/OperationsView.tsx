@@ -18,6 +18,8 @@ import {
   convictionChance,
   covertChance,
   eliteName,
+  fieldOpen,
+  recruitingOpen,
   hireLawyer,
   investigationActive,
   investigationPace,
@@ -109,9 +111,9 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
   ["superintelligence", "Superintelligence", (g) => !!siModel(g)],
   ["ai-models", "AI models", () => true],
   ["investors", "Investors", () => true],
-  ["public-relations", "Public relations", () => true],
-  ["events", "Events", () => true],
-  ["spies", "Spies", () => true],
+  ["public-relations", "Public relations", (g) => fieldOpen(g, "marketing")],
+  ["events", "Events", (g) => recruitingOpen(g) || fieldOpen(g, "finance")],
+  ["spies", "Spies", (g) => fieldOpen(g, "recon")],
 ];
 
 /** Things you can do that aren't someone's daily job: models, investors, campaigns, events and spying. */
@@ -186,6 +188,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
 
       <InvestorsSection game={game} update={update} />
 
+      {fieldOpen(game, "marketing") && (
       <section className="side-card" id="public-relations">
         <h3>Public relations</h3>
         <dl className="stat-grid">
@@ -220,19 +223,28 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
         )}
       </section>
 
+      )}
+
+      {(recruitingOpen(game) || fieldOpen(game, "finance")) && (
       <section className="side-card" id="events">
         <h3>Events</h3>
         <div className="op-row">
+          {recruitingOpen(game) && (
           <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
             {pctText(recruitEventChance(game))} chance some talent wants to talk afterwards. Better with recruiters and hype. Once a month.
           </Action>
+          )}
+          {fieldOpen(game, "finance") && (
           <Action id="event-fund" why={whyNotFundEvent(game)} onClick={() => update(hostFundEvent)} label={`Investor dinner · ${money(FUND_EVENT_COST)}`}>
             {pctText(fundEventChance(game))} chance angels put in about {money(fundEventDeal(game).amount)} for 3% of the company. Better with fundraisers and hype. Every two
             months.
           </Action>
+          )}
         </div>
       </section>
+      )}
 
+      {fieldOpen(game, "recon") && (
       <section className="side-card" id="spies">
         <h3>Spies</h3>
         <p className="muted small">
@@ -264,6 +276,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
           {visibleRivals(game).length === 0 && <li className="muted small">No rival labs yet.</li>}
         </ul>
       </section>
+      )}
 
     </div>
   );

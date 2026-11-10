@@ -985,3 +985,10 @@ html[data-theme="contrast"] {
 .move-picker select { background: var(--panel, #1b1f24); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 3px 6px; }
 .hq-btn.danger:not(:disabled), .primary-btn.danger { border-color: var(--bad); color: var(--bad); }
 .primary-btn.danger { background: var(--bad); color: #fff; }
+
+/* Skills you haven't opened yet, and other kinds of training */
+.closed-fields { margin: 12px 0; padding: 8px 16px 0; border-top: 1px solid var(--edge); }
+.closed-fields ul { margin: 4px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+.tree-node.is-locked .node-name { color: var(--muted); font-style: italic; }
+.protocol-list li { align-items: flex-start; }
+.protocol-sizes { display: inline-flex; margin-top: 6px; }

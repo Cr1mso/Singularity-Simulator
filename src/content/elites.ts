@@ -23,6 +23,7 @@ export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
   fundraising: { charisma: 0.6, intelligence: 0.4 },
   recruiting: { charisma: 0.6, intelligence: 0.4 },
   law: { intelligence: 0.6, charisma: 0.4 },
+  recon: { intelligence: 0.4, loyalty: 0.6 },
 };
 
 /** An executive's skill at a kind of work, 0 to 10. */

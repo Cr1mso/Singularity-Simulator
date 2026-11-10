@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ALGORITHM_BY_ID, ALGORITHMS, LAST_REAL_YEAR, RARITY_COLORS, type Field } from "../../content/algorithms";
+import { ALGORITHM_BY_ID, ALGORITHMS, FIELD_NAMES, LAST_REAL_YEAR, RARITY_COLORS, type Field } from "../../content/algorithms";
 import { MODEL_SIZES } from "../../content/funding";
 import {
   activeAlgorithms,
@@ -8,6 +8,8 @@ import {
   dataCap,
   describeAlgorithm,
   FIELD_SOURCES,
+  FIELD_UNLOCK,
+  fieldOpen,
   misalignRisk,
   mlLevel,
   paramCap,
@@ -27,17 +29,18 @@ import {
 } from "../../engine/game";
 import { money } from "../format";
 
-const FIELDS: { id: Field; name: string; blurb: string }[] = [
-  { id: "ml", name: "Machine learning", blurb: "Smarter, bigger, cheaper to train and more useful models." },
-  { id: "alignment", name: "Alignment", blurb: "Safer models, and alignment tests that catch more." },
-  { id: "data", name: "Data", blurb: "Getting training data: more gathered every day, and new places to get it." },
-  { id: "security", name: "Security", blurb: "Stop sabotage and catch rival spies." },
-  { id: "marketing", name: "Marketing", blurb: "More hype from public relations, more demand for your models, and incidents that blow over." },
-  { id: "buildings", name: "Buildings", blurb: "More people and server racks in every building, built faster and cheaper to run." },
-  { id: "law", name: "Law", blurb: "Protect yourself in court and from government cases, and use the courts against rival labs." },
-  { id: "finance", name: "Finance", blurb: "Interest on your cash, better investor offers and lower monthly costs." },
-  { id: "recon", name: "Reconnaissance", blurb: "Spying, bribery, poaching and sabotage. Also makes your talent better at covert jobs." },
-];
+const BLURBS: Record<Field, string> = {
+  ml: "Smarter, bigger, cheaper to train and more useful models, and new ways to train them.",
+  alignment: "Safer models, and alignment tests that catch more.",
+  data: "Getting training data: more gathered every day, and new places to get it.",
+  security: "Stop sabotage and catch rival spies.",
+  marketing: "More hype from public relations, more demand for your models, and incidents that blow over.",
+  buildings: "Building upgrades, data centers, more people and server racks in every building, built faster and cheaper to run.",
+  law: "Protect yourself in court and from government cases, and use the courts against rival labs.",
+  finance: "Interest on your cash, better investor offers and lower monthly costs.",
+  recon: "Spying, bribery, poaching and sabotage. Also makes your talent better at covert jobs.",
+};
+const FIELDS: { id: Field; name: string; blurb: string }[] = (Object.keys(FIELD_NAMES) as Field[]).map((id) => ({ id, name: FIELD_NAMES[id], blurb: BLURBS[id] }));
 
 const TASK_WORDS: Record<string, string> = {
   ml: "ML research",
@@ -48,6 +51,8 @@ const TASK_WORDS: Record<string, string> = {
   fundraising: "fundraising",
   training: "model training",
   recruiting: "recruiting",
+  law: "legal work",
+  recon: "covert operations",
 };
 
 // Tree layout, in pixels.
@@ -60,7 +65,10 @@ const GAP_Y = 26;
 type Props = { game: GameState; update: (fn: (g: GameState) => GameState) => void };
 
 export function ResearchView({ game, update }: Props) {
-  const [field, setField] = useState<Field>("ml");
+  const [pick, setField] = useState<Field>("ml");
+  const field: Field = fieldOpen(game, pick) ? pick : "ml";
+  const shown = FIELDS.filter((f) => fieldOpen(game, f.id));
+  const closed = FIELDS.filter((f) => !fieldOpen(game, f.id));
   const [picked, setPicked] = useState<string | null>(null);
   const perDay = pointsPerDay(game);
   const tracks = tracksOf(field);
@@ -96,13 +104,23 @@ export function ResearchView({ game, update }: Props) {
   return (
     <div className="research">
       <aside className="research-side" aria-label="Skills">
-        {FIELDS.map((f) => (
+        {shown.map((f) => (
           <button key={f.id} id={`field-${f.id}`} className={`field-btn ${f.id === field ? "is-on" : ""}`} aria-pressed={f.id === field} onClick={() => setField(f.id)}>
             <span className="field-name">{f.name}</span>
             <span className="mono field-points">{Math.floor(game.points[f.id]).toLocaleString("en-US")} pts</span>
             <span className="small muted">+{perDay[f.id] < 10 ? perDay[f.id].toFixed(2) : Math.round(perDay[f.id]).toLocaleString("en-US")} a day</span>
           </button>
         ))}
+        {closed.length > 0 && (
+          <div className="closed-fields">
+            <p className="eyebrow">More skills</p>
+            <ul className="muted small">
+              {closed.map((f) => (
+                <li key={f.id}>{FIELD_UNLOCK[f.id]?.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Summary game={game} />
       </aside>
 
@@ -115,7 +133,12 @@ export function ResearchView({ game, update }: Props) {
             {perDay[field] <= 0 && <span className="why"> Nobody is earning these right now.</span>}
           </p>
         </header>
-        {sel ? (
+        {sel && isLocked(game, sel.id) ? (
+          <div className="node-detail side-card">
+            <h3>Locked</h3>
+            <p className="muted">Learn the upgrades connected to it from the left first, and you'll see what it is.</p>
+          </div>
+        ) : sel ? (
           <div className="node-detail side-card">
             <h3>{sel.name} <span className="muted small">{sel.year > LAST_REAL_YEAR ? "· theoretical" : `· ${sel.year}`}</span></h3>
             <p>{sel.description}</p>
@@ -164,8 +187,8 @@ export function ResearchView({ game, update }: Props) {
                   style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H, borderLeftColor: RARITY_COLORS[a.rarity] }}
                   onClick={() => setPicked(a.id)}
                 >
-                  <span className="node-name">{a.name}</span>
-                  <span className="node-cost mono">{owned ? "Researched" : `${unlockCost(a.id).toLocaleString("en-US")} pts`}</span>
+                  <span className="node-name">{locked ? "Locked" : a.name}</span>
+                  <span className="node-cost mono">{owned ? "Researched" : locked ? "" : `${unlockCost(a.id).toLocaleString("en-US")} pts`}</span>
                 </button>
               );
             })}
@@ -175,6 +198,11 @@ export function ResearchView({ game, update }: Props) {
       </section>
     </div>
   );
+}
+
+/** An upgrade whose prerequisites you haven't learned: you don't see what it is yet. */
+function isLocked(game: GameState, id: string): boolean {
+  return !game.algorithms.includes(id) && prerequisites(id).some((q) => !game.algorithms.includes(q));
 }
 
 function Summary({ game }: { game: GameState }) {

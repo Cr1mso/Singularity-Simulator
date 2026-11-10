@@ -106,6 +106,19 @@ export const TRACKS: Track[] = [
   { id: "sabotage", field: "recon", name: "Sabotage", description: "Slowing rival labs down without leaving fingerprints." },
 ];
 
+/** What each skill is called in the game. Buildings is called Company expansion. */
+export const FIELD_NAMES: Record<Field, string> = {
+  ml: "Machine learning",
+  alignment: "Alignment",
+  data: "Data",
+  security: "Security",
+  marketing: "Marketing",
+  buildings: "Company expansion",
+  law: "Law",
+  finance: "Finance",
+  recon: "Reconnaissance",
+};
+
 export const TRACK_BY_ID: Record<string, Track> = Object.fromEntries(TRACKS.map((t) => [t.id, t]));
 
 type Draft = Omit<Algorithm, "track" | "field" | "rarity" | "cost">;
@@ -122,7 +135,7 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "longctx", year: 2023, name: "Long context", stage: "pre", scoreMult: 1.1, feature: true, demandMult: 1.2, description: "Read a whole book at once." },
     { id: "moe2", family: "moe", year: 2024, name: "Mixture of experts II", stage: "pre", scoreMult: 1.25, paramCap: 10, serveMult: 2, description: "Hundreds of fine-grained experts. Huge models that run cheaply." },
     { id: "hybrid", requires: ["flash2"], year: 2025, name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, description: "Mix attention with faster memory layers. Scale keeps paying off." },
-    { id: "continual", year: 2027, name: "Continual learning", stage: "post", scoreMult: 1.4, description: "Models that keep learning after training, like people do. Not invented yet." },
+    { id: "continual", year: 2026, name: "Continual learning", stage: "post", description: "Post-train a model with it and it keeps learning on the job: a little smarter every day it serves users or does research." },
     { id: "selfdesign", requires: ["selfplay"], year: 2029, name: "Self-designed architectures", stage: "pre", scoreMult: 1.5, riskMult: 1.3, description: "Your models design the next model. Nobody fully understands the result." },
   ],
   efficiency: [
@@ -152,15 +165,17 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "ppo", starting: true, year: 2017, name: "Reinforcement learning", stage: "post", scoreMult: 1.05, description: "Train by reward after pretraining. Every lab starts with it." },
     { id: "rlhf", year: 2019, name: "Learning from human feedback", stage: "post", scoreMult: 1.15, alignBonus: 10, description: "People rate answers and the model learns what they like." },
     { id: "instruct", year: 2021, name: "Instruction tuning", stage: "post", scoreMult: 1.2, alignBonus: 5, description: "Teach the model to follow instructions instead of rambling." },
+    { id: "iterated", year: 2022, name: "Iterated post-training", description: "Unlocks more rounds of post-training for a model that's had its first. Each round adds less than the last: about +5% intelligence, then +2%, then +1%, then almost nothing." },
     { id: "reasoning", family: "reasoning", requires: ["cot"], year: 2024, name: "Reasoning by reinforcement I", stage: "post", scoreMult: 1.5, riskMult: 1.15, description: "Reward the model for getting hard problems right and it learns to reason." },
     { id: "rlvr", year: 2024, name: "Verifiable rewards", stage: "post", scoreMult: 1.3, description: "Train on math and code where answers can be checked automatically." },
     { id: "reasoning2", family: "reasoning", year: 2025, name: "Reasoning by reinforcement II", stage: "post", scoreMult: 1.4, riskMult: 1.15, description: "Days of reasoning practice on every problem humanity can check." },
     { id: "selfplay", requires: ["search"], year: 2027, name: "Self-play", stage: "post", scoreMult: 1.5, riskMult: 1.3, description: "Models train against themselves, past any human teacher." },
+    { id: "rsi", requires: ["continual"], year: 2027, name: "Recursive self-improvement", description: "A model doing ML research rewrites itself, and each version is better at rewriting the next. Growth turns exponential, fastest past intelligence 150. This is how a model reaches 1,000,000." },
     { id: "openended", year: 2029, name: "Open-ended learning", stage: "post", scoreMult: 1.6, riskMult: 1.3, description: "Models set their own goals and keep getting better. Nobody knows how yet." },
   ],
   inference: [
-    { id: "int8", year: 2018, name: "Low-precision inference", serveMult: 1.4, description: "Run models in 8 bits. Each GPU serves more people." },
-    { id: "distill", year: 2019, name: "Distillation", stage: "pre", smallMult: 1.4, description: "Big models teach small ones. Small and medium models get much smarter." },
+    { id: "int8", year: 2018, name: "Quantization", description: "Unlocks quantization in Train a model: a copy of a model in fewer bits serves twice the users on each GPU, and is a little less smart." },
+    { id: "distill", year: 2019, name: "Distillation", description: "Unlocks distillation in Train a model: a big model teaches a smaller one, which keeps most of its intelligence and is far cheaper to run." },
     { id: "cot", year: 2022, name: "Chain of thought", stage: "post", scoreMult: 1.5, description: "Let the model think out loud before answering." },
     { id: "specdec", year: 2022, name: "Speculative decoding", serveMult: 1.5, description: "A tiny model guesses, the big one checks. More users per GPU." },
     { id: "search", requires: ["instruct"], year: 2024, name: "Test-time search", stage: "post", scoreMult: 1.3, description: "Try many answers and keep the best one." },
@@ -201,6 +216,7 @@ const BY_TRACK: Record<string, Draft[]> = {
   ],
   values: [
     { id: "valuelearning", year: 2017, name: "Value learning", stage: "post", alignBonus: 2, description: "Infer what people want from what they do." },
+    { id: "aligntune", year: 2019, name: "Alignment post-training", description: "Unlocks alignment post-training: a round of training on safety alone. It may raise a model's alignment, and costs a little intelligence. You can repeat it." },
     { id: "charter", year: 2022, name: "Training on a written charter", stage: "post", alignBonus: 8, riskMult: 0.8, description: "Give the model principles in plain language and let it critique itself." },
     { id: "character", year: 2024, name: "Character training", stage: "post", alignBonus: 6, riskMult: 0.85, description: "Shape a model that is curious, honest and kind, not just obedient." },
     { id: "corrigibility", requires: ["features"], year: 2028, name: "Provable corrigibility", stage: "post", alignBonus: 20, riskMult: 0.25, description: "A model that genuinely wants to be corrected. Nobody knows how yet." },
