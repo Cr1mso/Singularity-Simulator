@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { QUOTES, SPEAKERS } from "../../content/quotes";
 import { Backdrop } from "../components/Backdrop";
-import { QuotePoster } from "../components/QuotePoster";
+import { QuoteSilhouette } from "../components/QuoteSilhouette";
 import { loadCountries } from "../mapData";
 
 const STEPS = [
@@ -15,8 +15,8 @@ const STEPS = [
 
 const MIN_MS = 3200;
 
-export function LoadingScreen({ onDone }: { onDone: () => void }) {
-  const quote = useMemo(() => QUOTES[Math.floor(Math.random() * QUOTES.length)], []);
+export function LoadingScreen({ onDone, quoteIndex }: { onDone: () => void; quoteIndex?: number }) {
+  const quote = useMemo(() => QUOTES[quoteIndex ?? Math.floor(Math.random() * QUOTES.length)], [quoteIndex]);
   const [progress, setProgress] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const ready = loaded && progress >= 1;
@@ -52,7 +52,14 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
     <main className="loading">
       <Backdrop />
       <div className="loading-inner">
-        <QuotePoster quote={quote} look={SPEAKERS[quote.author]} />
+        <figure className="quote">
+          <QuoteSilhouette look={SPEAKERS[quote.author]} />
+          <blockquote>{quote.text}</blockquote>
+          <figcaption>
+            <span className="quote-author">— {quote.author}</span>
+            {quote.source && <span className="quote-source">{quote.source}</span>}
+          </figcaption>
+        </figure>
         <div className="loadbar-wrap">
           <div className="loadbar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(shown * 100)}>
             <div className="loadbar-fill" style={{ transform: `scaleX(${shown})` }} />

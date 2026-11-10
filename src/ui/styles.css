@@ -66,7 +66,6 @@ h1, h2, h3, h4 { font-family: var(--f-display); font-weight: 600; letter-spacing
   gap: 56px; padding-block: 48px; padding-left: var(--gutter-l); padding-right: var(--gutter-r);
 }
 .quote { position: relative; margin: 0; max-width: 40rem; text-align: center; }
-.quote::before { content: ""; position: absolute; inset: -40px -60px; z-index: -1; background: radial-gradient(ellipse at center, var(--glow, #12201f) 35%, transparent 72%); }
 .quote blockquote {
   margin: 0; font-family: var(--f-quote); font-style: italic; font-weight: 500;
   font-size: clamp(22px, 3.2vw, 32px); line-height: 1.35; color: var(--text);
@@ -76,29 +75,11 @@ h1, h2, h3, h4 { font-family: var(--f-display); font-weight: 600; letter-spacing
 .quote figcaption { margin-top: 20px; display: flex; flex-direction: column; gap: 2px; align-items: center; }
 .quote-author { font-family: var(--f-display); text-transform: uppercase; letter-spacing: 0.16em; color: var(--brass); font-size: 15px; }
 .quote-source { color: var(--muted); font-size: 13px; }
-/* Loading-screen quote poster: silhouette left, name and quote right, colour per speaker. */
-.poster {
-  position: relative; margin: 0; width: min(54rem, 100%); min-height: clamp(16rem, 42vh, 24rem); overflow: hidden;
-  display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); align-items: center;
-  background: radial-gradient(ellipse at 30% 35%, rgba(255, 255, 255, 0.08), transparent 60%), radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.45)), var(--poster-bg);
-  border-radius: 4px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); color: #fff;
-}
-.poster::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.06) 0 1px, transparent 1px 3px); }
-.poster-art { align-self: end; display: block; width: 100%; height: auto; max-height: 26rem; overflow: visible; }
-.poster-text { position: relative; z-index: 1; padding: 24px 28px 24px 8px; display: flex; flex-direction: column; gap: 14px; }
-.poster-name {
-  margin: 0; display: flex; flex-direction: column; font-family: var(--f-display); font-weight: 700; text-transform: uppercase;
-  font-size: clamp(32px, 5.4vw, 60px); line-height: 0.92; letter-spacing: 0.02em; color: #fff;
-  -webkit-text-stroke: 3px #000; paint-order: stroke fill; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.55);
-}
-.poster blockquote { margin: 0; font-family: var(--f-quote); font-style: italic; font-weight: 500; font-size: clamp(17px, 2vw, 22px); line-height: 1.35; color: rgba(255, 255, 255, 0.94); }
-.poster blockquote::before { content: "\201C"; }
-.poster blockquote::after { content: "\201D"; }
-.poster figcaption { font-size: 13px; color: rgba(255, 255, 255, 0.7); }
-@media (max-width: 640px) {
-  .poster { grid-template-columns: minmax(0, 1fr); }
-  .poster-art { height: 13rem; }
-  .poster-text { padding: 0 20px 22px; }
+/* The speaker's silhouette sits behind the quote, its head centred on the text, shoulders running off the bottom. */
+.quote-figure {
+  --fig: min(86vh, 120vw, 760px);
+  position: absolute; left: 50%; top: 50%; width: var(--fig); height: var(--fig); z-index: -1;
+  transform: translate(-50%, -34%); color: var(--text); pointer-events: none; overflow: visible;
 }
 .loadbar-wrap { width: min(36rem, 100%); }
 .loadbar { height: 4px; background: var(--edge); overflow: hidden; }

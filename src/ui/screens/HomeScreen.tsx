@@ -10,9 +10,10 @@ interface Props {
   saved: GameState | null;
   onContinue: () => void;
   onSingleplayer: () => void;
+  onShowLoading: (quoteIndex?: number) => void;
 }
 
-export function HomeScreen({ saved, onContinue, onSingleplayer }: Props) {
+export function HomeScreen({ saved, onContinue, onSingleplayer, onShowLoading }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settings = useSettings();
 
@@ -52,7 +53,7 @@ export function HomeScreen({ saved, onContinue, onSingleplayer }: Props) {
         </nav>
       </div>
       <footer className="home-foot mono">Version 0.1 · prototype</footer>
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onShowLoading={onShowLoading} />}
     </main>
   );
 }

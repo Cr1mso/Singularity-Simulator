@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { QUOTES } from "../../content/quotes";
 import { resetSettings, updateSettings, useSettings, type Autosave, type DateFormat, type Theme } from "../settings";
 
-const TABS = ["General", "Audio", "Visual", "Controls", "Mods", "Credits"] as const;
+const TABS = ["General", "Audio", "Visual", "Controls", "Mods", "Credits", "Debug"] as const;
 
 const CREDITS: [string, string][] = [
   ["Founder", "Philip Crichton"],
@@ -51,8 +52,15 @@ function Slider({ id, value, onChange }: { id: string; value: number; onChange: 
   );
 }
 
-export function SettingsModal({ onClose }: { onClose: () => void }) {
+interface Props {
+  onClose: () => void;
+  /** Home screen only: adds a Debug tab that replays the loading screen (optionally with one quote). */
+  onShowLoading?: (quoteIndex?: number) => void;
+}
+
+export function SettingsModal({ onClose, onShowLoading }: Props) {
   const [tab, setTab] = useState<Tab>("General");
+  const [quotePick, setQuotePick] = useState("random");
   const s = useSettings();
 
   useEffect(() => {
@@ -70,7 +78,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
         </header>
         <div className="set-body">
           <nav className="set-tabs" role="tablist" aria-label="Settings sections">
-            {TABS.map((t) => (
+            {TABS.filter((t) => t !== "Debug" || onShowLoading).map((t) => (
               <button
                 key={t}
                 id={`settings-tab-${t.toLowerCase()}`}
@@ -179,6 +187,26 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 </p>
                 <button id="mods-browse" className="set-btn" disabled>Browse mods · coming soon</button>
               </div>
+            )}
+
+            {tab === "Debug" && onShowLoading && (
+              <>
+                <Row label="Loading screen" hint="Replay the loading screen with a random quote, or pick one." htmlFor="debug-quote">
+                  <span className="slider">
+                    <select id="debug-quote" style={{ maxWidth: "15rem" }} value={quotePick} onChange={(e) => setQuotePick(e.target.value)}>
+                      <option value="random">Random quote</option>
+                      {QUOTES.map((q, i) => (
+                        <option key={i} value={i}>
+                          {q.author}: {q.text.length > 28 ? `${q.text.slice(0, 28)}…` : q.text}
+                        </option>
+                      ))}
+                    </select>
+                    <button id="debug-loading" className="set-btn" onClick={() => onShowLoading(quotePick === "random" ? undefined : Number(quotePick))}>
+                      Show
+                    </button>
+                  </span>
+                </Row>
+              </>
             )}
 
             {tab === "Credits" && (

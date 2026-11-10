@@ -10,7 +10,7 @@ import { GameScreen } from "./screens/GameScreen";
 import { loadGame } from "./save";
 
 type Screen =
-  | { name: "loading" }
+  | { name: "loading"; quote?: number }
   | { name: "home" }
   | { name: "starts" }
   | { name: "setup"; start: StartCondition }
@@ -31,7 +31,7 @@ export function App() {
 
   switch (screen.name) {
     case "loading":
-      return <LoadingScreen onDone={() => setScreen({ name: "home" })} />;
+      return <LoadingScreen quoteIndex={screen.quote} onDone={() => setScreen({ name: "home" })} />;
     case "reload":
       return <LoadingScreen onDone={() => setScreen({ name: "game", start: screen.start, game: screen.game, resumed: true })} />;
     case "home":
@@ -44,6 +44,7 @@ export function App() {
             setScreen({ name: "game", start, game: saved, resumed: true });
           }}
           onSingleplayer={() => setScreen({ name: "starts" })}
+          onShowLoading={(quote) => setScreen({ name: "loading", quote })}
         />
       );
     case "starts":
