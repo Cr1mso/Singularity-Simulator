@@ -33,7 +33,7 @@ function curls(cx: number, cy: number, r: number, size: number, from: number, to
 
 /** A full beard from the cheeks down over the top of the chest (head grid). */
 function beardPath(f: Face): string {
-  const y = f.top + 0.5 * f.height;
+  const y = f.top + 0.68 * f.height;
   const b = f.top + f.height;
   const c = f.cheek;
   return (
@@ -64,9 +64,10 @@ function head(look: SpeakerLook, f: Face): ReactNode[] {
   const T = f.temple;
   switch (look.hair) {
     case "tousled":
-      parts.push(<path key="hair" d="M58,82 C55,62 62,51 72,50 C76,46 84,45 90,48 C100,52 104,66 102,82 C99,72 97,66 92,64 C84,67 72,66 66,62 C62,66 60,72 58,82 Z" />);
-      parts.push(<circle key="t1" cx={70} cy={50} r={5} />, <circle key="t2" cx={79} cy={46.5} r={5.5} />, <circle key="t3" cx={88} cy={47} r={5} />, <circle key="t4" cx={95} cy={52} r={4.5} />);
-      parts.push(<path key="t5" d="M82,44 Q88,36 96,40 Q90,41 88,46 Z" />);
+      // Short at the sides, a little height on top, pushed forward over the forehead.
+      parts.push(<path key="hair" d="M59,80 C57,66 60,55 68,51 C73,48.5 86,48 93,50.5 C100,53 103,62 101.5,80 C100,72 98,66 94,63 C88,61 70,61 66,63 C62,67 60.5,72 59,80 Z" />);
+      parts.push(<ellipse key="t1" cx={68} cy={50.5} rx={3.4} ry={2.2} />, <ellipse key="t2" cx={75.5} cy={48.6} rx={3.6} ry={2.3} />, <ellipse key="t3" cx={83.5} cy={48} rx={3.6} ry={2.3} />, <ellipse key="t4" cx={91} cy={49.3} rx={3.2} ry={2.1} />);
+      parts.push(<path key="fringe" d="M63,60 C68,54 82,53 92,56 C86,57 80,60 76,64 C72,61 67,60 63,60 Z" />);
       break;
     case "receding":
       // Combed back: a little volume over the crown and fuller at the back of the sides.
@@ -79,10 +80,12 @@ function head(look: SpeakerLook, f: Face): ReactNode[] {
     case "curly": {
       // Tight curls across the top and down to the temples; forehead stays high.
       const cy = f.top + 19;
-      parts.push(...curls(80, cy, 19, 5, 168, 12, 13));
-      parts.push(...curls(80, cy + 1, 13.5, 5, 150, 30, 6));
-      parts.push(<circle key="sL" cx={80 - T - 0.5} cy={f.top + 18} r={4} />, <circle key="sR" cx={80 + T + 0.5} cy={f.top + 18} r={4} />);
-      parts.push(<circle key="sL2" cx={80 - T + 0.5} cy={f.top + 24} r={3.2} />, <circle key="sR2" cx={80 + T - 0.5} cy={f.top + 24} r={3.2} />);
+      parts.push(...curls(80, cy, 21, 3.6, 175, 5, 21));
+      parts.push(...curls(80, cy, 16, 3.6, 160, 20, 12));
+      parts.push(...curls(80, cy, 10, 3.6, 150, 30, 6));
+      for (const s of [-1, 1])
+        for (const [dx, dy, r] of [[1.2, 14, 3.2], [0.6, 19, 3], [0, 23.5, 2.7], [-0.6, 27.5, 2.3]])
+          parts.push(<circle key={`side${s}${dy}`} cx={80 + s * (T + dx)} cy={f.top + dy} r={r} />);
       break;
     }
     case "wild":
@@ -165,10 +168,36 @@ function details(look: SpeakerLook, f: Face, shY: number, nw: number): ReactNode
         <path d={`M76.5,${eyeY - 2} Q80,${eyeY - 3.5} 83.5,${eyeY - 2} M63.5,${eyeY - 2.5} L${80 - f.temple},${eyeY - 1.5} M96.5,${eyeY - 2.5} L${80 + f.temple},${eyeY - 1.5}`} />
       </g>,
     );
+  if (look.glasses === "panto") {
+    // Flat across the top, rounding off towards the bottom.
+    const lens = (x: number) => {
+      const t = eyeY - 4.5;
+      const w = 13.5;
+      const hh = 10;
+      return `M${x + 2},${t} H${x + w - 2} Q${x + w},${t} ${x + w},${t + 2} V${t + 4} C${x + w},${t + hh - 0.5} ${x + w - 3},${t + hh} ${x + w / 2},${t + hh} C${x + 3},${t + hh} ${x},${t + hh - 0.5} ${x},${t + 4} V${t + 2} Q${x},${t} ${x + 2},${t} Z`;
+    };
+    h.push(
+      <g key="glasses" strokeWidth={1.5}>
+        <path d={`${lens(63)} ${lens(83.5)}`} />
+        <path d={`M76.5,${eyeY - 3} Q80,${eyeY - 4.5} 83.5,${eyeY - 3} M63,${eyeY - 3} L${80 - f.temple},${eyeY - 2} M97,${eyeY - 3} L${80 + f.temple},${eyeY - 2}`} />
+      </g>,
+    );
+  }
+  if (look.hair === "curly")
+    h.push(
+      <path
+        key="curlmarks"
+        strokeWidth={0.6}
+        d={[[66, f.top + 3], [74, f.top - 1], [82, f.top - 2], [90, f.top], [96, f.top + 5], [70, f.top + 7], [86, f.top + 5], [62, f.top + 11], [99, f.top + 12], [78, f.top + 4]]
+          .map(([x, y]) => `M${x},${y} a1.6,1.6 0 1,1 1.6,1.6 a0.9,0.9 0 1,1 -0.6,-1`)
+          .join(" ")}
+      />,
+    );
+  if (look.hair === "tousled") h.push(<path key="fringe" strokeWidth={0.6} d="M69,57 l-1.5,4 M75,55.5 l-1,5 M81,55 l0,5 M87,55.8 l1,4.5" />);
   if (look.hat === "trilby") h.push(<path key="band" strokeWidth={1.6} d="M58.5,55 C66,52.5 94,52.5 101.5,55" />);
   if (look.hair === "receding") h.push(<path key="hairline" strokeWidth={0.7} d={`M61,${f.top + 16} C63,${f.top + 6} 70,${f.top + 7} 74,${f.top + 4} C77,${f.top + 8} 83,${f.top + 8} 86,${f.top + 4} C90,${f.top + 7} 97,${f.top + 6} 99,${f.top + 16}`} />);
   if (look.hair === "cropped") h.push(<path key="hairline" strokeWidth={0.6} strokeDasharray="1.2 1.2" d={`M61,${f.top + 14} C64,${f.top + 6} 71,${f.top + 6} 75,${f.top + 3} M85,${f.top + 3} C89,${f.top + 6} 96,${f.top + 6} 99,${f.top + 14}`} />);
-  if (look.beard === "full") h.push(<path key="beardline" strokeWidth={0.8} d={beardPath(f)} />);
+  if (look.beard === "full") h.push(<path key="beardline" strokeWidth={0.8} d={beardPath(f).replace(/ Z$/, "")} />);
   return (
     <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" opacity={0.3}>
       <g strokeWidth={3}>{out}</g>

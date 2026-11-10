@@ -14,7 +14,7 @@ export interface SpeakerLook {
   neck?: "short" | "normal";
   wear: "suit" | "collar" | "tee" | "jacket";
   hat?: "trilby";
-  glasses?: "rimless" | "round";
+  glasses?: "rimless" | "round" | "panto";
   beard?: "full";
   /** Head size, 1 = normal. */
   scale?: number;
@@ -22,9 +22,10 @@ export interface SpeakerLook {
 
 /** Silhouettes by author. Anyone missing gets a plain one. */
 export const SPEAKERS: Record<string, SpeakerLook> = {
-  "Sam Altman": { hair: "tousled", build: "medium", wear: "collar" },
-  // Long, slightly oblong face; tight curls on top, high temples; thick round glasses.
-  "Dario Amodei": { hair: "curly", face: { top: 50, height: 57, temple: 19.5, cheek: 19.5, jaw: 13 }, build: "medium", wear: "collar", glasses: "round" },
+  // Short hair, a little height on top pushed forward over the forehead; always casual (crew-neck sweater).
+  "Sam Altman": { hair: "tousled", build: "medium", wear: "tee" },
+  // Long, slightly oblong face; a mop of tight curls; thick glasses, flat on top and round at the bottom.
+  "Dario Amodei": { hair: "curly", face: { top: 50, height: 57, temple: 19.5, cheek: 19.5, jaw: 13 }, build: "medium", wear: "collar", glasses: "panto" },
   // Broad, heavy jaw; combed-back receding hair; short thick neck; suit and tie.
   "John von Neumann": { hair: "receding", face: { top: 53, height: 52, temple: 20.5, cheek: 22.5, jaw: 16 }, build: "heavy", neck: "short", wear: "suit" },
   // Big man: wide face, trilby, rimless glasses, a full beard down past the chin.
