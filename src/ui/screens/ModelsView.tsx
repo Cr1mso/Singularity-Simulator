@@ -564,7 +564,7 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
         ) : (
           <span className="muted">
             ~{fmtUsers(demand)} users · {flops(need)}
-            <br />{(revenuePerUser(m) * 100).toFixed(1)}¢ per user a day
+            <br />{(revenuePerUser(game, m) * 100).toFixed(1)}¢ per user a day
           </span>
         )}
       </td>

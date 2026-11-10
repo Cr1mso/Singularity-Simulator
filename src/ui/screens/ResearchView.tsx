@@ -18,13 +18,19 @@ import {
   unlockAlgorithm,
   unlockCost,
   whyNotUnlock,
+  DATA_SOURCES,
+  dataSourceCost,
+  dataSourceTb,
+  getData,
+  whyNotGetData,
   type GameState,
 } from "../../engine/game";
+import { money } from "../format";
 
 const FIELDS: { id: Field; name: string; blurb: string }[] = [
   { id: "ml", name: "Machine learning", blurb: "Smarter, bigger, cheaper to train and more useful models." },
   { id: "alignment", name: "Alignment", blurb: "Safer models, and alignment tests that catch more." },
-  { id: "data", name: "Data", blurb: "More data gathered every day." },
+  { id: "data", name: "Data", blurb: "Getting training data: more gathered every day, and new places to get it." },
   { id: "security", name: "Security", blurb: "Stop sabotage, catch spies, train your own." },
 ];
 
@@ -74,7 +80,7 @@ export function ResearchView({ game, update }: Props) {
 
   return (
     <div className="research">
-      <aside className="research-side" aria-label="Research fields">
+      <aside className="research-side" aria-label="Skills">
         {FIELDS.map((f) => (
           <button key={f.id} id={`field-${f.id}`} className={`field-btn ${f.id === field ? "is-on" : ""}`} aria-pressed={f.id === field} onClick={() => setField(f.id)}>
             <span className="field-name">{f.name}</span>
@@ -100,11 +106,11 @@ export function ResearchView({ game, update }: Props) {
             <p>{sel.description}</p>
             <p className="mono small">{describeAlgorithm(sel)}</p>
             {game.algorithms.includes(sel.id) ? (
-              <p className="good small">{active.includes(sel.id) ? "Researched." : "Researched, and replaced by a higher tier."}</p>
+              <p className="good small">{active.includes(sel.id) ? "Learned." : "Learned, and replaced by a higher tier."}</p>
             ) : (
               <>
                 <button id="unlock" className="hq-btn" disabled={!!whyNotUnlock(game, sel.id)} onClick={() => update((g) => unlockAlgorithm(g, sel.id))}>
-                  Research · {unlockCost(sel.id).toLocaleString("en-US")} points
+                  Learn · {unlockCost(sel.id).toLocaleString("en-US")} points
                 </button>
                 {whyNotUnlock(game, sel.id) && <span className="why small">{whyNotUnlock(game, sel.id)}</span>}
               </>
@@ -113,6 +119,7 @@ export function ResearchView({ game, update }: Props) {
         ) : (
           <p className="muted small node-hint">Click an upgrade to see what it does and buy it. Each one needs the upgrades connected to it from the left. Green ones you can buy now.</p>
         )}
+        {field === "data" && <GetData game={game} update={update} />}
         {field === "ml" && !game.algorithms.includes("transformer") && (
           <p className="small warn-note">The transformer hasn't been invented yet, so Architecture is closed. It opens for everyone the day the paper is published.</p>
         )}
@@ -171,5 +178,32 @@ function Summary({ game }: { game: GameState }) {
         Misalignment risk now: {Math.round(risk * 100)}%. {mlLevel(game) > alignLevel(game) ? "ML is ahead of alignment." : "Alignment is keeping up."}
       </p>
     </div>
+  );
+}
+
+/** Ways to get data right now, besides people gathering it every day. */
+function GetData({ game, update }: Props) {
+  const tb = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
+  return (
+    <section className="side-card get-data" id="get-data">
+      <h3>Get data</h3>
+      <p className="muted small">
+        You have <strong>{tb(game.data)} TB</strong> of training data. Data engineers gather more every day; these get you a lot at once. Upgrades below open new sources.
+      </p>
+      <div className="op-row">
+        {DATA_SOURCES.map((src) => {
+          const why = whyNotGetData(game, src.id);
+          return (
+            <div key={src.id} className="op-action">
+              <button id={`data-${src.id}`} className="hq-btn" disabled={!!why} onClick={() => update((g) => getData(g, src.id))}>
+                {src.name} · +{tb(dataSourceTb(game, src.id))} TB · {money(dataSourceCost(game, src.id))}
+              </button>
+              <span className="muted small">{src.description}</span>
+              {why && <span className="why small">{why}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

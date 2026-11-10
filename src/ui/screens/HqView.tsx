@@ -40,6 +40,8 @@ import {
   rackCost,
   whyNotMoveHq,
   type GameState,
+  roleHireCost,
+  roleSalary,
 } from "../../engine/game";
 import { Campus, type PlotState } from "../components/Campus";
 import { Executives } from "../components/Executives";
@@ -194,8 +196,8 @@ function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facility
         <h2 id="hire-title">{role.plural}</h2>
         <dl className="rate-list">
           <div><dt>Working here</dt><dd>{have}</dd></div>
-          <div><dt>Sign-on cost</dt><dd>{money(role.hireCost)} each</dd></div>
-          <div><dt>Wages</dt><dd>{money(role.salary)}/mo each</dd></div>
+          <div><dt>Sign-on cost</dt><dd>{money(roleHireCost(game, role))} each</dd></div>
+          <div><dt>Wages</dt><dd>{money(roleSalary(game, role))}/mo each</dd></div>
           <div><dt>Room for</dt><dd>{canHire} more</dd></div>
         </dl>
         <div className="stepper hire-count">
@@ -211,7 +213,7 @@ function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facility
             Fire {n}
           </button>
           <button id="hf-hire" className="primary-btn" disabled={!!hireWhy || canHire === 0} onClick={() => (update((g) => hireMany(g, facilityId, roleId, n)), onClose())}>
-            Hire {n} · {money(n * role.hireCost)}
+            Hire {n} · {money(n * roleHireCost(game, role))}
           </button>
         </div>
       </section>
@@ -295,7 +297,7 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
                 <span>
                   {r.plural}
                   <br />
-                  <span className="muted small">{money(r.hireCost)} to hire · {money(r.salary)}/mo</span>
+                  <span className="muted small">{money(roleHireCost(game, r))} to hire · {money(roleSalary(game, r))}/mo</span>
                 </span>
                 <span className="mono">{countAt(game, id, r.id)}</span>
                 <button id={`hirefire-${r.id}`} className="hq-btn ghost small-btn" onClick={() => setPick(r.id)}>Hire/fire</button>

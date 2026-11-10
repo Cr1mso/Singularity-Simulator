@@ -29,8 +29,46 @@ interface Props {
 
 const KIND: Record<Owner["kind"], string> = { founder: "founder", pool: "unissued", elite: "executive staff", investor: "investors", public: "stock market" };
 
-/** Investors: the next round, who owns what, and going public. A section of Operations. */
+/** The Investors section of Operations: where you stand, and a button that opens the rest. */
 export function InvestorsSection({ game, update }: Props) {
+  const [open, setOpen] = useState(false);
+  const offer = currentOffer(game);
+  const next = ROUNDS[game.fundingStage];
+  const status = game.raising
+    ? `${ROUNDS[game.raising.round].name} closing: ${money(game.raising.amount)} arrives in ${Math.ceil(game.raising.daysLeft)} days.`
+    : game.ipo
+      ? `Going public in ${Math.ceil(game.ipo.daysLeft)} days.`
+      : !next
+        ? "You've raised every round."
+        : "blocked" in offer
+          ? `${next.name}: ${roundNeed(game, game.fundingStage).replace(/^Needs/, "investors want")}.`
+          : `${next.name}: investors are offering ${money(offer.amount)}.`;
+  return (
+    <section className="side-card" id="investors">
+      <h3>Investors</h3>
+      <div className="op-row">
+        <div className="op-action">
+          <button id="open-investors" className="hq-btn" onClick={() => setOpen(true)}>
+            Find investment
+          </button>
+          <span className="muted small">
+            {status} You own {pctText(founderStake(game))}{game.raised.length ? `, and have raised ${money(game.raised.reduce((n, r) => n + r.amount, 0))}` : ""}.
+          </span>
+          {!("blocked" in offer) && !game.raising && <span className="good small">An offer is waiting.</span>}
+        </div>
+      </div>
+      {open && <InvestorsWindow game={game} update={update} onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+/** Close to going public: after a Series B, or once you've started. */
+function nearIpo(game: GameState): boolean {
+  return game.isPublic || !!game.ipo || game.fundingStage >= 2;
+}
+
+/** Everything about investment: the next round, who owns what and, later, going public. */
+function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => void }) {
   const [name, setName] = useState("");
   const offer = currentOffer(game);
   const best = bestModel(game, true);
@@ -38,8 +76,15 @@ export function InvestorsSection({ game, update }: Props) {
   const total = game.raised.reduce((n, r) => n + r.amount, 0);
 
   return (
-    <div className="ops-group" id="investors">
-      <h3 className="group-head">Investors</h3>
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="inv-title">
+        <header className="modal-head">
+          <div>
+            <p className="eyebrow">Operations</p>
+            <h2 id="inv-title">Investors</h2>
+          </div>
+          <button id="investors-close" className="link-btn" onClick={onClose}>Close</button>
+        </header>
       <div className="pv-grid">
         <section className="side-card">
           <h3>{game.raising ? `${ROUNDS[game.raising.round].name} closing` : next ? next.name : "All rounds raised"}</h3>
@@ -113,6 +158,7 @@ export function InvestorsSection({ game, update }: Props) {
           {whyNotGrowPool(game) && <span className="why small">{whyNotGrowPool(game)}</span>}
         </section>
 
+        {nearIpo(game) && (
         <section className="side-card" id="ipo">
           <h3>{game.isPublic ? "Public company" : game.ipo ? "IPO roadshow" : "Go public"}</h3>
           {game.isPublic ? (
@@ -146,11 +192,13 @@ export function InvestorsSection({ game, update }: Props) {
             </>
           )}
         </section>
+        )}
 
         <section className="side-card pv-wide">
           <h3>Rounds</h3>
           <ol className="rounds">
             {ROUNDS.map((r, i) => {
+              if (i > game.fundingStage) return null; // later rounds show up when you get there
               const done = game.raised.find((x) => x.round === i);
               const state = done ? "is-done" : i === game.fundingStage ? "is-next" : "";
               return (
@@ -166,6 +214,7 @@ export function InvestorsSection({ game, update }: Props) {
           </ol>
         </section>
       </div>
+      </section>
     </div>
   );
 }

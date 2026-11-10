@@ -1,7 +1,7 @@
 import { ELITE_BY_ID, eliteEquity, skillAt, STATS, type Stat } from "../../content/elites";
 import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
 import { TASKS, type TaskId } from "../../content/tasks";
-import { eliteName, pctText, setEliteTask, setPosition, whyNotEliteTask, whyNotPosition, type GameState } from "../../engine/game";
+import { eliteName, eliteSalary, pctText, signingBonus, setEliteTask, setPosition, whyNotEliteTask, whyNotPosition, type GameState } from "../../engine/game";
 import { money } from "../format";
 import { Avatar } from "./Avatar";
 
@@ -118,8 +118,8 @@ export function ExecutiveCard({ id, game, update, onClose }: { id: string; game:
           </div>
         )}
         <p className="muted small">
-          {id === "you" ? "Unpaid, and the founder's stake is yours" : <>{money(el.salary)}/mo ·{" "}
-          {mine ? `owns ${pctText(game.owners.find((o) => o.id === `elite:${id}`)?.share ?? 0)} of the company` : `would take ${pctText(eliteEquity(id))} of the company and a ${money(el.signingBonus)} signing bonus`}</>}
+          {id === "you" ? "Unpaid, and the founder's stake is yours" : <>{money(eliteSalary(game, id))}/mo ·{" "}
+          {mine ? `owns ${pctText(game.owners.find((o) => o.id === `elite:${id}`)?.share ?? 0)} of the company` : `would take ${pctText(eliteEquity(id))} of the company and a ${money(signingBonus(game, id))} signing bonus`}</>}
         </p>
         <details className="small muted">
           <summary>What the stats do</summary>

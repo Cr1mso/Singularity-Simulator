@@ -78,12 +78,19 @@ export const HISTORY: HistoryItem[] = [
   { date: "2023-11-01", text: "World leaders meet in England for the first global summit on AI safety." },
   {
     date: "2023-11-17",
-    text: "OpenIntelligence's board fires its CEO without warning. Almost every employee threatens to quit.",
-    paper: { headline: "Chaos at OpenIntelligence", deck: "The board ousts its famous CEO. Investors and staff revolt within hours." },
+    text: "OpenIntelligence's board fires CEO Stan Allen without warning. Chief scientist Ivan Sevinchi, who built its models, voted with the board. Almost every employee threatens to quit.",
+    paper: { headline: "Chaos at OpenIntelligence", deck: "The board ousts Stan Allen. His own chief scientist, Ivan Sevinchi, cast a deciding vote." },
   },
-  { date: "2023-11-22", text: "OpenIntelligence's CEO is back, and most of the board that fired him is gone." },
+  { date: "2023-11-20", text: "Ivan Sevinchi says he deeply regrets his part in Stan Allen's firing, and signs the staff letter asking for him back." },
+  { date: "2023-11-22", text: "Stan Allen is back as CEO of OpenIntelligence. Most of the board that fired him is gone, and Ivan Sevinchi is off it." },
   { date: "2024-02-15", text: "OpenIntelligence shows a model that makes realistic minute-long videos from text. Hollywood takes notice." },
   { date: "2024-03-13", text: "The European Parliament passes the world's first comprehensive AI law." },
+  { date: "2024-05-14", text: "Ivan Sevinchi leaves OpenIntelligence after almost a decade. He hasn't been seen in the office since November." },
+  {
+    date: "2024-06-19",
+    text: "Ivan Sevinchi founds Bastion Superintelligence in Palo Alto. It will have one product, a safe superintelligence, and release nothing until it's ready. Every lab wants him back; nobody expects to get him.",
+    paper: { headline: "OpenIntelligence's lost genius starts his own lab", deck: "Ivan Sevinchi's Bastion promises a safe superintelligence and nothing else." },
+  },
   { date: "2024-05-13", text: "OI-4o talks in real time with a natural voice, and can see through your phone's camera." },
   {
     date: "2024-06-18",

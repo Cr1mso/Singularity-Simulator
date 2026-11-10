@@ -927,3 +927,43 @@ html[data-theme="contrast"] {
 .found-co input { flex: 1; min-width: 10rem; font: inherit; padding: 6px 9px; background: var(--bg); color: var(--text); border: 1px solid var(--edge); }
 .move-hq { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-left: 2px solid var(--brass); background: rgba(201, 164, 90, 0.08); }
 .move-hq p { margin: 0; }
+
+/* Letters: a printed one on university letterhead, a handwritten one on parchment */
+.modal.letter-printed {
+  background: #fdfcf8; background-image: none; color: #1b1a17; transform: none; padding: 30px 38px 24px; max-width: 580px;
+  box-shadow: 0 1px 0 #e7e2d6, 0 22px 60px rgba(0, 0, 0, 0.6);
+}
+.letterhead-print { display: flex; flex-direction: column; align-items: center; gap: 3px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 3px double #6e1f2a; text-align: center; }
+.lh-main { font-family: "Cinzel", "Trajan Pro", Georgia, serif; font-weight: 600; font-size: 19px; letter-spacing: 0.12em; color: #6e1f2a; text-transform: uppercase; }
+.lh-sub { font-family: "EB Garamond", Georgia, serif; font-style: italic; font-size: 14px; color: #4a4438; }
+.letter-printed .letter-date { text-align: right; font-family: "EB Garamond", Georgia, serif; }
+.letter-printed .letter-from { display: none; }
+.modal.letter-printed .letter-title { font-family: "EB Garamond", Georgia, serif; font-size: 15px; font-weight: 400; font-style: italic; text-transform: none; letter-spacing: 0.04em; color: #3a352c; margin-bottom: 14px; }
+.modal.letter-printed .letter-body { font-family: "EB Garamond", Georgia, serif; font-size: 16.5px; line-height: 1.5; text-align: justify; hyphens: auto; }
+.letter-sign { display: flex; flex-direction: column; margin: 8px 0 18px; }
+.sig { font-family: "Pinyon Script", "Snell Roundhand", "Segoe Script", cursive; font-size: 34px; line-height: 1.1; color: #1d2a5a; transform: rotate(-3deg); transform-origin: left; margin-left: 4px; }
+.sig-typed { font-family: "EB Garamond", Georgia, serif; font-variant: small-caps; letter-spacing: 0.05em; font-size: 14px; color: #3a352c; border-top: 1px solid #b9b2a3; padding-top: 2px; max-width: 22rem; }
+
+.modal.letter-handwritten {
+  color: #2e2214; transform: rotate(-0.8deg); padding: 34px 40px 26px; max-width: 560px; border-radius: 3px;
+  background-color: #ead9b0;
+  background-image:
+    radial-gradient(ellipse at 20% 15%, rgba(255, 248, 225, 0.75), transparent 55%),
+    radial-gradient(ellipse at 85% 80%, rgba(150, 105, 45, 0.28), transparent 60%),
+    radial-gradient(circle at 70% 30%, rgba(160, 110, 50, 0.12) 0 3%, transparent 3.5%),
+    radial-gradient(circle at 30% 75%, rgba(150, 100, 40, 0.1) 0 5%, transparent 5.5%),
+    repeating-linear-gradient(8deg, rgba(120, 85, 35, 0.035) 0 2px, transparent 2px 7px);
+  box-shadow: inset 0 0 50px rgba(110, 70, 20, 0.45), inset 0 0 8px rgba(90, 55, 15, 0.5), 0 22px 60px rgba(0, 0, 0, 0.6);
+  clip-path: polygon(0 1.2%, 6% 0, 18% 0.8%, 33% 0.1%, 49% 0.9%, 64% 0, 79% 0.7%, 92% 0, 100% 0.9%, 99.3% 26%, 100% 51%, 99.4% 77%, 100% 99%, 87% 100%, 71% 99.2%, 55% 100%, 38% 99.3%, 21% 100%, 6% 99.2%, 0 100%, 0.6% 74%, 0 49%, 0.7% 24%);
+}
+.letter-handwritten .letter-from { display: none; }
+.letter-handwritten .letter-date { text-align: right; font-family: "Caveat", "Bradley Hand", cursive; font-size: 19px; color: #4a3920; margin: 0 0 6px; }
+.modal.letter-handwritten .letter-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.modal.letter-handwritten .letter-body { font-family: "Caveat", "Bradley Hand", "Segoe Print", cursive; font-weight: 500; font-size: 22px; line-height: 1.3; color: #2a1d0e; margin-bottom: 10px; }
+.letter-handwritten .letter-signoff { font-family: "Caveat", "Bradley Hand", cursive; font-weight: 600; font-size: 27px; color: #2a1d0e; margin: 4px 0 18px 40%; }
+.letter-handwritten .letter-btn { background: #5a3d1c; color: #f5e8c8; }
+.letter-handwritten .letter-btn:hover, .letter-handwritten .letter-btn:focus-visible { background: #7a5428; }
+
+.heist { border-color: var(--brass-dim); }
+.investigation { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-left: 2px solid var(--bad); background: rgba(208, 100, 79, 0.08); }
+.investigation p { margin: 0; }

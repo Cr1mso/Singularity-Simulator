@@ -4,7 +4,7 @@ import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
 import { roleFor } from "../../content/roles";
 import { tasksFor } from "../../content/aspects";
 import { TASK_BY_ID } from "../../content/tasks";
-import { eliteName, hireCandidate, holder, passOnCandidate, pctText, rates, whyNotHireCandidate, type GameState } from "../../engine/game";
+import { eliteName, eliteSalary, hireCandidate, roleHireCost, roleSalary, signingBonus, holder, passOnCandidate, pctText, rates, whyNotHireCandidate, type GameState } from "../../engine/game";
 import { longDate, money } from "../format";
 import { ExecutiveCard, StatStar } from "./ExecutiveCard";
 
@@ -83,7 +83,7 @@ export function Executives({ game, update }: Props) {
                 <li key={c.id} className="elite is-lead">
                   <span className="elite-name">{role.name}</span>
                   <span className="muted small">
-                    Works on {TASK_BY_ID[role.task].name.toLowerCase()} · {money(role.hireCost)} to hire · {money(role.salary)}/mo · goes cold {longDate(c.expires)}
+                    Works on {TASK_BY_ID[role.task].name.toLowerCase()} · {money(roleHireCost(game, role))} to hire · {money(roleSalary(game, role))}/mo · goes cold {longDate(c.expires)}
                   </span>
                   {why && <span className="why small">{why}</span>}
                   {actions}
@@ -97,7 +97,7 @@ export function Executives({ game, update }: Props) {
                 <span className="elite-title">{el.title}</span>
                 <StatStar stats={el.stats} size={150} />
                 <span className="muted small">
-                  {c.free ? "No signing bonus" : `${money(el.signingBonus)} signing bonus`} · {pctText(eliteEquity(el.id))} of the company · {money(el.salary)}/mo · goes cold {longDate(c.expires)}
+                  {c.free ? "No signing bonus" : `${money(signingBonus(game, el.id))} signing bonus`} · {pctText(eliteEquity(el.id))} of the company · {money(eliteSalary(game, el.id))}/mo · goes cold {longDate(c.expires)}
                 </span>
                 {why && <span className="why small">{why}</span>}
                 {actions}

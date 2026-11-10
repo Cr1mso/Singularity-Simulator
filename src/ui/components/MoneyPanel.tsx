@@ -13,6 +13,8 @@ import {
   setServing,
   eliteName,
   type GameState,
+  eliteSalary,
+  roleSalary,
 } from "../../engine/game";
 import { flops, money } from "../format";
 
@@ -32,7 +34,7 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
   const runway = runwayMonths(game);
   const released = game.models.filter((m) => m.released);
   const free = Math.max(0, freeGpus(game));
-  const tierCount = ROLES.map((r) => ({ name: r.name, plural: r.plural, salary: r.salary, n: game.staff.filter((p) => roleOf(p).id === r.id).length })).filter((t) => t.n > 0);
+  const tierCount = ROLES.map((r) => ({ name: r.name, plural: r.plural, salary: roleSalary(game, r), n: game.staff.filter((p) => roleOf(p).id === r.id).length })).filter((t) => t.n > 0);
   const jump = (tab: Tab) => {
     goTo(tab);
     onClose();
@@ -93,10 +95,10 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
               <span className="mono bad">−{money(t.n * t.salary)}</span>
             </li>
           ))}
-          {game.elites.filter((id) => (ELITE_BY_ID[id]?.salary ?? 0) > 0).map((id) => (
+          {game.elites.filter((id) => eliteSalary(game, id) > 0).map((id) => (
             <li key={id} className="money-row">
               <span>{eliteName(game, id)} <span className="muted small">executive salary</span></span>
-              <span className="mono bad">−{money(ELITE_BY_ID[id]?.salary ?? 0)}</span>
+              <span className="mono bad">−{money(eliteSalary(game, id))}</span>
             </li>
           ))}
           {(tierCount.length > 0 || game.elites.length > 0) && (

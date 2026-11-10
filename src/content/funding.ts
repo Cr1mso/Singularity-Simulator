@@ -9,7 +9,7 @@ export interface FundingRound {
 }
 
 export const ROUNDS: FundingRound[] = [
-  { name: "Seed round", minIq: 6, baseValuation: 12_000_000, stake: 0.15, closeDays: 30 },
+  { name: "Seed round", minIq: 6, baseValuation: 7_000_000, stake: 0.15, closeDays: 30 },
   { name: "Series A", minIq: 12, baseValuation: 120_000_000, stake: 0.2, closeDays: 45 },
   { name: "Series B", minIq: 18, baseValuation: 800_000_000, stake: 0.18, closeDays: 60 },
   { name: "Series C", minIq: 30, baseValuation: 5_000_000_000, stake: 0.15, closeDays: 60 },

@@ -205,7 +205,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
           Campus{game.candidates.length ? ` (${game.candidates.length})` : ""}
         </button>
         <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
-          Research
+          Skills
         </button>
         <button id="tab-ops" className={`viewtab ${view.kind === "ops" ? "is-active" : ""}`} onClick={() => setView({ kind: "ops" })}>
           Operations{game.campaign || game.training ? " ●" : ""}
@@ -301,16 +301,32 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
       {popup && !game.gameOver && !briefingOpen && (
         <div className="modal-scrim">
           {popup.kind === "letter" ? (
-            <section className="modal letter" role="dialog" aria-modal="true" aria-labelledby="popup-title">
-              <p className="letter-from">{popup.from}</p>
+            <section className={`modal letter letter-${popup.style ?? "plain"}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
+              {popup.style === "printed" ? (
+                <header className="letterhead-print">
+                  {(popup.from ?? "").split(", ").map((line, i) => (
+                    <span key={i} className={i === 0 ? "lh-main" : "lh-sub"}>{line}</span>
+                  ))}
+                </header>
+              ) : (
+                <p className="letter-from">{popup.style === "handwritten" ? "" : popup.from}</p>
+              )}
               <p className="letter-date">{longDate(game.date)}</p>
               <h2 id="popup-title" className="letter-title">{popup.title}</h2>
               {(popup.paragraphs ?? [popup.text]).map((t, i) => (
                 <p key={i} className="letter-body">{t}</p>
               ))}
-              {popup.signoff && <p className="letter-signoff">{popup.signoff}</p>}
+              {popup.signoff &&
+                (popup.style === "printed" ? (
+                  <div className="letter-sign">
+                    <span className="sig">{popup.signoff.split(", ")[0]}</span>
+                    <span className="sig-typed">{popup.signoff.split(", ").join(" · ")}</span>
+                  </div>
+                ) : (
+                  <p className="letter-signoff">{popup.signoff}</p>
+                ))}
               <button id="popup-ok" className="letter-btn" autoFocus onClick={() => setGame(dismissPopup)}>
-                {popup.cash ? `Cash the check (${money(popup.cash)})` : "Fold it up"}
+                {popup.cash && popup.cash > 0 ? `Cash the check (${money(popup.cash)})` : popup.cash ? `Pay ${money(-popup.cash)}` : "Fold it up"}
               </button>
             </section>
           ) : popup.kind === "paper" ? (

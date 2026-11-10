@@ -66,6 +66,7 @@ export const RIVALS: Rival[] = [
     tagline: "A nonprofit that wants to build AI for everyone. For now.",
     description:
       "Founded at the end of 2015 by a group of famous investors and researchers who promised to build AI in the open, for the benefit of all humanity. It turns out that takes a lot of money, and a software giant is happy to provide it. Its chat model is the one everyone's parents have heard of.",
+    founder: "Stan Allen",
     appearsOn: "2015-12-11",
     hq: { city: "San Francisco", lon: -122.41, lat: 37.76 },
     color: "#10a37f",
@@ -179,6 +180,24 @@ export const RIVALS: Rival[] = [
     ],
     next: { prefix: "Breeze ", start: 3 },
     share: 0.7,
+    campus: [
+      { type: "ml_lab", count: 1 },
+      { type: "office", count: 1 },
+    ],
+  },
+  {
+    id: "bastion",
+    name: "Bastion Superintelligence",
+    tagline: "One goal, one product: a safe superintelligence.",
+    description:
+      "Ivan Sevinchi's lab, founded after he left OpenIntelligence. Small, very secretive and very well funded. It has never released anything and says it won't until its only product is ready. Ivan is the best researcher in the world, and he knows it.",
+    founder: "Ivan Sevinchi",
+    appearsOn: "2024-06-19",
+    hq: { city: "Palo Alto", lon: -122.14, lat: 37.44 },
+    color: "#b8b2d8",
+    releases: [],
+    next: { prefix: "Bastion ", start: 1 },
+    share: 0.9,
     campus: [
       { type: "ml_lab", count: 1 },
       { type: "office", count: 1 },

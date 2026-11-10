@@ -15,7 +15,7 @@ import {
   type Field,
 } from "../content/algorithms";
 import { ASPECT_NAME, aspectLevel, aspectXpFor, DEFAULT_SPECIALTY, PROMOTION_DAYS, SPECIALTIES, SPECIALTY_BY_ASPECT, TASK_ASPECTS, TIERS, tasksFor, type Aspect } from "../content/aspects";
-import { BUILDING_BONUS, BUILDING_ORDER, BUILDINGS, HQ_TIERS, isHq, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
+import { BUILDING_BONUS, BUILDING_ORDER, BUILDINGS, isHq, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
 import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
 import { ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk } from "../content/elites";
 import {
@@ -41,6 +41,7 @@ import { aiUsersOn, HISTORY, REAL_END, worldPopulation } from "../content/histor
 import { FARM_BY_KIND, FARM_SITES, FARMS, OLD_FARM_KINDS, type FarmKind } from "../content/farms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
 import { WORLD_EVENTS, type WorldEvent } from "../content/events";
+import { DATA_SOURCE_BY_ID, DATA_SOURCES } from "../content/datasources";
 import { SEIZE_IQ } from "../content/governments";
 import {
   DIFFICULTY_BY_ID,
@@ -159,6 +160,7 @@ export interface Popup {
   paragraphs?: string[]; // body, for kind "letter"
   signoff?: string; // for kind "letter"
   cash?: number; // money that arrives when you close it
+  style?: "printed" | "handwritten"; // for kind "letter"
 }
 
 /** Close the oldest popup. A letter with a check in it pays out now. */
@@ -189,27 +191,184 @@ export function incorporate(state: GameState, name: string): GameState {
 /** Without a real office, you gather data on home internet: this share of the usual rate. */
 export const HOME_DATA_RATE = 0.03;
 
-/** TB of data in your old university's research datasets. */
-export const UNI_DATA_TB = 2;
-/** What the university's lawyers want for it, once you have money worth suing for. */
-export const UNI_SETTLEMENT = 60_000;
+/** What the university's GPU lab and servers have that you could walk out with. */
+export const UNI_GPUS = 8;
+export const UNI_DATA_TB = 3;
 
-export function whyNotTakeUniData(state: GameState): string | null {
-  if (!state.bootstrap) return "You have no old university login.";
-  if (state.tookUniData) return "You've already copied everything worth having.";
+/** The university looking into what went missing over winter break. */
+export interface Investigation {
+  progress: number; // 0–90: how sure they are it was you
+  charged: boolean; // they pressed charges, and it's over
+  noted: number; // the last milestone that made the news
+}
+
+/** Most of the way there, they still need a reason to go public: enough scrutiny on your company. */
+export const INVESTIGATION_CAP = 90;
+
+function whyNotCampusCard(state: GameState): string | null {
+  if (!state.campusCardUntil) return "You have no old campus card.";
+  if (state.date >= state.campusCardUntil) return `Your campus card stopped working on ${state.campusCardUntil}.`;
   return null;
 }
 
-/** Your student login still works. Copy the department's datasets before someone turns it off. */
+export function whyNotStealGpus(state: GameState): string | null {
+  if (state.stoleGpus) return "You've already cleaned out the GPU lab.";
+  const card = whyNotCampusCard(state);
+  if (card) return card;
+  const home = hqBuilding(state);
+  if (BUILDINGS[home.type].maxRacks <= home.racks && freeSlotsAt(state, home.id) < UNI_GPUS) return "There's no room for another rack.";
+  return null;
+}
+
+/** Wheel a rack of the GPU lab's cards out the loading dock at 3 a.m. */
+export function stealGpus(state: GameState): GameState {
+  if (whyNotStealGpus(state)) return state;
+  const home = hqBuilding(state);
+  const buildings = state.buildings.map((b) => (b.id === home.id && freeSlotsAt(state, home.id) < UNI_GPUS ? { ...b, racks: b.racks + 1 } : b));
+  const next = { ...state, buildings };
+  return {
+    ...next,
+    ...installChips(next, UNI_GPUS),
+    stoleGpus: true,
+    investigation: state.investigation ?? { progress: 0, charged: false, noted: 0 },
+    news: addNews(state, `At 3 a.m. you and Wes wheeled a rack of ${UNI_GPUS} GPUs out of the university's loading dock. It's in your living room now.`),
+  };
+}
+
+export function whyNotTakeUniData(state: GameState): string | null {
+  if (state.tookUniData) return "You've already copied everything worth having.";
+  return whyNotCampusCard(state);
+}
+
+/** Your campus card still gets you into the server room. Copy the department's datasets before it stops. */
 export function takeUniData(state: GameState): GameState {
   if (whyNotTakeUniData(state)) return state;
   return {
     ...state,
     tookUniData: true,
     data: state.data + UNI_DATA_TB,
-    news: addNews(state, `You copied ${UNI_DATA_TB} TB of research datasets off the university's servers with your old login. Nobody noticed. Yet.`),
+    investigation: state.investigation ?? { progress: 0, charged: false, noted: 0 },
+    news: addNews(state, `You copied ${UNI_DATA_TB} TB of research datasets off the university's servers. Nobody noticed. Yet.`),
   };
 }
+
+/** Scrutiny at which the university goes public and presses charges, given how far it has got. */
+export function chargeScrutiny(inv: Investigation): number {
+  return Math.max(5, 100 - inv.progress);
+}
+
+/** What charges cost you: paying for what you took, three times over, plus lawyers. */
+export function chargesCost(state: GameState): number {
+  return (state.stoleGpus ? UNI_GPUS * 10_000 * 3 : 0) + (state.tookUniData ? 60_000 : 0) + 150_000;
+}
+
+const INVESTIGATION_NEWS: [number, string][] = [
+  [15, "Halverford University police are asking who was in the GPU lab over winter break."],
+  [35, "The university has pulled the badge logs for the GPU lab and its server room."],
+  [55, "Campus police have a list of former students whose cards still worked in December."],
+  [75, "A detective called Wes's mother. She said he's doing very well, thank you."],
+  [88, "The university is sure it was you. It's waiting for a reason to make it public."],
+];
+
+function investigationDay(state: GameState, next: GameState, date: string): void {
+  const inv = state.investigation;
+  if (!inv || inv.charged) return;
+  const progress = Math.min(INVESTIGATION_CAP, inv.progress + 0.12 + state.scrutiny / 400);
+  let noted = inv.noted;
+  for (const [at, text] of INVESTIGATION_NEWS)
+    if (progress >= at && noted < at) {
+      noted = at;
+      next.news = addNews(next, text);
+    }
+  next.investigation = { progress, charged: false, noted };
+  if (progress < 20 || next.scrutiny < chargeScrutiny(next.investigation)) return;
+  // charged
+  const cost = chargesCost(state);
+  next.investigation = { progress, charged: true, noted };
+  next.publicTrust = Math.max(0, next.publicTrust - 20);
+  next.hype = Math.max(0, next.hype - 10);
+  next.scrutiny = Math.min(100, next.scrutiny + 10);
+  const took = [state.stoleGpus ? `${UNI_GPUS} graphics processors and a server rack` : "", state.tookUniData ? `${UNI_DATA_TB} terabytes of research data` : ""].filter(Boolean).join(" and ");
+  const paragraphs = [
+    `Re: Commonwealth v. ${state.founderName}`,
+    `Following a referral from Halverford University, this office has charged you with the theft of ${took} from the university in December 2017.`,
+    `In light of your cooperation, the university has agreed to a settlement: full restitution three times over, and costs. The total is $${cost.toLocaleString("en-US")}, payable immediately.`,
+    "The press has been informed.",
+  ];
+  next.popups = [...next.popups, { kind: "letter", style: "printed", title: "Notice of charges", from: "Office of the District Attorney", paragraphs, signoff: "Margaret L. Danvers, Assistant District Attorney", cash: -cost, text: paragraphs.join(" ") }];
+  next.news = addNews(next, `${state.founderName} has been charged with stealing GPUs and data from Halverford University in 2017. Trust −20, hype −10, scrutiny +10.`);
+  void date;
+}
+
+// ---------- Talent ----------
+// As more people use AI, everyone wants the people who build it. Regular staff cost a few times more;
+// star executives end up with nine-figure signing bonuses.
+
+/** What regular staff cost, as a multiple of 2017 rates. */
+export function staffCostMult(state: Pick<GameState, "aiUsers" | "date">): number {
+  return 1 + Math.min(4, aiUseShare(state as GameState) * 25);
+}
+
+/** What star executives cost, as a multiple of 2017 rates. */
+export function starCostMult(state: Pick<GameState, "aiUsers" | "date">): number {
+  return Math.min(100, 1 + 80 * (aiUseShare(state as GameState) / 0.1) ** 1.5);
+}
+
+export function roleHireCost(state: GameState, r: Role): number {
+  return Math.round((r.hireCost * staffCostMult(state)) / 1000) * 1000;
+}
+
+export function roleSalary(state: GameState, r: Role): number {
+  return Math.round((r.salary * staffCostMult(state)) / 100) * 100;
+}
+
+export function signingBonus(state: GameState, id: string): number {
+  const e = ELITE_BY_ID[id];
+  return e ? Math.round((e.signingBonus * starCostMult(state)) / 10_000) * 10_000 : 0;
+}
+
+export function eliteSalary(state: GameState, id: string): number {
+  const e = ELITE_BY_ID[id];
+  return e ? Math.round((e.salary * Math.sqrt(starCostMult(state))) / 100) * 100 : 0;
+}
+
+// ---------- Getting data ----------
+
+/** How much a data source brings in today: the web grows, and your Data skill helps. */
+export function dataSourceTb(state: GameState, id: string): number {
+  const src = DATA_SOURCE_BY_ID[id];
+  const years = Math.max(0, yearsBetween("2018-01-01", state.date));
+  return src.tb * 1.5 ** years * algoProduct(state, "dataMult");
+}
+
+export function dataSourceCost(state: GameState, id: string): number {
+  const years = Math.max(0, yearsBetween("2018-01-01", state.date));
+  return Math.round((DATA_SOURCE_BY_ID[id].cost * 1.25 ** years) / 1000) * 1000;
+}
+
+export function whyNotGetData(state: GameState, id: string): string | null {
+  const src = DATA_SOURCE_BY_ID[id];
+  if (!src) return "No such source.";
+  if (src.needs && !state.algorithms.includes(src.needs)) return `Needs ${ALGORITHM_BY_ID[src.needs]?.name ?? src.needs} from the Data skill.`;
+  if (src.needsModel && !state.models.some((m) => m.released)) return "Needs a released model of your own.";
+  if (state.cash < dataSourceCost(state, id)) return "Not enough cash.";
+  return readyText(state, `data:${id}`);
+}
+
+export function getData(state: GameState, id: string): GameState {
+  if (whyNotGetData(state, id)) return state;
+  const src = DATA_SOURCE_BY_ID[id];
+  const tb = dataSourceTb(state, id);
+  return {
+    ...state,
+    cash: state.cash - dataSourceCost(state, id),
+    data: state.data + tb,
+    readyOn: { ...state.readyOn, [`data:${id}`]: addDays(state.date, src.cooldownDays) },
+    news: addNews(state, `${src.name}: +${tb < 10 ? tb.toFixed(1) : Math.round(tb).toLocaleString("en-US")} TB of training data.`),
+  };
+}
+
+export { DATA_SOURCES };
 
 /** An executive's name. You are one of them in some starts. */
 export function eliteName(state: Pick<GameState, "founderName">, id: string): string {
@@ -255,7 +414,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 
 export type AiField = "ml" | "alignment" | "security";
 
@@ -264,6 +423,9 @@ export interface GameState {
   bootstrap: boolean; // started with nothing: extra first objectives, and the later ones wait for the seed round
   incorporated: boolean; // false until you found a company (only starts from nothing begin without one)
   tookUniData: boolean; // you copied your old university's datasets
+  stoleGpus: boolean; // you took a rack of the university's GPUs
+  campusCardUntil: string | null; // your old campus card opens the GPU lab until this date
+  investigation: Investigation | null; // the university looking for what went missing
   founderName: string;
   companyName: string;
   date: string; // ISO date, YYYY-MM-DD
@@ -496,7 +658,7 @@ export function createGame(
   let leadRoll: number;
   [leadRoll, seed] = rand(seed);
   const lead = BIG_THREE[Math.floor(leadRoll * BIG_THREE.length)];
-  const hqRacks = Math.min(BUILDINGS[start.buildings[0]].maxRacks, Math.max(1, Math.ceil(start.gpus / RACK_SLOTS)));
+  const hqRacks = Math.min(BUILDINGS[start.buildings[0]].maxRacks, start.gpus > 0 ? Math.max(1, Math.ceil(start.gpus / RACK_SLOTS)) : 0);
   const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0, racks: i === 0 ? hqRacks : 0 }));
   const staff: Employee[] = [];
   for (const t of TASKS.map((x) => x.id)) {
@@ -522,6 +684,9 @@ export function createGame(
     bootstrap: start.bootstrap ?? false,
     incorporated: !start.placeholderCompany,
     tookUniData: false,
+    stoleGpus: false,
+    campusCardUntil: start.campusCardUntil ?? null,
+    investigation: null,
     founderName,
     companyName: start.placeholderCompany ? start.placeholderCompany.replace(/{founder}/g, founderName.split(/\s+/)[0] || "You") : companyName,
     date: start.startDate,
@@ -577,7 +742,7 @@ export function createGame(
     popups: (start.letters ?? []).map((l): Popup => {
       const fill = (t: string) => t.replace(/{founder}/g, founderName.split(/\s+/)[0] || "you").replace(/{company}/g, companyName);
       const paragraphs = l.text.map(fill);
-      return { kind: "letter", title: l.title, from: l.from, paragraphs, signoff: l.signoff, cash: l.cash, text: paragraphs.join(" ") };
+      return { kind: "letter", title: l.title, from: l.from, paragraphs, signoff: l.signoff, cash: l.cash, style: l.style, text: paragraphs.join(" ") };
     }),
     raised: [],
     news: [],
@@ -614,6 +779,7 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     // version 25 added a 2015 chip ahead of the others, so every chip generation moved up one
     if (fromVersion < 25) game.chips = game.chips.map((c) => ({ ...c, gen: c.gen + 1 }));
     if (saved.incorporated === undefined) game.incorporated = true; // older saves always had a company
+    if (saved.campusCardUntil === undefined) game.campusCardUntil = null;
     for (const id of fresh.algorithms) if (!game.algorithms.includes(id)) game.algorithms = [id, ...game.algorithms];
     game.algorithms = game.algorithms.filter((id) => ALGORITHM_BY_ID[id]);
     game.staff = game.staff.map((p) => {
@@ -797,7 +963,7 @@ export function countAt(state: GameState, facilityId: number, roleId: string): n
 
 /** Monthly wages of everyone at a place. */
 export function wagesAt(state: GameState, facilityId: number): number {
-  return state.staff.filter((p) => p.building === facilityId).reduce((n, p) => n + roleOf(p).salary, 0);
+  return state.staff.filter((p) => p.building === facilityId).reduce((n, p) => n + roleSalary(state, roleOf(p)), 0);
 }
 
 export function whyNotHireRole(state: GameState, facilityId: number, roleId: string): string | null {
@@ -807,7 +973,7 @@ export function whyNotHireRole(state: GameState, facilityId: number, roleId: str
   if (!f.ready) return "It isn't finished yet.";
   if (!facilityAllows(f, role.task)) return `Nobody here can do ${TASK_BY_ID[role.task].name.toLowerCase()}.`;
   if (!hasRoom(f, state.staff, role.task)) return role.task === "security" ? "Every security post here is taken." : "Every desk here is taken.";
-  if (state.cash < role.hireCost) return "Not enough cash.";
+  if (state.cash < roleHireCost(state, role)) return "Not enough cash.";
   return null;
 }
 
@@ -816,7 +982,7 @@ export function hireRole(state: GameState, facilityId: number, roleId: string): 
   if (whyNotHireRole(state, facilityId, roleId)) return state;
   const role = ROLE_BY_ID[roleId];
   const p: Employee = { id: state.nextPersonId, aspect: role.aspect, level: role.level, task: role.task, days: 0, building: facilityId };
-  return { ...state, cash: state.cash - role.hireCost, staff: [...state.staff, p], nextPersonId: state.nextPersonId + 1 };
+  return { ...state, cash: state.cash - roleHireCost(state, role), staff: [...state.staff, p], nextPersonId: state.nextPersonId + 1 };
 }
 
 /** Let one person in a role at a place go: the newest. */
@@ -832,7 +998,7 @@ export function maxHire(state: GameState, facilityId: number, roleId: string): n
   if (!f || !role || !f.ready || !facilityAllows(f, role.task)) return 0;
   const use = buildingUse(state.staff, facilityId);
   const room = role.task === "security" ? f.posts - use.posts : f.desks - use.desks;
-  return Math.max(0, Math.min(room, Math.floor(state.cash / role.hireCost)));
+  return Math.max(0, Math.min(room, Math.floor(state.cash / roleHireCost(state, role))));
 }
 
 /** Hire several people of a role at a place (as many as fit, up to n). */
@@ -885,7 +1051,7 @@ export function hqBuilding(state: Pick<GameState, "buildings">): Building {
 
 /** The next place up from where you are, or null once you have a real headquarters. */
 export function nextHq(state: GameState): BuildingType | null {
-  return HQ_TIERS[HQ_TIERS.indexOf(hqBuilding(state).type) + 1] ?? null;
+  return hqBuilding(state).type === "hq" ? null : "hq";
 }
 
 export function whyNotMoveHq(state: GameState): string | null {
@@ -970,7 +1136,7 @@ export function whyNotHireCandidate(state: GameState, candidateId: number): stri
   if (!c) return "This lead has gone cold.";
   if (c.kind === "elite") return whyNotHireElite(state, c.eliteId, c.free);
   if (!findSeat(facilities(state), state.staff, tasksFor(c.aspect)[0] ?? null)) return "No free desk for them. Build more on your campus, or let someone go.";
-  if (state.cash < roleFor(tasksFor(c.aspect)[0] ?? null, c.level).hireCost) return "Not enough cash.";
+  if (state.cash < roleHireCost(state, roleFor(tasksFor(c.aspect)[0] ?? null, c.level))) return "Not enough cash.";
   return null;
 }
 
@@ -985,7 +1151,7 @@ export function hireCandidate(state: GameState, candidateId: number): GameState 
   const p: Employee = { id: state.nextPersonId, aspect: c.aspect, level: role.level, task, days: 0, building: seat?.id ?? 0 };
   return {
     ...state,
-    cash: state.cash - role.hireCost,
+    cash: state.cash - roleHireCost(state, role),
     staff: [...state.staff, p],
     nextPersonId: state.nextPersonId + 1,
     candidates: state.candidates.filter((x) => x.id !== candidateId),
@@ -1289,8 +1455,8 @@ export interface CostBreakdown {
 }
 
 export function monthlyCosts(state: GameState): CostBreakdown {
-  const salaries = state.staff.reduce((n, p) => n + roleOf(p).salary, 0);
-  const elites = state.elites.reduce((n, id) => n + (ELITE_BY_ID[id]?.salary ?? 0), 0);
+  const salaries = state.staff.reduce((n, p) => n + roleSalary(state, roleOf(p)), 0);
+  const elites = state.elites.reduce((n, id) => n + eliteSalary(state, id), 0);
   const buildings = state.buildings.filter((b) => b.daysLeft === 0).reduce((n, b) => n + BUILDINGS[b.type].upkeep, 0);
   const farms = state.farms.filter((f) => f.daysLeft === 0).reduce((n, f) => n + FARM_BY_KIND[f.kind].upkeep, 0);
   const upkeep = buildings + farms;
@@ -1385,7 +1551,7 @@ export function whyNotHireElite(state: GameState, eliteId: string, free = false)
   if (!e) return "Unknown person.";
   if (state.elites.includes(eliteId)) return "Already on your team.";
   if (totalStaff(state) >= desks(state)) return "No free desk. Build more buildings or let someone go.";
-  if (!free && state.cash < e.signingBonus) return "Not enough cash for the signing bonus.";
+  if (!free && state.cash < signingBonus(state, eliteId)) return "Not enough cash for the signing bonus.";
   if (poolLeft(state) + 1e-9 < eliteEquity(eliteId))
     return `Not enough stock in the pool: needs ${pctText(eliteEquity(eliteId))}, ${pctText(poolLeft(state))} left. Grow the pool under Investors in Operations.`;
   return null;
@@ -1396,7 +1562,7 @@ export function hireElite(state: GameState, eliteId: string, free = false): Game
   const e = ELITE_BY_ID[eliteId];
   return {
     ...state,
-    cash: state.cash - (free ? 0 : e.signingBonus),
+    cash: state.cash - (free ? 0 : signingBonus(state, eliteId)),
     owners: grant(state.owners, { id: `elite:${eliteId}`, name: e.name, kind: "elite", share: eliteEquity(eliteId) }),
     elites: [...state.elites, eliteId],
     positions: { ...state.positions, [eliteId]: null },
@@ -1429,7 +1595,18 @@ function pickSpecialty(roll: number): Aspect {
 // ---------- Poaching ----------
 
 export function poachCost(state: GameState, rival: Rival): number {
-  return Math.min(50_000_000, Math.round(150_000 * Math.max(1, toIq(rivalModel(state, rival).score) / 5) ** 1.2 / 10_000) * 10_000);
+  const base = rival.id === IVAN_LAB ? 2_000_000 : 150_000 * Math.max(1, toIq(rivalModel(state, rival).score) / 5) ** 1.2;
+  return Math.min(500_000_000, Math.round((base * Math.sqrt(starCostMult(state))) / 10_000) * 10_000);
+}
+
+/** Ivan Sevinchi's lab. Poaching him is the only way to hire him, and it almost never works. */
+export const IVAN_LAB = "bastion";
+export const IVAN_CHANCE = 0.04;
+
+/** The chance one poaching attempt lands Ivan, if he's there to poach. */
+export function ivanChance(state: GameState, rivalId: string): number {
+  if (rivalId !== IVAN_LAB || state.elites.includes("ivan") || state.candidates.some((c) => c.kind === "elite" && c.eliteId === "ivan")) return 0;
+  return IVAN_CHANCE * (1 + effort(state).recruiting * 0.02);
 }
 
 /** Chance a poaching attempt lands someone. Hype, trust and your recruiting effort all help. */
@@ -1462,8 +1639,14 @@ export function poach(state: GameState, rivalId: string): GameState {
     cash: state.cash - poachCost(state, rival),
     poachReady: { ...state.poachReady, [rivalId]: addDays(state.date, 60) },
   };
-  if (hit >= poachChance(state)) {
-    next.news = addNews(next, `Nobody at ${rival.name} would bite. The headhunters still sent their bill.`);
+  if (hit < ivanChance(state, rivalId)) {
+    next.candidates = [...state.candidates, { kind: "elite", id: state.nextPersonId, eliteId: "ivan", expires: addDays(state.date, 30) }];
+    next.news = addNews(next, `Ivan Sevinchi has agreed to meet. He might actually leave Bastion for you. Make an offer in Campus before he changes his mind.`);
+    next.nextPersonId = state.nextPersonId + 1;
+    return next;
+  }
+  if (hit >= poachChance(state) || rivalId === IVAN_LAB) {
+    next.news = addNews(next, rivalId === IVAN_LAB ? "Nobody at Bastion would even take the meeting. Ivan's people don't leave." : `Nobody at ${rival.name} would bite. The headhunters still sent their bill.`);
     return next;
   }
   const pool = elitePool(state);
@@ -2358,13 +2541,21 @@ export function modelServed(state: GameState, model: Model): number {
   return Math.min(model.serving * usersPerGpu(state, model), modelDemand(state, model));
 }
 
-export function revenuePerUser(m: Model): number {
-  return REVENUE_PER_USER_DAY * featureMult(m, "revenueMult");
+export function revenuePerUser(state: Pick<GameState, "date">, m: Model): number {
+  return REVENUE_PER_USER_DAY * featureMult(m, "revenueMult") * monetization(state.date);
+}
+
+/** Before chatbots, almost nobody paid for AI: most of its users were free. Paying caught on from late 2022. */
+export function monetization(date: string): number {
+  const from = "2022-11-30", to = "2023-11-30";
+  if (date <= from) return 0.2;
+  if (date >= to) return 1;
+  return 0.2 + 0.8 * (yearsBetween(from, date) / yearsBetween(from, to));
 }
 
 /** Money a model brings in per day from users, before power. */
 export function modelRevenue(state: GameState, model: Model): number {
-  return modelServed(state, model) * revenuePerUser(model);
+  return modelServed(state, model) * revenuePerUser(state, model);
 }
 
 /** Power bill per day for a model's serving GPUs. */
@@ -2855,16 +3046,6 @@ export function tick(state: GameState): GameState {
       next.raising = null;
       next.hype = Math.min(100, next.hype + 5);
       next.news = addNews(next, `${round.name} closed: ${fmtMoney(rz.amount)} at a ${fmtMoney(rz.valuation)} valuation.`);
-      if (rz.round === 0 && state.tookUniData) {
-        // the university reads the funding news too
-        const paragraphs = [
-          `Dear ${state.founderName},`,
-          `We read with interest that ${state.companyName} has closed a round of financing. Our congratulations.`,
-          `We have also read our server logs. On a date shortly after your dismissal, your student account copied ${UNI_DATA_TB} terabytes of research datasets belonging to this university.`,
-          `The university is prepared to treat this as a licensing matter rather than a criminal one. Our fee for the license is $${UNI_SETTLEMENT.toLocaleString("en-US")}, payable on receipt.`,
-        ];
-        next.popups = [...next.popups, { kind: "letter", title: "Regarding certain datasets", from: "Office of General Counsel, Halverford University", paragraphs, signoff: "Dean Harold P. Whitcombe sends his regards.", cash: -UNI_SETTLEMENT, text: paragraphs.join(" ") }];
-      }
     }
   }
 
@@ -3086,6 +3267,9 @@ export function tick(state: GameState): GameState {
     next.news = addNews(next, `Objective complete: ${o.text}.${rewardText(r) ? ` Reward: ${rewardText(r)}.` : ""}`);
   }
 
+  // the university closes in on whoever took its GPUs
+  investigationDay(state, next, date);
+
   // monthly bills on the 1st
   if (date.endsWith("-01")) next.cash = next.cash - monthlyCosts(next).total;
 
@@ -3129,16 +3313,15 @@ export function rewardText(r: Reward): string {
 }
 
 const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: boolean })[] = [
-  { id: "place", bootstrap: true, text: "Rent a place for your servers", hint: "Your apartment can't hold a server rack. In Campus, click your apartment and move into a storage unit. Rent starts on the 1st.", reward: {}, done: (s) => hqBuilding(s).type !== "apartment" },
-  { id: "rig", bootstrap: true, text: "Install a rack and some GPUs", hint: "In Campus, click your storage unit, buy a server rack, then buy GPUs. Two is enough to train a small model.", reward: {}, done: (s) => chipCount(s) > 0 },
-  { id: "data", bootstrap: true, text: "Get 1 TB of training data", hint: "Put yourself or Wes on data collection (Campus), or copy your old university's datasets from AI models in Operations.", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
+  { id: "rig", bootstrap: true, text: "Get some GPUs", hint: "You can't afford a server rack. Your campus card opens the university's GPU lab until New Year: Operations, Your old campus card.", reward: {}, done: (s) => chipCount(s) > 0 },
+  { id: "data", bootstrap: true, text: "Get training data", hint: "Copy the university's datasets before your card stops working (Operations), or crawl the web from the Data skill.", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
   { id: "train", text: "Train your first model", hint: "Set up a training run from AI models in Operations.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
   { id: "release", text: "Release a model", hint: "Release it from AI models in Operations. Investors only look at released models.", reward: { hype: 5 }, done: (s) => s.models.some((m) => m.released) },
   { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet under Investors in Operations. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 },
   { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Campus. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
   { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => !isHq(b.type) && b.daysLeft === 0) },
-  { id: "discovery", text: "Research an upgrade", hint: "Research earns points. Spend them on upgrades in the Research tab.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
-  { id: "elite", text: "Hire executive staff", hint: "Some objectives reward an executive, recruiting very rarely finds one, and you can poach from rival labs.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel", "you", "wes"].includes(id)) || s.elites.length > 2 },
+  { id: "discovery", text: "Research an upgrade", hint: "Your people earn skill points. Spend them on upgrades in the Skills tab.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
+  { id: "elite", text: "Hire executive staff", hint: "Some objectives reward an executive, recruiting very rarely finds one, and you can poach from rival labs.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel", "noor", "you", "wes"].includes(id)) || s.elites.length > 2 },
   { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
   { id: "seriesA", text: "Raise a Series A", hint: `Investors want a released model with intelligence ${ROUNDS[1].minIq} or more.`, reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 },
   { id: "align5", text: "Research 3 alignment upgrades", hint: "Put people on alignment research and spend the points in Research.", reward: { trust: 5 }, done: (s) => s.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === "alignment").length >= 3 },

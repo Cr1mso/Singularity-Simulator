@@ -93,13 +93,25 @@ export const ELITES: Elite[] = [
     id: "ivan",
     name: "Ivan Sevinchi",
     origin: "Russia",
-    title: "Prodigy researcher",
+    title: "Founder of Bastion, once chief scientist at OpenIntelligence",
     tags: ["Prodigy", "Night owl", "Secretive"],
-    stats: { intelligence: 10, loyalty: 3, charisma: 3, creativity: 6, morality: 9 },
-    bio: "Sees where the field is going years before anyone else. Quiet, intense, and occasionally alarming.",
-    salary: 25_000,
-    signingBonus: 250_000,
-    availableFrom: "2017-01-01",
+    stats: { intelligence: 10, loyalty: 3, charisma: 3, creativity: 9, morality: 9 },
+    bio: "The best researcher alive. Built OpenIntelligence's models for Stan Allen, voted to fire him, regretted it within the week, and left to build a superintelligence in private. Quiet, intense, and occasionally alarming. Almost impossible to hire.",
+    salary: 60_000,
+    signingBonus: 2_500_000,
+    availableFrom: "9999-12-31", // only by poaching him from Bastion
+  },
+  {
+    id: "noor",
+    name: "Noor Haddad",
+    origin: "Jordan",
+    title: "Research lead",
+    tags: ["Builder", "Night owl", "Blunt"],
+    stats: { intelligence: 9, loyalty: 7, charisma: 4, creativity: 8, morality: 7 },
+    bio: "Read the transformer paper the morning it came out and had it running by dinner. Thinks most of the field is doing it wrong, and is usually right.",
+    salary: 22_000,
+    signingBonus: 200_000,
+    availableFrom: "9999-12-31", // the Silicon Startup's founding team
   },
 
   // ---------- Research ----------

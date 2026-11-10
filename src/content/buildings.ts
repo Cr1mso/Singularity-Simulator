@@ -23,11 +23,11 @@ export interface BuildingDef {
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   apartment: {
     type: "apartment",
-    maxRacks: 0,
+    maxRacks: 1,
     roles: [],
     posts: 0,
     name: "Your apartment",
-    description: "A cold one-bedroom with a desk made from a door. The landlord won't have servers in it, and the rent is due on the 1st either way.",
+    description: "A cold one-bedroom with a desk made from a door. There's room for one server rack where the couch used to be, if you can get one. Rent is due on the 1st.",
     task: null,
     cost: 0,
     buildDays: 0,
@@ -143,7 +143,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
 };
 
 /** Where the company is run from, smallest first. You move up one at a time; only the last can grow into a campus. */
-export const HQ_TIERS: BuildingType[] = ["apartment", "storage", "hq"];
+export const HQ_TIERS: BuildingType[] = ["apartment", "storage", "hq"]; // the storage unit is only in old saves
 
 export function isHq(type: BuildingType): boolean {
   return HQ_TIERS.includes(type);

@@ -39,6 +39,7 @@ export interface StartCondition {
   data?: number; // TB of training data you start with (default 5)
   hype?: number; // 0-100 (default 10)
   placeholderCompany?: string; // you have no company yet: what you're called until you found one ({founder} is your first name)
+  campusCardUntil?: string; // your old university card works until this date: steal GPUs and data before then
 }
 
 /** A letter you open at the start. Cash, if any, arrives when you finish reading it. */
@@ -48,15 +49,16 @@ export interface Letter {
   text: string[]; // paragraphs; {founder} and {company} are filled in
   signoff: string;
   cash?: number;
+  style?: "printed" | "handwritten"; // a typed letter on letterhead, or a handwritten one on parchment
 }
 
 export const STARTS: StartCondition[] = [
   {
     id: "dream",
     name: "$10,000 and a Dream",
-    tagline: "Expelled from your PhD, $5.13 in the bank, and sure you're right.",
+    tagline: "Expelled from your PhD, $5.13 in the bank, and a campus card that works until New Year.",
     difficulty: "Very hard",
-    startDate: "2016-01-04",
+    startDate: "2017-12-04",
     hq: { city: "Pittsburgh", lon: -79.99, lat: 40.44 },
     cash: 5.13,
     unlocked: true,
@@ -71,20 +73,21 @@ export const STARTS: StartCondition[] = [
     placeholderCompany: "{founder} & Wes",
     data: 0,
     hype: 0,
-    firstJob: "rent somewhere to put a server rack (Campus, then click your apartment), buy a rack and a few GPUs, get hold of some training data, and train a model smarter than anything out there. Release it and take it to investors before the rent runs you dry.",
+    campusCardUntil: "2018-01-01",
+    firstJob: "get GPUs and training data. You can't afford them. Your campus card still opens the GPU lab until New Year (Operations, under Your old campus card). Then train a model smarter than anything out there, release it and take it to investors before the rent runs you dry.",
     gpus: 0,
     publicTrust: 0,
     scrutiny: 0,
     companyNameSuggestion: "Dropout Labs",
-    briefingTitle: "January 2016",
+    briefingTitle: "December 2017",
     briefing: [
-      "{founder} has spent the last three semesters in a cold apartment in Pittsburgh, building neural networks on borrowed university GPUs instead of going to class.",
-      "Nobody outside a few labs takes AI seriously yet. Moodol's lab is about to beat the world at Go. A new nonprofit called OpenIntelligence opened its doors last month. The transformer hasn't been invented.",
-      "Wes Kaminski, your old roommate and the smartest person you know, has agreed to work for a fifth of a company that doesn't exist yet. You have no GPUs, no data, no office and $1,000 of rent due every month.",
+      "In June, a team at Moodol published a paper called \"Attention Is All You Need.\" {founder} read it twice, stopped going to class, and hasn't been back since. Something big is coming, and you want to be on the ground floor.",
+      "The university has noticed. It has also stopped paying for your apartment in Pittsburgh, which now costs you $1,000 a month.",
+      "Wes Kaminski, your old roommate and the smartest person you know, has agreed to work for a fifth of a company that doesn't exist yet. You have no GPUs and no data. The university's GPU lab has plenty of both, and your campus card works until New Year.",
       "Your bank balance is $5.13. There are two letters on the doormat.",
     ],
-    strengths: ["You are an executive yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for stock", "Nobody is watching you yet"],
-    weaknesses: ["$10,000 to your name", "No company, no GPUs, no data", "Rent is due on the 1st"],
+    strengths: ["You are an executive yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for stock", "A campus card that still opens the GPU lab"],
+    weaknesses: ["$10,000 to your name", "No company, no GPUs, no data", "Anything you take, someone will come looking for"],
     letters: [
       {
         from: "Office of the Dean, Halverford University School of Engineering",
@@ -92,22 +95,24 @@ export const STARTS: StartCondition[] = [
         text: [
           "Dear {founder},",
           "It is my duty to inform you that, effective immediately, you are dismissed from the doctoral program in Machine Learning.",
-          "Over the past three semesters you have attended none of your required courses, missed two qualifying examinations and submitted no papers. Your advisor reports that he has not seen you since March, except once, at three in the morning, in the GPU lab, which you are not authorized to use.",
-          "Your stipend ends today. Please return your keycard to the front office. The department wishes you well in whatever it is you think you are doing.",
+          "Since June you have attended none of your required courses, missed your qualifying examination and submitted no papers. Your advisor reports that he has not seen you since the summer, except once, at three in the morning, in the GPU lab, which you are not authorized to use.",
+          "Your stipend and university housing end today. Your campus card will be deactivated on the first of January. Please return it to the front office before then. The department wishes you well in whatever it is you think you are doing.",
         ],
-        signoff: "Dean Harold P. Whitcombe",
+        signoff: "Harold P. Whitcombe, Dean of Engineering",
+        style: "printed",
       },
       {
         from: "Grampa",
         title: "A letter from home",
         text: [
           "Dear {founder},",
-          "Your mother told me about the university. I won't pretend I understand artificial intelligence. I still don't know how to work the remote she bought me.",
+          "I got your letter. You asked me for money to start a company, and I've been chewing on it all week. I won't pretend I understand artificial intelligence. I still don't know how to work the remote your mother bought me.",
           "But I remember you at nine years old, taking apart my radio on the kitchen table and putting it back together so it picked up stations from three states away. You were right then, and I have a feeling you're right now.",
           "Enclosed is a check for $10,000. Use this money to pursue your dreams.",
         ],
         signoff: "Love, Grampa",
         cash: 10_000,
+        style: "handwritten",
       },
     ],
   },
@@ -125,9 +130,9 @@ export const STARTS: StartCondition[] = [
     land: 2,
     buildings: ["hq"],
     team: { ml: [1], data: [1], training: [1], alignment: [1] },
-    elites: ["ivan", "daniel"],
-    positions: { ivan: "chief_scientist", daniel: "president" },
-    work: { ivan: "ml", daniel: "recruiting" },
+    elites: ["noor", "daniel"],
+    positions: { noor: "chief_scientist", daniel: "president" },
+    work: { noor: "ml", daniel: "recruiting" },
     gpus: 16,
     publicTrust: 50,
     scrutiny: 0,
