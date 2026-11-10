@@ -112,7 +112,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
     }
     if (game.objectivesDone.length > p.objectivesDone.length) playSfx("objective");
     if (game.gameOver && !p.gameOver) playSfx(game.gameOver.won ? "discovery-legendary" : "incident");
-    if (game.fundingStage > p.fundingStage) playSfx("funding");
+    if (game.fundingStage > p.fundingStage || game.raised.length > p.raised.length) playSfx("funding");
     if (game.models.length > p.models.length) playSfx("training");
     const released = (s: GameState) => s.models.filter((m) => m.released).length;
     if (released(game) > released(p)) playSfx("release");
@@ -208,7 +208,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
           Skills
         </button>
         <button id="tab-ops" className={`viewtab ${view.kind === "ops" ? "is-active" : ""}`} onClick={() => setView({ kind: "ops" })}>
-          Operations{game.campaign || game.training ? " ●" : ""}
+          Operations{game.campaigns.length || game.training ? " ●" : ""}
         </button>
         {rival && <span className="viewtab-crumb">Visiting {rival.name}</span>}
         <button id="objectives" className="objective" title={objective?.hint} aria-expanded={objectivesOpen} onClick={() => setObjectivesOpen((o) => !o)}>

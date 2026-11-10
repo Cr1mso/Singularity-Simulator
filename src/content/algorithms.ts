@@ -21,7 +21,7 @@ export type Gate =
   | { kind: "incident" } // one of your models has had a public incident
   | { kind: "building"; type: BuildingType } // you own one of these buildings
   | { kind: "staff"; task: TaskId; n: number } // this many people work on this task
-  | { kind: "rounds"; n: number } // you've raised this many funding rounds
+  | { kind: "rounds"; n: number } // you've raised money from investors this many times
   | { kind: "agent" }; // you have a spy inside a rival lab
 
 /** One small tree on a skill's page. */
@@ -59,9 +59,15 @@ export interface Algorithm {
   defense?: number; // share of sabotage blocked on top of your security team
   counterintel?: number; // added chance each month of catching a rival spy
   recon?: number; // added chance your spies succeed and stay hidden
-  hypeMult?: number; // multiplies hype from PR
+  hypeMult?: number; // multiplies hype from campaigns, releases and public relations
   demandAll?: number; // multiplies demand for every model you serve
-  controversyShield?: number; // multiplies controversy from incidents
+  approvalShield?: number; // multiplies approval lost to incidents
+  approvalBase?: number; // points added to where approval settles (50)
+  campaignPower?: number; // added to how hard hype, image and ad campaigns push
+  smearPower?: number; // added to how hard your smear campaigns hit
+  smearStealth?: number; // taken off the chance a smear campaign is traced back to you
+  recruitEventBonus?: number; // added chance a recruiting event finds talent
+  fundEventMult?: number; // multiplies what a fundraising event raises
   deskMult?: number; // multiplies desks in campus buildings
   rackBonus?: number; // extra server racks in buildings that hold two or more
   buildSpeed?: number; // construction goes this many times faster
@@ -75,7 +81,7 @@ export interface Algorithm {
   bribeShield?: number; // multiplies what a failed bribe costs you
   poachBonus?: number; // added chance a poaching attempt lands someone
   sabotagePower?: number; // multiplies what sabotaging a rival does; any of it lets you try
-  unlock?: string; // a building tier ("ml_lab:2") or a data center ("farm:small") it lets you build
+  unlock?: string; // a building tier ("ml_lab:2"), a data center ("farm:small") it lets you build, or a marketing operation ("op:hype")
   starting?: boolean; // every lab starts with it
   year: number; // when it happened in the real world (after 2026: theoretical); sets the price
   cost: number; // research points
@@ -116,8 +122,11 @@ export const BRANCHES: Branch[] = [
   { id: "defense", field: "security", row: 0, name: "Cyber defense" },
   { id: "counterintel", field: "security", row: 1, name: "Counterintelligence" },
   { id: "weights", field: "security", row: 2, name: "Weight security", gate: { kind: "frontier" }, why: "Nobody steals the second-best weights. Once yours are the best, they're a target." },
-  { id: "brand", field: "marketing", row: 0, name: "Brand" },
-  { id: "reach", field: "marketing", row: 1, name: "Reach" },
+  { id: "brand", field: "marketing", row: 0, name: "Hype" },
+  { id: "smear", field: "marketing", row: 0, name: "Smear campaigns" },
+  { id: "image", field: "marketing", row: 1, name: "Image" },
+  { id: "reach", field: "marketing", row: 1, name: "Advertising" },
+  { id: "events", field: "marketing", row: 2, name: "Events" },
   { id: "crisis", field: "marketing", row: 2, name: "Crisis communications", gate: { kind: "incident" }, why: "Nobody builds a crisis team before their first crisis." },
   { id: "space", field: "buildings", row: 0, name: "Office space" },
   { id: "researchbldg", field: "buildings", row: 0, name: "Research buildings" },
@@ -327,20 +336,40 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "enclaves", parent: "weightsec", year: 2025, name: "Secure enclaves", defense: 0.1, description: "Weights only ever decrypted inside sealed hardware." },
   ],
   brand: [
-    { id: "brand1", family: "brand", year: 2017, name: "Launch events I", hypeMult: 1.3, description: "A stage, a demo and a founder in a black sweater." },
+    { id: "hypecamp", year: 2017, name: "Hype campaigns", unlock: "op:hype", description: "Billboards, demos and a very confident keynote. Run month-long hype campaigns from Operations." },
+    { id: "brand1", parent: "hypecamp", family: "brand", year: 2017, name: "Launch events I", hypeMult: 1.3, description: "A stage, a demo and a founder in a black sweater." },
     { id: "brand2", parent: "brand1", family: "brand", year: 2020, name: "Launch events II", hypeMult: 1.6, description: "Livestreams that millions watch, and a waitlist people brag about." },
     { id: "brand3", parent: "brand2", family: "brand", year: 2024, name: "Household name", hypeMult: 2.2, description: "Your logo is the word people use for AI." },
-    { id: "influencer", parent: "brand1", year: 2021, name: "Influencer program", hypeMult: 1.15, description: "Early access for the people everyone follows." },
+    { id: "influencer", parent: "hypecamp", year: 2021, name: "Influencer program", hypeMult: 1.15, description: "Early access for the people everyone follows." },
+  ],
+  smear: [
+    { id: "smear1", requires: ["hypecamp"], year: 2018, name: "Smear campaigns", unlock: "op:smear", description: "Amplify the worst stories about a rival lab. Their hype and approval fall; if they work out it was you, they come after you." },
+    { id: "oppo", parent: "smear1", year: 2019, name: "Opposition research", smearPower: 0.4, description: "Every rival's old tweets, lawsuits and lab accidents, in one folder." },
+    { id: "astroturf", parent: "oppo", year: 2022, name: "Astroturfing", smearStealth: 0.1, smearPower: 0.3, description: "Grassroots outrage, paid for by nobody anyone can find." },
+    { id: "cutouts", parent: "smear1", year: 2020, name: "Cutout agencies", smearStealth: 0.1, description: "The stories come from a firm that has never heard of you." },
+  ],
+  image: [
+    { id: "imagecamp", year: 2017, name: "Image campaigns", unlock: "op:image", description: "Safety reports, open audits and a lot of listening. Run month-long image campaigns that raise approval." },
+    { id: "community", parent: "imagecamp", year: 2019, name: "Community programs", approvalBase: 3, description: "Free AI for schools and charities, with your name on the banner." },
+    { id: "transparency", parent: "community", year: 2023, name: "Transparency reports", approvalBase: 4, description: "Publish what your models get wrong before anyone else can." },
+    { id: "storytelling", parent: "imagecamp", year: 2021, name: "Brand storytelling", campaignPower: 0.25, description: "Every campaign tells one story, and people remember it." },
   ],
   reach: [
-    { id: "reach1", family: "reach", year: 2018, name: "Search ads", demandAll: 1.08, description: "Show up first when people look for AI." },
+    { id: "adcamp", year: 2017, name: "Ad campaigns", unlock: "op:ad", description: "Buy attention for one model. Run month-long advertising campaigns that bring it more users." },
+    { id: "reach1", parent: "adcamp", family: "reach", year: 2018, name: "Search ads", demandAll: 1.08, description: "Show up first when people look for AI." },
     { id: "reach2", parent: "reach1", family: "reach", year: 2021, name: "Referral program", demandAll: 1.18, description: "Users bring their friends, and their friends bring theirs." },
     { id: "reach3", parent: "reach2", family: "reach", year: 2024, name: "Distribution deals", demandAll: 1.35, description: "Your model comes built into phones, browsers and office software." },
   ],
+  events: [
+    { id: "fundevents", year: 2017, name: "Fundraising events", unlock: "op:fund", description: "Dinners where angels sometimes write a check. Sell a little of the company at what hype says it's worth." },
+    { id: "recruitevents", parent: "fundevents", year: 2017, name: "Recruiting events", unlock: "op:recruit", description: "Parties for the best people in the field. Sometimes talent wants to talk afterwards." },
+    { id: "careerfairs", parent: "recruitevents", year: 2020, name: "Career fairs", recruitEventBonus: 0.15, description: "A booth at every conference, and a bigger one than anyone else's." },
+    { id: "demoday", parent: "fundevents", year: 2019, name: "Demo days", fundEventMult: 1.5, description: "A room full of investors who all want in before the others." },
+  ],
   crisis: [
-    { id: "crisis1", family: "crisis", year: 2018, name: "Crisis playbook", controversyShield: 0.8, description: "A plan for the day a model says something terrible." },
-    { id: "crisis2", parent: "crisis1", family: "crisis", year: 2022, name: "Rapid response team", controversyShield: 0.6, description: "A statement out within the hour, every time." },
-    { id: "crisis3", parent: "crisis2", family: "crisis", year: 2025, name: "Narrative control", controversyShield: 0.4, description: "By the time a story breaks, the story is already about something else." },
+    { id: "crisis1", family: "crisis", year: 2018, name: "Crisis playbook", approvalShield: 0.8, description: "A plan for the day a model says something terrible." },
+    { id: "crisis2", parent: "crisis1", family: "crisis", year: 2022, name: "Rapid response team", approvalShield: 0.6, description: "A statement out within the hour, every time." },
+    { id: "crisis3", parent: "crisis2", family: "crisis", year: 2025, name: "Narrative control", approvalShield: 0.4, description: "By the time a story breaks, the story is already about something else." },
   ],
   space: [
     { id: "space1", family: "space", year: 2017, name: "Open-plan offices", deskMult: 1.25, description: "Take down the walls. Everyone fits, nobody can hear themselves think." },

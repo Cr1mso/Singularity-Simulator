@@ -66,7 +66,7 @@ Suggested extra losses (pick any you like):
 ## 3. Resources and stats
 
 ### 3.1 Money
-- **Sources:** product revenue, funding rounds (pre-IPO), loans, IPO and secondary share sales, government contracts, licensing deals.
+- **Sources:** product revenue (the main one), fundraising events run by marketing, funding rounds (switched off for now, see 3.5), loans, IPO and secondary share sales, government contracts, licensing deals.
 - **Spending:** salaries, GPUs/cloud compute, data, marketing, lobbying, bribes, legal fees, security, loan interest.
 - **Debt:** loan size is capped by your valuation. Interest rises with risk. Missed payments lead to bankruptcy.
 
@@ -103,13 +103,15 @@ Every model you train has:
 
 Training a new model: choose size (compute budget), duration (weeks or months), and a safety budget percentage. Higher safety budget = slower capability but better alignment.
 
-### 3.5 Reputation stats
-- **Public Trust:** affects revenue, hiring and how the government treats you.
-- **Hype:** affects stock price and funding. Driven by launches and marketing. Decays over time.
-- **Government Scrutiny:** 0–100. See section 5.
+### 3.5 Reputation stats and marketing
+- **Approval rating:** how much the public likes you. 50% is average, about 70% is well liked, about 30% disliked, and it drifts back toward 50% (higher with Image skills). Higher approval means fewer government checks, more talent finding you, easier poaching from rivals, and better prices from investors. Lower approval makes it easier for rival labs to lure your talent away (loyal talent stays more often; a poach is only ever a chance). Incidents, scandals and getting caught lower it; image campaigns, helpful models and some objectives raise it.
+- **Hype:** brings new users to your models and raises your valuation. It comes naturally from releasing a model clearly better than everyone else's, and artificially from hype campaigns. It fades, about half in three months.
+- **Government Scrutiny:** 0–100. See section 5. Low approval keeps it rising.
+- **Marketing operations** (the Marketing Center; each opens with a Marketing skill): hype campaigns (more hype, a little less approval), image campaigns (more approval, less scrutiny), advertising campaigns (more users for one model), smear campaigns (a rival's hype and approval fall; if they trace it back to you, your approval falls and they target you for six months), fundraising events (sell 3% of the company at its valuation) and recruiting events (a chance at talent). Campaigns run a month and are attempts: how well each lands is rolled when it starts.
+- **Funding rounds** (seed, Series A and on) are switched off for now (`FUNDING_ROUNDS_ON`), because they made early money too easy. The code stays so they can come back, perhaps as a Marketing skill. A start from nothing still gets one angel check, when it releases a model smarter than anything out there.
 
 ### 3.6 Stock price and valuation
-- Pre-IPO: a **valuation** set during funding rounds.
+- Pre-IPO: a **valuation** from your best released model or a year of revenue, whichever is bigger, times hype and approval.
 - Post-IPO: a **stock price** that updates daily, with big moves at quarterly earnings.
 - Driven by: revenue and growth, your best public model vs. competitors' best public models, the size of the AI economy, hype, and scandals.
 - Valuation sets your **loan limit** and how much cash you get from selling shares.

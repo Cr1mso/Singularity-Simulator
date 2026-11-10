@@ -74,27 +74,39 @@ import {
 } from "../../engine/game";
 import {
   AGENT_COST,
-  campaignCost,
-  FUND_EVENT_COST,
-  fundEventChance,
-  fundEventDeal,
-  hostFundEvent,
-  hostRecruitEvent,
   moleCatchChance,
   agentCatchChance,
   pctText,
   plantAgent,
   recallAgent,
+  spyChance,
+  visibleRivals,
+  whyNotPlantAgent,
+  type GameState,
+} from "../../engine/game";
+import {
+  CAMPAIGNS,
+  campaignCost,
+  campaignLanding,
+  companyValuation,
+  fundEventChance,
+  fundEventCost,
+  fundEventDeal,
+  hostFundEvent,
+  hostRecruitEvent,
   RECRUIT_EVENT_COST,
   recruitEventChance,
-  spyChance,
+  restingApproval,
+  rivalRep,
+  smearCaughtChance,
+  smearCost,
+  smearRival,
   startCampaign,
-  visibleRivals,
   whyNotCampaign,
   whyNotFundEvent,
-  whyNotPlantAgent,
   whyNotRecruitEvent,
-  type GameState,
+  whyNotSmear,
+  type CampaignKind,
 } from "../../engine/game";
 import { longDate, money } from "../format";
 import { DATA_SOURCES, dataSourceCost, dataSourceTb, getData, whyNotGetData } from "../../engine/game";
@@ -115,16 +127,14 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
   ["ai-models", "AI models", () => true],
   ["get-data", "Get data", () => true],
   ["investors", "Investors", () => true],
-  ["public-relations", "Public relations", (g) => fieldOpen(g, "marketing")],
-  ["events", "Events", (g) => recruitingOpen(g) || fieldOpen(g, "finance")],
+  ["marketing", "Marketing", (g) => fieldOpen(g, "marketing")],
   ["spies", "Spies", (g) => fieldOpen(g, "recon")],
 ];
 
-/** Things you can do that aren't someone's daily job: models, investors, campaigns, events and spying. */
+/** Things you can do that aren't someone's daily job: models, investors, marketing and spying. */
 export function OperationsView({ game, update, onOpenModels }: Props) {
   const best = bestModel(game);
   const dataRate = rates(game).data;
-  const c = game.campaign;
   const [open, setOpen] = useState<"train" | "deploy" | null>(null);
   const run = game.training;
   const released = game.models.filter((m) => m.released).length;
@@ -134,7 +144,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
     <div className="panelview">
       <header className="hq-head">
         <div>
-          <p className="eyebrow">Models, investors, public relations and spies</p>
+          <p className="eyebrow">Models, investors, marketing and spies</p>
           <h2>Operations</h2>
         </div>
         <nav className="ops-jump" aria-label="Sections">
@@ -194,64 +204,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
 
       <InvestorsSection game={game} update={update} />
 
-      {fieldOpen(game, "marketing") && (
-      <section className="side-card" id="public-relations">
-        <h3>Public relations</h3>
-        <dl className="stat-grid">
-          <div title="How much buzz there is about you, 0 to 100. It raises what investors pay and how many people try your models.">
-            <dt>Hype</dt>
-            <dd>{Math.round(game.hype)}</dd>
-          </div>
-          <div title="How angry the public is with you, 0 to 100. It makes investors pay less, and high controversy draws government scrutiny. Weak models barely move it; models that help people bring it down.">
-            <dt>Controversy</dt>
-            <dd>{Math.round(game.controversy)}</dd>
-          </div>
-          <div title="How closely the government is watching you, 0 to 100.">
-            <dt>Government scrutiny</dt>
-            <dd>{Math.round(game.scrutiny)}</dd>
-          </div>
-        </dl>
-        <h4 className="sub-head">Campaigns</h4>
-        <TalentSlot game={game} update={update} task="pr" label="public relations" />
-        <p className="muted small">A month-long push. More people on public relations make it work harder.</p>
-        {c ? (
-          <p>
-            Your <strong>{c.kind === "calm" ? "damage-control" : c.kind}</strong> campaign has {c.daysLeft} days left.
-          </p>
-        ) : (
-          <div className="op-row">
-            <Action id="campaign-hype" why={whyNotCampaign(game, "hype")} onClick={() => update((g) => startCampaign(g, "hype"))} label={`Hype campaign · ${money(campaignCost(game, "hype"))}`}>
-              Raises hype, which raises what investors pay and how many people try your models.
-            </Action>
-            <Action id="campaign-calm" why={whyNotCampaign(game, "calm")} onClick={() => update((g) => startCampaign(g, "calm"))} label={`Damage control · ${money(campaignCost(game, "calm"))}`}>
-              Brings controversy down and calms government scrutiny.
-            </Action>
-          </div>
-        )}
-      </section>
-
-      )}
-
-      {(recruitingOpen(game) || fieldOpen(game, "finance")) && (
-      <section className="side-card" id="events">
-        <h3>Events</h3>
-        {recruitingOpen(game) && <TalentSlot game={game} update={update} task="recruiting" />}
-        {fieldOpen(game, "finance") && <TalentSlot game={game} update={update} task="fundraising" />}
-        <div className="op-row">
-          {recruitingOpen(game) && (
-          <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
-            {pctText(recruitEventChance(game))} chance some talent wants to talk afterwards. Better with recruiters and hype. Once a month.
-          </Action>
-          )}
-          {fieldOpen(game, "finance") && (
-          <Action id="event-fund" why={whyNotFundEvent(game)} onClick={() => update(hostFundEvent)} label={`Investor dinner · ${money(FUND_EVENT_COST)}`}>
-            {pctText(fundEventChance(game))} chance angels put in about {money(fundEventDeal(game).amount)} for 3% of the company. Better with fundraisers and hype. Every two
-            months.
-          </Action>
-          )}
-        </div>
-      </section>
-      )}
+      {fieldOpen(game, "marketing") && <MarketingSection game={game} update={update} />}
 
       {fieldOpen(game, "recon") && (
       <section className="side-card" id="spies">
@@ -415,7 +368,7 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
       </p>
       <p className="small">
         <strong>{Math.round(inv.progress)}%</strong> of the way to you · about {investigationPace(game).toFixed(2)} points a day{watching ? ", half speed while you're watching them" : ""}. The more
-        attention your company gets (hype, controversy, scrutiny), the faster they go.
+        attention your company gets (hype, scrutiny, and approval far from average), the faster they go.
       </p>
       <Meter value={inv.progress} danger />
       <h4 className="sub-head">Only talent can do this</h4>
@@ -594,5 +547,107 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
         </div>
       </section>
     </div>
+  );
+}
+
+/** The Marketing Center's work: hype and approval, campaigns, smears against rival labs, and events. */
+function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
+  const released = game.models.filter((m) => m.released && m.serving > 0);
+  const [adModel, setAdModel] = useState<number | null>(null);
+  const adPick = released.some((m) => m.id === adModel) ? adModel! : released[0]?.id ?? -1;
+  const rivals = visibleRivals(game);
+  const [target, setTarget] = useState<string | null>(null);
+  const smearPick = rivals.some((r) => r.id === target) ? target! : rivals[0]?.id ?? "";
+  const grudges = rivals.filter((r) => (game.rivalGrudge[r.id] ?? "") > game.date);
+  const fund = fundEventDeal(game);
+  const campaign = (kind: CampaignKind) => {
+    const running = game.campaigns.find((c) => c.kind === kind);
+    if (running)
+      return (
+        <div className="op-action" key={kind}>
+          <strong className="small">{CAMPAIGNS[kind].name}{running.modelId !== undefined ? ` for ${game.models.find((m) => m.id === running.modelId)?.name ?? "a model"}` : ""}</strong>
+          <span className="muted small">{running.daysLeft} days left, and it's {campaignLanding(running)}.</span>
+          <Meter value={running.days - running.daysLeft} max={running.days} />
+        </div>
+      );
+    const modelId = kind === "ad" ? adPick : undefined;
+    return (
+      <div className="op-action" key={kind}>
+        {kind === "ad" && released.length > 1 && (
+          <select className="assign-select" aria-label="Model to advertise" value={adPick} onChange={(e) => setAdModel(Number(e.target.value))}>
+            {released.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
+            ))}
+          </select>
+        )}
+        <Action id={`campaign-${kind}`} why={whyNotCampaign(game, kind, modelId)} onClick={() => update((g) => startCampaign(g, kind, modelId))} label={`${CAMPAIGNS[kind].name} · ${money(campaignCost(game, kind))}`}>
+          {CAMPAIGNS[kind].description}
+        </Action>
+      </div>
+    );
+  };
+  return (
+    <section className="side-card" id="marketing">
+      <h3>Marketing</h3>
+      <dl className="stat-grid compact">
+        <div title="How much buzz there is about you, 0 to 100. More people try your models, and investors think you're worth more. It fades unless releases, campaigns or public relations keep it up.">
+          <dt>Hype</dt>
+          <dd>{Math.round(game.hype)}</dd>
+        </div>
+        <div title="How much the public likes you. 50% is average. Higher means fewer government checks, more talent wanting to join, easier poaching and better prices from investors. Lower means rivals find your people easier to lure away.">
+          <dt>Approval</dt>
+          <dd className={game.approval < 35 ? "bad" : game.approval >= 60 ? "good" : undefined}>{Math.round(game.approval)}%</dd>
+        </div>
+        <div title="How closely the government is watching you, 0 to 100. Low approval raises it.">
+          <dt>Scrutiny</dt>
+          <dd>{Math.round(game.scrutiny)}</dd>
+        </div>
+        <div title="What investors think you're worth: your best released model or your revenue, whichever is bigger, times hype and approval.">
+          <dt>Valuation</dt>
+          <dd>{money(companyValuation(game))}</dd>
+        </div>
+      </dl>
+      <p className="muted small">
+        Hype brings new users and raises your valuation. Releasing a model clearly better than everyone else's builds it best. Approval drifts back toward{" "}
+        {Math.round(restingApproval(game))}% on its own.
+      </p>
+
+      <h4 className="sub-head">Campaigns</h4>
+      <TalentSlot game={game} update={update} task="pr" label="public relations" />
+      <p className="muted small">Each runs for a month, one of each kind at a time. Not every campaign lands; more people on public relations push harder.</p>
+      <div className="op-row">{(["hype", "image", "ad"] as CampaignKind[]).map(campaign)}</div>
+
+      <h4 className="sub-head">Smear campaigns</h4>
+      <p className="muted small">
+        Amplify the worst stories about a rival lab: their hype and approval fall, so fewer people use their models, and the lab closest to superintelligence loses a few days.
+        {` ${pctText(smearCaughtChance(game))}`} chance it's traced back to you, and then they come after you.
+      </p>
+      {grudges.length > 0 && <p className="why small">{grudges.map((r) => r.name).join(" and ")} {grudges.length === 1 ? "knows" : "know"} what you did, and {grudges.length === 1 ? "is" : "are"} out to get you.</p>}
+      <div className="op-row">
+        <div className="op-action">
+          {rivals.length > 1 && (
+            <select className="assign-select" aria-label="Rival lab to smear" value={smearPick} onChange={(e) => setTarget(e.target.value)}>
+              {rivals.map((r) => (
+                <option key={r.id} value={r.id}>{r.name}{rivalRep(game, r.id).hype < -1 ? ` (hype ${Math.round(rivalRep(game, r.id).hype)})` : ""}</option>
+              ))}
+            </select>
+          )}
+          <Action id="smear" why={smearPick ? whyNotSmear(game, smearPick) : "No rival labs yet."} onClick={() => update((g) => smearRival(g, smearPick))} label={`Smear ${rivals.find((r) => r.id === smearPick)?.name ?? "a rival"} · ${money(smearCost(game))}`} />
+        </div>
+      </div>
+
+      <h4 className="sub-head">Events</h4>
+      <TalentSlot game={game} update={update} task="fundraising" />
+      {recruitingOpen(game) && <TalentSlot game={game} update={update} task="recruiting" />}
+      <div className="op-row">
+        <Action id="event-fund" why={whyNotFundEvent(game)} onClick={() => update(hostFundEvent)} label={`Fundraising event · ${money(fundEventCost(game))}`}>
+          {pctText(fundEventChance(game))} chance investors put in about {money(fund.amount)} for {pctText(fund.stake)} of the company. Better with fundraisers, hype and approval.
+          Every two months.
+        </Action>
+        <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
+          {pctText(recruitEventChance(game))} chance some talent wants to talk afterwards. Better with recruiters, hype and approval. Once a month.
+        </Action>
+      </div>
+    </section>
   );
 }

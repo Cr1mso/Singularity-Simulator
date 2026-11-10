@@ -232,7 +232,7 @@ function gateShort(gate: Gate): string {
     case "staff":
       return `${gate.n} people on ${TASK_WORDS[gate.task] ?? gate.task}`;
     case "rounds":
-      return `Raise ${gate.n} rounds`;
+      return `Raise money ${gate.n} times`;
     case "agent":
       return "A spy at a rival";
   }

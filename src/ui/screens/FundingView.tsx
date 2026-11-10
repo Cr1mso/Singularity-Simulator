@@ -17,6 +17,9 @@ import { iqText,
   whyNotIpo,
   roundNeed,
   incorporate,
+  companyValuation,
+  FUNDING_ROUNDS_ON,
+  totalRaised,
   whyNotIncorporate,
   type GameState,
   type Owner,
@@ -35,7 +38,15 @@ export function InvestorsSection({ game, update }: Props) {
   const [open, setOpen] = useState(false);
   const offer = currentOffer(game);
   const next = ROUNDS[game.fundingStage];
-  const status = game.raising
+  const status = !FUNDING_ROUNDS_ON
+    ? game.ipo
+      ? `Going public in ${Math.ceil(game.ipo.daysLeft)} days.`
+      : !("blocked" in offer)
+        ? `An angel investor offers ${money(offer.amount)}.`
+        : game.isPublic
+          ? "You're a public company."
+          : `Investors value you at ${money(companyValuation(game))}. Raise money at fundraising events (Marketing).`
+    : game.raising
     ? `${ROUNDS[game.raising.round].name} closing: ${money(game.raising.amount)} arrives in ${Math.ceil(game.raising.daysLeft)} days.`
     : game.ipo
       ? `Going public in ${Math.ceil(game.ipo.daysLeft)} days.`
@@ -56,6 +67,7 @@ export function InvestorsSection({ game, update }: Props) {
             {status} You own {pctText(founderStake(game))}{game.raised.length ? `, and have raised ${money(game.raised.reduce((n, r) => n + r.amount, 0))}` : ""}.
           </span>
           {!("blocked" in offer) && !game.raising && <span className="good small">An offer is waiting.</span>}
+          {!game.incorporated && "blocked" in offer && <span className="muted small">You haven't founded a company yet.</span>}
         </div>
       </div>
       {open && <InvestorsWindow game={game} update={update} onClose={() => setOpen(false)} />}
@@ -63,9 +75,10 @@ export function InvestorsSection({ game, update }: Props) {
   );
 }
 
-/** Close to going public: after a Series B, or once you've started. */
+/** Close to going public: after a Series B (or with rounds off, a couple of million raised or earned), or once you've started. */
 function nearIpo(game: GameState): boolean {
-  return game.isPublic || !!game.ipo || game.fundingStage >= 2;
+  if (game.isPublic || game.ipo) return true;
+  return FUNDING_ROUNDS_ON ? game.fundingStage >= 2 : totalRaised(game) >= 2_000_000 || game.revenueToday * 30 >= 250_000;
 }
 
 /** Everything about investment: the next round, who owns what and, later, going public. */
@@ -88,7 +101,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
         </header>
       <div className="pv-grid">
         <section className="side-card">
-          <h3>{game.raising ? `${ROUNDS[game.raising.round].name} closing` : next ? next.name : "All rounds raised"}</h3>
+          <h3>{!FUNDING_ROUNDS_ON ? ("blocked" in offer ? "Investment" : "Angel investor") : game.raising ? `${ROUNDS[game.raising.round].name} closing` : next ? next.name : "All rounds raised"}</h3>
           <TalentSlot game={game} update={update} task="fundraising" />
           {game.raising ? (
             <>
@@ -101,29 +114,26 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
               <p className="muted small">Due diligence: {Math.ceil(game.raising.daysLeft)} days until the money arrives.</p>
             </>
           ) : "blocked" in offer ? (
-            <p className="muted">{offer.blocked}</p>
+            <>
+              <p className="muted">{offer.blocked}</p>
+              {!FUNDING_ROUNDS_ON && (
+                <p className="small">
+                  Investors value {game.incorporated ? game.companyName : "what you're building"} at <strong>{money(companyValuation(game))}</strong>: your best released model or a
+                  year of revenue, whichever says more, times hype and approval.
+                </p>
+              )}
+              {!game.incorporated && <FoundCompany game={game} update={update} name={name} setName={setName} />}
+            </>
           ) : (
             <>
               <p>
                 Investors offer <strong>{money(offer.amount)}</strong> for {Math.round(offer.stake * 100)}% of {game.incorporated ? game.companyName : "your company"}, valuing it at{" "}
                 {money(offer.valuation)}.
               </p>
-              {!game.incorporated && (
-                <div className="found-co">
-                  <label htmlFor="new-company-name" className="small">
-                    Investors can't wire money to two people in a storage unit. It's time to found a company. What is it called?
-                  </label>
-                  <div className="btn-row">
-                    <input id="new-company-name" value={name} maxLength={40} autoComplete="off" placeholder="e.g. Dropout Labs" onChange={(e) => setName(e.target.value)} />
-                    <button id="found-company" className="hq-btn" disabled={!!whyNotIncorporate(game, name)} onClick={() => update((g) => incorporate(g, name))}>
-                      Found the company
-                    </button>
-                  </div>
-                </div>
-              )}
-              <p className="muted small">The offer grows with your best released model's intelligence, hype and your fundraisers' skill. You can wait for a better one.</p>
+              {!game.incorporated && <FoundCompany game={game} update={update} name={name} setName={setName} />}
+              {offer.round >= 0 && <p className="muted small">The offer grows with your best released model's intelligence, hype and your fundraisers' skill. You can wait for a better one.</p>}
               <button id="accept-offer" className="hq-btn" disabled={!!whyNotAcceptOffer(game)} onClick={() => update(acceptOffer)}>
-                Sign the term sheet
+                {offer.round >= 0 ? "Sign the term sheet" : "Take the check"}
               </button>
               {whyNotAcceptOffer(game) && <span className="why small">{whyNotAcceptOffer(game)}</span>}
             </>
@@ -151,7 +161,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
               ))}
           </ul>
           <p className="muted small">
-            Talent takes stock from the pool when they join. Funding rounds and the IPO issue new shares, so everyone's slice shrinks. Total raised:{" "}
+            Talent takes stock from the pool when they join. Investors and the IPO get new shares, so everyone's slice shrinks. Total raised:{" "}
             {money(total)}. Best released intelligence: {best ? iqText(best.score) : "none"}.
           </p>
           <button id="grow-pool" className="hq-btn ghost" disabled={!!whyNotGrowPool(game)} onClick={() => update(growPool)}>
@@ -196,6 +206,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
         </section>
         )}
 
+        {FUNDING_ROUNDS_ON && (
         <section className="side-card pv-wide">
           <h3>Rounds</h3>
           <ol className="rounds">
@@ -215,8 +226,26 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
             })}
           </ol>
         </section>
+        )}
       </div>
       </section>
+    </div>
+  );
+}
+
+/** Name your company: investors need something to put their money into. */
+function FoundCompany({ game, update, name, setName }: Props & { name: string; setName: (n: string) => void }) {
+  return (
+    <div className="found-co">
+      <label htmlFor="new-company-name" className="small">
+        Investors can't wire money to two people in a storage unit. It's time to found a company. What is it called?
+      </label>
+      <div className="btn-row">
+        <input id="new-company-name" value={name} maxLength={40} autoComplete="off" placeholder="e.g. Dropout Labs" onChange={(e) => setName(e.target.value)} />
+        <button id="found-company" className="hq-btn" disabled={!!whyNotIncorporate(game, name)} onClick={() => update((g) => incorporate(g, name))}>
+          Found the company
+        </button>
+      </div>
     </div>
   );
 }

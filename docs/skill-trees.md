@@ -82,8 +82,13 @@ Company expansion no longer seals building tiers behind owning the building. Ins
 
 ### Marketing
 
-- **Lane 1, open from the start:** Launch events I → (Launch events II → Household name; Influencer program)
-- **Lane 2, open from the start:** Search ads → Referral program → Distribution deals
+Revision 3 (marketing rework): every branch now starts with the skill that lets the Marketing Center run an operation, and the skills after it make that operation better. See "Marketing" further down.
+
+- **Lane 1, open from the start:** Hype campaigns → (Launch events I → Launch events II → Household name; Influencer program)
+- **Lane 1, opens after Hype campaigns:** Smear campaigns → (Opposition research → Astroturfing; Cutout agencies)
+- **Lane 2, open from the start:** Image campaigns → (Community programs → Transparency reports; Brand storytelling)
+- **Lane 2, open from the start:** Ad campaigns → Search ads → Referral program → Distribution deals
+- **Lane 3, open from the start:** Fundraising events → (Recruiting events → Career fairs; Demo days)
 - **Lane 3, sealed: one of your models has a public incident:** Crisis playbook → Rapid response team → Narrative control
 
 ### Company expansion
@@ -107,7 +112,7 @@ Company expansion no longer seals building tiers behind owning the building. Ins
 - **Lane 1, open from the start:** Treasury management → (Investment office; Tax strategy)
 - **Lane 2, open from the start:** Better pitch deck → (Financial models; Investor updates)
 - **Lane 3, open from the start:** Procurement → Lean operations → Automated back office
-- **Lane 2, sealed: raise 2 funding rounds:** Investment bankers → (Sovereign-style fund; Secondary sales)
+- **Lane 2, sealed: raise money from investors twice:** Investment bankers → (Sovereign-style fund; Secondary sales)
 
 ### Reconnaissance
 
@@ -600,18 +605,34 @@ Two roots, **keep outsiders out** (Network hardening I) and **catch insiders** (
 
 ## Marketing
 
-Two roots, **get noticed** (Launch events I) and **get used** (Search ads), and one sealed branch.
+Marketing exists to make money: it raises **hype** (more people try your models, and investors think you're worth more) and **approval** (50% is average; well-liked labs get fewer government checks, more talent and better prices, and keep their people). Four roots, each the operation itself, one branch that opens after hype campaigns, and one sealed branch. Funding rounds are switched off for now, so fundraising events are how marketing brings in investors' money.
 
-### Root 1: Launch events I (2017) — 30% more hype from public relations.
-- **Leads to** Launch events II (2020, 60%) → Household name (2024, ×2.2); and Influencer program.
-#### Influencer program (2021) — new: 15% more hype. A cheaper side branch for smaller labs.
+### Root 1: Hype campaigns (2017) — run month-long hype campaigns.
+- **Gives**: about +15 hype over a month, more with people on public relations, at a small cost in approval. Each campaign's luck is rolled when it starts: some land, some fall flat.
+- **Leads to** Launch events I (2017, hype ×1.3 from campaigns, releases and PR) → Launch events II (2020, ×1.6) → Household name (2024, ×2.2); and Influencer program (2021, ×1.15).
+- **History**: the 2023 keynote demos, waitlists and launch livestreams. Hype from launches is still the strongest kind, and releasing a model clearly better than every rival's builds the most of it.
 
-### Root 2: Search ads (2018) — 8% more demand for every model.
-- **Leads to** Referral program (2021, 18%) → Distribution deals (2024, 35%).
+### Opens after Hype campaigns: Smear campaigns (2018) — amplify the worst stories about a rival lab.
+- **Gives**: the rival's hype and approval fall (fewer people use their models; the lab closest to superintelligence loses a few days). About a 30% chance it's traced back to you: your approval falls 8 and that lab targets you for six months.
+- **Leads to** Opposition research (2019, hits 40% harder) → Astroturfing (2022, harder and harder to trace); and Cutout agencies (2020, harder to trace).
+- **Why here**: you learn to work the press for yourself before you learn to work it against someone else.
+
+### Root 2: Image campaigns (2017) — run month-long image campaigns.
+- **Gives**: about +10 approval over a month and less government scrutiny.
+- **Leads to** Community programs (2019, approval settles 3 points higher) → Transparency reports (2023, +4 more); and Brand storytelling (2021, every campaign 25% stronger).
+- **History**: system cards, safety reports and education programs became standard for frontier labs from 2023.
+
+### Root 3: Ad campaigns (2017) — advertise one released model for a month.
+- **Gives**: that model gets about 30% more users while it runs, and a little hype.
+- **Leads to** Search ads (2018, 8% more demand for every model) → Referral program (2021, 18%) → Distribution deals (2024, 35%).
+
+### Root 4: Fundraising events (2017) — sell 3% of the company to investors at a dinner.
+- **Gives**: a chance (better with fundraisers, hype and approval) that investors buy 3% at your valuation: your best released model or a year of revenue, whichever is bigger, times hype and approval. Every two months.
+- **Leads to** Recruiting events (2017, parties where talent sometimes wants to talk) → Career fairs (2020, +15% chance); and Demo days (2019, events raise 50% more).
 
 ### Sealed branch: Crisis communications — opens when **one of your models has a public incident**
 - **Opens when, defense**: Nobody builds a crisis team before their first crisis. It makes the first incident hurt, which is the point.
-- Crisis playbook (2018, controversy ×0.8) → Rapid response team (2022, ×0.6) → Narrative control (2025, ×0.4).
+- Crisis playbook (2018, incidents cost ×0.8 the approval) → Rapid response team (2022, ×0.6) → Narrative control (2025, ×0.4).
 
 ---
 

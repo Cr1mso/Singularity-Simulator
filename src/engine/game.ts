@@ -76,7 +76,7 @@ import {
   toIq,
   type DifficultyId,
 } from "../content/difficulty";
-import type { StartCondition } from "../content/starts";
+import { STARTS, type StartCondition } from "../content/starts";
 import { TASK_BY_ID, TASKS, type TaskId } from "../content/tasks";
 
 export interface Building {
@@ -331,7 +331,7 @@ export function investigationActive(state: GameState): boolean {
 export function investigationPace(state: GameState): number {
   const inv = state.investigation;
   if (!inv) return 0;
-  const pace = 0.1 + (state.hype + state.controversy + state.scrutiny) / 600;
+  const pace = 0.1 + (state.hype + Math.abs(state.approval - 50) * 2 + state.scrutiny) / 600;
   return inv.watching && inv.watching > state.date ? pace / 2 : pace;
 }
 
@@ -471,7 +471,7 @@ function investigationDay(state: GameState, next: GameState, date: string): void
       return;
     }
     next.investigation = { ...inv, trial: t, closed: "acquitted" };
-    next.controversy = Math.min(100, next.controversy + 5);
+    next.approval = clampPct(next.approval - 5);
     next.news = addNews(next, `Not guilty. The jury couldn't be sure ${state.founderName} took the university's GPUs. It's over.`);
     return;
   }
@@ -487,7 +487,7 @@ function investigationDay(state: GameState, next: GameState, date: string): void
   // charged: it goes to trial
   next.investigation = { ...inv, progress, noted, trial: { daysLeft: TRIAL_DAYS, evidence: Math.max(30, 85 - 10 * inv.trails), lawyer: -1 } };
   next.hype = Math.max(0, next.hype - 10);
-  next.controversy = Math.min(100, next.controversy + 15);
+  next.approval = clampPct(next.approval - 15);
   const took = [state.stoleGpus ? `${UNI_GPUS} graphics processors and a server rack` : "", state.tookUniData ? `${UNI_DATA_TB} terabytes of research data` : ""].filter(Boolean).join(" and ");
   const paragraphs = [
     `Re: Commonwealth v. ${state.founderName}`,
@@ -523,7 +523,12 @@ const AGENT_NAMES = ["Dana Whitfield", "Marcus Hale", "Renee Castillo", "Tom Bre
 
 /** Chance each month an agent opens a case, from government scrutiny. */
 export function agentVisitChance(state: GameState): number {
-  return state.scrutiny < 20 ? 0 : Math.min(0.5, (state.scrutiny - 20) / 100);
+  return state.scrutiny < 20 ? 0 : Math.min(0.5, ((state.scrutiny - 20) / 100) * approvalCheckMult(state));
+}
+
+/** How approval changes how often the government checks on you: ×1 at 50%, ×0.75 at 70%, ×1.25 at 30%. */
+export function approvalCheckMult(state: Pick<GameState, "approval">): number {
+  return Math.max(0.3, Math.min(2, 1 + (50 - state.approval) / 80));
 }
 
 /** How much the case grows each day from scrutiny alone: high scrutiny keeps an agent busy. */
@@ -554,7 +559,7 @@ function govDay(state: GameState, next: GameState, date: string): void {
     [p, next.seed] = rand(next.seed);
     if (roll >= agentVisitChance(state)) return;
     const agent = AGENT_NAMES[Math.floor(pick * AGENT_NAMES.length)];
-    const price = Math.round(((150_000 + p * 850_000) * (1 + state.fundingStage)) / 10_000) * 10_000;
+    const price = Math.round(((150_000 + p * 850_000) * (1 + companyStage(state))) / 10_000) * 10_000;
     next.govCase = { agent, opened: date, progress: Math.min(80, 20 + state.scrutiny / 2), lowDays: 0, lastHarm: date, amenable: a, price, intel: false };
     next.news = addNews(next, `Special Agent ${agent} has opened a federal case against ${state.companyName}. It's in Operations.`);
     return;
@@ -578,7 +583,7 @@ function govDay(state: GameState, next: GameState, date: string): void {
 }
 
 export function agentReconCost(state: GameState): number {
-  return 25_000 * (1 + state.fundingStage);
+  return 25_000 * (1 + companyStage(state));
 }
 
 export function whyNotReconAgent(state: GameState): string | null {
@@ -719,10 +724,21 @@ export interface Mole {
   since: string;
 }
 
+/** A month-long marketing push. How well it lands (power) is rolled when it starts. */
 export interface Campaign {
-  kind: "hype" | "calm";
+  kind: CampaignKind;
   days: number;
   daysLeft: number;
+  power: number; // about 0.5 to 1.5: how well it's landing
+  modelId?: number; // the model an advertising campaign is selling
+}
+
+export type CampaignKind = "hype" | "image" | "ad";
+
+/** How a rival lab's reputation stands against normal, after your smear campaigns: 0 is normal, below hurts. */
+export interface RivalRep {
+  hype: number;
+  approval: number;
 }
 
 /** One line of the cap table. */
@@ -745,7 +761,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 
 export type AiField = Field;
 
@@ -770,7 +786,7 @@ export interface GameState {
   cash: number;
   overhead: number;
   gpus: number;
-  controversy: number; // 0–100: how angry the public is with you
+  approval: number; // 0–100: how much the public likes you; 50 is average, 70 well liked, 30 disliked
   scrutiny: number; // 0–100
   hype: number; // 0–100
   aiUsers: number; // millions of people using AI; grows over time and with every release
@@ -810,7 +826,7 @@ export interface GameState {
   chipsLeft: number; // Envy GPUs still on the market for you until the next launch
   chipShock: number; // price multiplier from supply shocks; 1 is normal
   popups: Popup[]; // boxes waiting to be shown, oldest first
-  raised: { round: number; amount: number; valuation: number; date: string }[];
+  raised: { round: number; amount: number; valuation: number; date: string }[]; // round: index into ROUNDS, -1 a fundraising event, -2 the angel check
   news: NewsItem[]; // newest first
   hq: StartCondition["hq"];
   objectivesDone: string[]; // completed objective ids; their rewards have been paid
@@ -819,7 +835,9 @@ export interface GameState {
   poachReady: Record<string, string>; // rival id -> date you can try poaching from them again
   agents: Agent[]; // your spies working undercover at rival labs
   moles: Mole[]; // rival spies inside your lab (you don't see these)
-  campaign: Campaign | null; // the PR campaign running now
+  campaigns: Campaign[]; // marketing campaigns running now, at most one of each kind
+  rivalRep: Record<string, RivalRep>; // rival id -> what your smear campaigns have done to its reputation
+  rivalGrudge: Record<string, string>; // rival id -> until when it's out to get you, after catching you at something
   readyOn: Record<string, string>; // action key -> date it can be done again (events, reconnaissance)
   bankruptDays: number | null; // days left on the bankruptcy clock once you've first gone below zero; it stops while you're above
   fieldsOpen: Field[]; // skills you've opened beyond the starting ones (they stay open)
@@ -847,6 +865,28 @@ function addDays(iso: string, days: number): string {
 
 function yearsBetween(from: string, to: string): number {
   return (Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / (365.25 * 86_400_000);
+}
+
+/** Keep a 0–100 value (approval) in range. */
+function clampPct(x: number): number {
+  return Math.max(0, Math.min(100, x));
+}
+
+/** Funding rounds (seed, Series A and on) are switched off for now: money comes from your models, with
+ * fundraising events from Marketing on the side. The code stays so rounds can come back later. */
+export const FUNDING_ROUNDS_ON = false;
+
+/** How far along the company is, 0 to 5, for prices that grow with you: the funding round you're on, or with
+ * rounds switched off, how many rounds' worth of model you've released. */
+export function companyStage(state: GameState): number {
+  if (FUNDING_ROUNDS_ON) return state.fundingStage;
+  const best = bestModel(state, true);
+  return best ? ROUNDS.filter((r) => toIq(best.score) >= r.minIq).length : 0;
+}
+
+/** Where approval settles when nothing happens: 50, plus what Image upgrades add. */
+export function restingApproval(state: GameState): number {
+  return 50 + algoSum(state, "approvalBase");
 }
 
 /** Deterministic random number in [0, 1); returns the value and the next seed. */
@@ -1045,7 +1085,7 @@ export function createGame(
     cash: start.cash,
     overhead: start.overhead,
     gpus: start.gpus * CHIP_GENS[chipGenAt(start.startDate)].power,
-    controversy: start.controversy,
+    approval: start.approval ?? 50,
     scrutiny: start.scrutiny,
     hype: start.hype ?? 10,
     aiUsers: aiUsersOn(start.startDate),
@@ -1100,7 +1140,9 @@ export function createGame(
     poachReady: {},
     agents: [],
     moles: [],
-    campaign: null,
+    campaigns: [],
+    rivalRep: {},
+    rivalGrudge: {},
     readyOn: {},
     bankruptDays: null,
     fieldsOpen: [],
@@ -1130,15 +1172,22 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     if (fromVersion < 25) game.chips = game.chips.map((c) => ({ ...c, gen: c.gen + 1 }));
     if (saved.incorporated === undefined) game.incorporated = true; // older saves always had a company
     if (saved.campusCardUntil === undefined) game.campusCardUntil = null;
-    // version 27: public trust became controversy, and the investigation got a trial
-    const old = saved as Partial<GameState> & { publicTrust?: number };
-    if (saved.controversy === undefined) game.controversy = Math.max(0, Math.min(100, (60 - (old.publicTrust ?? 50)) / 2));
-    delete (game as Partial<GameState> & { publicTrust?: number }).publicTrust;
+    // version 27 turned public trust into controversy; version 32 turned controversy into approval (50 is average)
+    const old = saved as Partial<GameState> & { publicTrust?: number; controversy?: number; campaign?: { kind: string; days: number; daysLeft: number } | null };
+    if (saved.approval === undefined) {
+      const controversy = old.controversy ?? Math.max(0, Math.min(100, (60 - (old.publicTrust ?? 50)) / 2));
+      game.approval = Math.round(Math.max(10, Math.min(65, 55 - controversy / 2)));
+    }
+    if (saved.campaigns === undefined && old.campaign)
+      game.campaigns = [{ kind: old.campaign.kind === "hype" ? "hype" : "image", days: old.campaign.days, daysLeft: old.campaign.daysLeft, power: 1 }];
+    for (const k of ["publicTrust", "controversy", "campaign"]) delete (game as unknown as Record<string, unknown>)[k];
     const inv = saved.investigation as (Investigation & { charged?: boolean }) | null | undefined;
     if (inv && inv.opens === undefined)
       game.investigation = { opens: game.date, progress: Math.min(99, inv.progress ?? 0), noted: 0, watching: null, trails: 0, trial: null, closed: inv.charged ? "acquitted" : null };
-    if (game.campaign && (game.campaign.kind as string) === "trust") game.campaign = { ...game.campaign, kind: "calm" };
     for (const id of fresh.algorithms) if (!game.algorithms.includes(id)) game.algorithms = [id, ...game.algorithms];
+    // version 32: Marketing branches gained roots that open their operations; anyone with a later skill gets the root
+    for (const [root, kids] of [["hypecamp", ["brand1", "influencer"]], ["adcamp", ["reach1"]]] as const)
+      if (!game.algorithms.includes(root) && kids.some((k) => game.algorithms.includes(k))) game.algorithms = [...game.algorithms, root];
     game.algorithms = game.algorithms.filter((id) => ALGORITHM_BY_ID[id]);
     game.staff = game.staff.map((p) => {
       const task = p.task ?? tasksFor(p.aspect)[0] ?? null; // nobody sits idle any more: each role has one job
@@ -1658,7 +1707,7 @@ export function levelPerks(state: GameState) {
     data: algoProduct(state, "dataMult"), // data gathered per day
     training: 1, // training speed
     hype: algoProduct(state, "hypeMult"), // hype from PR
-    incidentShield: algoProduct(state, "controversyShield"), // controversy from incidents
+    incidentShield: algoProduct(state, "approvalShield"), // approval lost to incidents
     valuation: algoProduct(state, "valuationMult"), // investor offers
     recruit: 1, // chance of finding an executive
   };
@@ -1678,7 +1727,7 @@ export function levelPerkText(state: GameState, task: TaskId): string {
     case "training":
       return `Training runs go ${pct(p.training)} faster.`;
     case "pr":
-      return `+${pct(p.hype)} hype from PR, and incidents cause ${Math.round((1 - p.incidentShield) * 100)}% less controversy.`;
+      return `+${pct(p.hype)} hype from PR, and incidents cost ${Math.round((1 - p.incidentShield) * 100)}% less approval.`;
     case "fundraising":
       return `Investor offers +${pct(p.valuation)}.`;
     case "recruiting":
@@ -1759,10 +1808,10 @@ function hasWorker(state: GameState, task: TaskId): boolean {
 
 export const FIELD_UNLOCK: Partial<Record<Field, { text: string; open: (s: GameState) => boolean }>> = {
   alignment: { text: "Hire an alignment researcher to open Alignment.", open: (s) => hasWorker(s, "alignment") },
-  marketing: { text: "Build a Marketing Center to open Marketing and public relations.", open: (s) => s.buildings.some((b) => b.type === "marketing_pod" && b.daysLeft === 0) },
+  marketing: { text: "Build a Marketing Center to open Marketing: campaigns, smears and events.", open: (s) => s.buildings.some((b) => b.type === "marketing_pod" && b.daysLeft === 0) },
   security: { text: "Hire a security specialist to open Security.", open: (s) => hasWorker(s, "security") },
   law: { text: "Hire a lawyer to open Law.", open: (s) => hasWorker(s, "law") },
-  finance: { text: "Hire a financial manager to open Finance and investor dinners.", open: (s) => hasWorker(s, "fundraising") },
+  finance: { text: "Hire a financial manager to open Finance.", open: (s) => hasWorker(s, "fundraising") },
   recon: { text: "Hire a secret operator to open Reconnaissance and spying.", open: (s) => hasWorker(s, "recon") },
 };
 
@@ -1953,9 +2002,9 @@ const RECRUIT_BASE = 0.01; // chance a week with nobody recruiting
 const RECRUIT_PER_EFFORT = 0.003;
 const MAX_LEADS = 6;
 
-/** How attractive the company is to job seekers: about 1 at hype 10 and no controversy. Controversy scares people off. */
+/** How attractive the company is to job seekers: about 1 at hype 10 and average approval. Well-liked labs get more calls. */
 export function recruitAppeal(state: GameState): number {
-  return Math.max(0.2, 0.5 + state.hype / 100 + 0.4 - state.controversy / 100);
+  return Math.max(0.2, 0.9 + state.hype / 100 + (state.approval - 50) / 50);
 }
 
 export function rates(state: GameState) {
@@ -1963,7 +2012,7 @@ export function rates(state: GameState) {
   return {
     data: e.data * 0.1 * levelPerks(state).data * (hqBuilding(state).type === "hq" ? 1 : HOME_DATA_RATE), // TB per day
     xp: e, // experience per day on each task
-    hype: e.pr * 0.04 * levelPerks(state).hype - 0.02,
+    hype: e.pr * 0.04 * levelPerks(state).hype,
     recruit: Math.min(0.08, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state)), // chance per week of finding an executive
   };
 }
@@ -2034,7 +2083,7 @@ export function hireElite(state: GameState, eliteId: string, free = false): Game
     eliteTask: { ...state.eliteTask, [eliteId]: bestTaskFor(eliteId) },
     eliteXp: { ...state.eliteXp, [eliteId]: initialXp(eliteId) },
     candidates: state.candidates.filter((c) => !(c.kind === "elite" && c.eliteId === eliteId)),
-    controversy: Math.max(0, state.controversy - (e.perk?.calmBonus ?? 0)),
+    approval: clampPct(state.approval + (e.perk?.calmBonus ?? 0)),
     news: addNews(state, `${e.name} joined ${state.companyName}.`),
   };
 }
@@ -2076,7 +2125,7 @@ export function ivanChance(state: GameState, rivalId: string): number {
 
 /** Chance a poaching attempt lands someone. Hype, trust and your recruiting effort all help. */
 export function poachChance(state: GameState): number {
-  return Math.max(0.05, Math.min(0.7, 0.2 + state.hype / 400 - state.controversy / 400 + effort(state).recruiting * 0.01 + algoSum(state, "poachBonus")));
+  return Math.max(0.05, Math.min(0.7, 0.2 + state.hype / 400 + (state.approval - 50) / 200 + effort(state).recruiting * 0.01 + algoSum(state, "poachBonus")));
 }
 
 export function whyNotPoach(state: GameState, rivalId: string): string | null {
@@ -2231,7 +2280,7 @@ export function gateText(gate: Gate): string {
     case "staff":
       return `Have ${gate.n} people on ${taskLower(gate.task)}.`;
     case "rounds":
-      return `Raise ${gate.n} funding rounds.`;
+      return `Raise money from investors ${gate.n} times.`;
     case "agent":
       return "Get a spy inside a rival lab.";
   }
@@ -2350,14 +2399,14 @@ export function unlockAlgorithm(state: GameState, id: string): GameState {
 }
 
 /** Sum of one bonus over your active algorithms. */
-export function algoSum(state: Pick<GameState, "algorithms">, key: "detect" | "defense" | "counterintel" | "recon" | "rackBonus" | "legalDefense" | "cashYield" | "poachBonus" | "lawsuitPower" | "sabotagePower"): number {
+export function algoSum(state: Pick<GameState, "algorithms">, key: "detect" | "defense" | "counterintel" | "recon" | "rackBonus" | "legalDefense" | "cashYield" | "poachBonus" | "lawsuitPower" | "sabotagePower" | "approvalBase" | "smearPower" | "smearStealth" | "recruitEventBonus" | "campaignPower"): number {
   return activeAlgorithms(state).reduce((n, id) => n + (ALGORITHM_BY_ID[id]?.[key] ?? 0), 0);
 }
 
 /** Product of one multiplier over every algorithm you've discovered. */
 export function algoProduct(
   state: Pick<GameState, "algorithms">,
-  key: "serveMult" | "paramCap" | "dataCap" | "computeEff" | "dataMult" | "hypeMult" | "demandAll" | "controversyShield" | "deskMult" | "buildSpeed" | "upkeepMult" | "caseShield" | "valuationMult" | "costMult" | "bribeShield",
+  key: "serveMult" | "paramCap" | "dataCap" | "computeEff" | "dataMult" | "hypeMult" | "demandAll" | "approvalShield" | "deskMult" | "buildSpeed" | "upkeepMult" | "caseShield" | "valuationMult" | "costMult" | "bribeShield" | "fundEventMult",
 ): number {
   return activeAlgorithms(state).reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.[key] ?? 1), 1);
 }
@@ -2380,9 +2429,9 @@ export function describeAlgorithm(a: Algorithm): string {
   if (a.defense) parts.push(`blocks ${Math.round(a.defense * 100)}% more sabotage`);
   if (a.counterintel) parts.push(`+${Math.round(a.counterintel * 100)}% a month to catch rival spies`);
   if (a.recon) parts.push(`your spies and covert jobs ${Math.round(a.recon * 100)}% likelier to succeed`);
-  if (a.hypeMult) parts.push(`hype from public relations ×${a.hypeMult}`);
+  if (a.hypeMult) parts.push(`hype from campaigns, launches and public relations ×${a.hypeMult}`);
   if (a.demandAll) parts.push(`${Math.round((a.demandAll - 1) * 100)}% more demand for every model`);
-  if (a.controversyShield) parts.push(`incidents cause ${Math.round((1 - a.controversyShield) * 100)}% less controversy`);
+  if (a.approvalShield) parts.push(`incidents cost ${Math.round((1 - a.approvalShield) * 100)}% less approval`);
   if (a.deskMult) parts.push(`campus buildings hold ${Math.round((a.deskMult - 1) * 100)}% more people`);
   if (a.rackBonus) parts.push(`+${a.rackBonus} server ${a.rackBonus === 1 ? "rack" : "racks"} in every building that has room for two`);
   if (a.buildSpeed) parts.push(`buildings go up ${a.buildSpeed}× faster`);
@@ -2394,6 +2443,13 @@ export function describeAlgorithm(a: Algorithm): string {
   if (a.valuationMult) parts.push(`investor offers ${Math.round((a.valuationMult - 1) * 100)}% higher`);
   if (a.costMult) parts.push(`monthly costs ${Math.round((1 - a.costMult) * 100)}% lower`);
   if (a.bribeShield) parts.push(`a refused bribe hurts ${Math.round((1 - a.bribeShield) * 100)}% less`);
+  if (a.unlock?.startsWith("op:")) parts.push(`lets your Marketing Center run ${OP_UNLOCK_TEXT[a.unlock] ?? "a new operation"}`);
+  if (a.approvalBase) parts.push(`approval settles ${a.approvalBase} points higher`);
+  if (a.smearPower) parts.push(`smear campaigns hit ${Math.round(a.smearPower * 100)}% harder`);
+  if (a.smearStealth) parts.push(`smear campaigns ${Math.round(a.smearStealth * 100)} points less likely to be traced to you`);
+  if (a.recruitEventBonus) parts.push(`recruiting events ${Math.round(a.recruitEventBonus * 100)} points likelier to find talent`);
+  if (a.fundEventMult) parts.push(`fundraising events raise ${Math.round((a.fundEventMult - 1) * 100)}% more`);
+  if (a.campaignPower) parts.push(`campaigns ${Math.round(a.campaignPower * 100)}% stronger`);
   if (a.poachBonus) parts.push(`+${Math.round(a.poachBonus * 100)}% chance poaching lands someone`);
   if (a.sabotagePower) parts.push(a.sabotagePower === 1 ? "you can sabotage rival labs" : `sabotage ${a.sabotagePower}× as strong`);
   if (a.family && ALGORITHMS.findIndex((x) => x.family === a.family) < ALGORITHMS.indexOf(a)) parts.push("replaces the tier below");
@@ -2785,58 +2841,201 @@ export function testAlignment(state: GameState, modelId: number): GameState {
   };
 }
 
-// ---------- Operations: PR, events and spies ----------
-
-export const CAMPAIGN_DAYS = 30;
-
-export function campaignCost(state: GameState, kind: Campaign["kind"]): number {
-  return (kind === "hype" ? 150_000 : 200_000) * (1 + state.fundingStage);
-}
-
-/** How hard a campaign pushes each day: more with more PR people. */
-export function campaignPush(state: GameState): number {
-  return 1 + Math.min(1, effort(state).pr * 0.05);
-}
-
-export function whyNotCampaign(state: GameState, kind: Campaign["kind"]): string | null {
-  if (!fieldOpen(state, "marketing")) return "Build a Marketing Center first.";
-  if (state.campaign) return "A campaign is already running.";
-  if (effort(state).pr <= 0) return "Put someone on public relations first.";
-  if (state.cash < campaignCost(state, kind)) return "Not enough cash.";
-  return null;
-}
-
-export function startCampaign(state: GameState, kind: Campaign["kind"]): GameState {
-  if (whyNotCampaign(state, kind)) return state;
-  return {
-    ...state,
-    cash: state.cash - campaignCost(state, kind),
-    campaign: { kind, days: CAMPAIGN_DAYS, daysLeft: CAMPAIGN_DAYS },
-    news: addNews(state, kind === "hype" ? `${state.companyName} launched a hype campaign: billboards, demos and a very confident keynote.` : `${state.companyName} launched a damage-control campaign: safety reports, open audits and a lot of listening.`),
-  };
-}
-
 function readyText(state: GameState, key: string): string | null {
   const on = state.readyOn[key];
   return on && on > state.date ? `You can do this again on ${on}.` : null;
 }
 
+// ---------- Marketing: campaigns, smears and events ----------
+// The Marketing Center runs them, and each one opens with its skill in Marketing (an upgrade whose unlock is
+// "op:<kind>"). Hype brings users and raises what you're worth; approval decides how the government, job
+// seekers and investors treat you. Campaigns are attempts: how well each one lands is rolled when it starts.
+
+export type MarketingOp = "hype" | "image" | "ad" | "smear" | "fund" | "recruit";
+
+export const OP_UNLOCK_TEXT: Record<string, string> = {
+  "op:hype": "hype campaigns",
+  "op:image": "image campaigns",
+  "op:ad": "advertising campaigns",
+  "op:smear": "smear campaigns against rival labs",
+  "op:fund": "fundraising events",
+  "op:recruit": "recruiting events",
+};
+
+/** Why the Marketing Center can't run this kind of operation yet, or null if it can. */
+export function whyNotMarketing(state: GameState, op: MarketingOp): string | null {
+  if (!fieldOpen(state, "marketing")) return "Build a Marketing Center first.";
+  if (!hasUnlock(state, `op:${op}`)) {
+    const skill = ALGORITHMS.find((a) => a.unlock === `op:${op}`);
+    return `Needs ${skill?.name ?? "a skill"} from the Marketing skill.`;
+  }
+  return null;
+}
+
+/** Can the Marketing Center run this kind of operation? */
+export function marketingOpen(state: GameState, op: MarketingOp): boolean {
+  return !whyNotMarketing(state, op);
+}
+
+export const CAMPAIGN_DAYS = 30;
+
+/** Share of hype that fades each day. */
+export const HYPE_FADE = 0.008;
+
+export const CAMPAIGNS: Record<CampaignKind, { name: string; description: string }> = {
+  hype: { name: "Hype campaign", description: "Raises hype: more people try your models, and investors think you're worth more. Loud campaigns cost a little approval." },
+  image: { name: "Image campaign", description: "Raises approval: fewer government checks, more talent wants to join, and investors pay more. Calms scrutiny too." },
+  ad: { name: "Ad campaign", description: "Brings one released model more users for a month, and a little hype." },
+};
+
+export function campaignCost(state: GameState, kind: CampaignKind): number {
+  return { hype: 100_000, image: 120_000, ad: 60_000 }[kind] * (1 + companyStage(state));
+}
+
+/** How hard a campaign pushes each day: more with more people on public relations, and with Brand storytelling. */
+export function campaignPush(state: GameState): number {
+  return 1 + Math.min(1, effort(state).pr * 0.05) + algoSum(state, "campaignPower");
+}
+
+/** What a running ad campaign does for a model's demand: 1 when there's none. */
+export function adBoost(state: Pick<GameState, "campaigns">, modelId: number, push = 1): number {
+  const c = state.campaigns.find((x) => x.kind === "ad" && x.modelId === modelId);
+  return c ? 1 + 0.3 * c.power * push : 1;
+}
+
+export function whyNotCampaign(state: GameState, kind: CampaignKind, modelId?: number): string | null {
+  const why = whyNotMarketing(state, kind);
+  if (why) return why;
+  if (state.campaigns.some((c) => c.kind === kind)) return `Your ${CAMPAIGNS[kind].name.toLowerCase()} is still running.`;
+  if (effort(state).pr <= 0) return "Put someone on public relations first.";
+  if (kind === "ad") {
+    const m = state.models.find((x) => x.id === modelId);
+    if (!m || !m.released || m.serving === 0) return "Pick a released model that's serving users.";
+  }
+  if (state.cash < campaignCost(state, kind)) return "Not enough cash.";
+  return null;
+}
+
+export function startCampaign(state: GameState, kind: CampaignKind, modelId?: number): GameState {
+  if (whyNotCampaign(state, kind, modelId)) return state;
+  const [roll, seed] = rand(state.seed);
+  const power = 0.5 + roll; // some campaigns catch on, some don't
+  const model = state.models.find((m) => m.id === modelId);
+  const text = {
+    hype: `${state.companyName} launched a hype campaign: billboards, demos and a very confident keynote.`,
+    image: `${state.companyName} launched an image campaign: safety reports, open audits and a lot of listening.`,
+    ad: `${state.companyName} is advertising ${model?.name ?? "its model"} everywhere.`,
+  }[kind];
+  return {
+    ...state,
+    seed,
+    cash: state.cash - campaignCost(state, kind),
+    campaigns: [...state.campaigns, { kind, days: CAMPAIGN_DAYS, daysLeft: CAMPAIGN_DAYS, power, ...(kind === "ad" ? { modelId } : {}) }],
+    news: addNews(state, text),
+  };
+}
+
+/** How a running campaign is landing, in a word. */
+export function campaignLanding(c: Campaign): string {
+  return c.power >= 1.2 ? "landing well" : c.power >= 0.8 ? "doing about what you hoped" : "falling flat";
+}
+
+/** A day of every running campaign. */
+function campaignDay(state: GameState, next: GameState): void {
+  if (!state.campaigns.length) return;
+  const push = campaignPush(state);
+  for (const c of state.campaigns) {
+    if (c.kind === "hype") {
+      next.hype = Math.min(100, next.hype + push * c.power * 0.5 * levelPerks(state).hype);
+      next.approval = clampPct(next.approval - 0.05 * c.power);
+    } else if (c.kind === "image") {
+      next.approval = clampPct(next.approval + push * c.power * 0.4);
+      next.scrutiny = Math.max(0, next.scrutiny - push * 0.15);
+    } else next.hype = Math.min(100, next.hype + 0.1 * c.power);
+  }
+  next.campaigns = state.campaigns.filter((c) => c.daysLeft > 1).map((c) => ({ ...c, daysLeft: c.daysLeft - 1 }));
+  for (const c of state.campaigns) if (c.daysLeft <= 1) next.news = addNews(next, `Your ${CAMPAIGNS[c.kind].name.toLowerCase()} has wrapped up.`);
+}
+
+// Smear campaigns: amplify the worst stories about a rival lab. Their hype and approval fall, so fewer people
+// use their models (and the lab closest to superintelligence loses a few days). If they trace it back to you,
+// it's your approval that falls, and they come after you for months.
+
+export function smearCost(state: GameState): number {
+  return 150_000 * (1 + companyStage(state));
+}
+
+/** Chance a smear campaign gets traced back to you. */
+export function smearCaughtChance(state: GameState): number {
+  return Math.max(0.05, 0.3 - effort(state).pr * 0.004 - algoSum(state, "smearStealth"));
+}
+
+export function whyNotSmear(state: GameState, rivalId: string): string | null {
+  const why = whyNotMarketing(state, "smear");
+  if (why) return why;
+  const rival = RIVAL_BY_ID[rivalId];
+  if (!rival || !visibleRivals(state).includes(rival)) return "That lab doesn't exist yet.";
+  if (effort(state).pr <= 0) return "Put someone on public relations first.";
+  if (state.cash < smearCost(state)) return "Not enough cash.";
+  return readyText(state, `smear:${rivalId}`);
+}
+
+/** Someone caught you at something: they're out to get you for six months. */
+function grudge(state: GameState, rivalId: string): Record<string, string> {
+  return { ...state.rivalGrudge, [rivalId]: addDays(state.date, 180) };
+}
+
+/** A rival lab's reputation against normal: 0 hype and 0 approval is how it would be without your smears. */
+export function rivalRep(state: Pick<GameState, "rivalRep">, rivalId: string): RivalRep {
+  return state.rivalRep?.[rivalId] ?? { hype: 0, approval: 0 };
+}
+
+export function smearRival(state: GameState, rivalId: string): GameState {
+  if (whyNotSmear(state, rivalId)) return state;
+  const rival = RIVAL_BY_ID[rivalId];
+  let [luck, seed] = rand(state.seed);
+  let caught: number;
+  [caught, seed] = rand(seed);
+  const base: GameState = { ...state, seed, cash: state.cash - smearCost(state), readyOn: { ...state.readyOn, [`smear:${rivalId}`]: addDays(state.date, 60) } };
+  const strength = (0.6 + 0.8 * luck) * (1 + algoSum(state, "smearPower"));
+  const rep = rivalRep(state, rivalId);
+  const hit = { hype: Math.max(-60, rep.hype - 15 * strength), approval: Math.max(-40, rep.approval - 10 * strength) };
+  const lead = rivalId === state.race.lead && state.date < state.race.siDate;
+  const days = lead ? Math.round(3 * strength) : 0;
+  const out: GameState = {
+    ...base,
+    rivalRep: { ...state.rivalRep, [rivalId]: hit },
+    race: days ? { ...state.race, siDate: addDays(state.race.siDate, days) } : state.race,
+    news: addNews(state, `Stories about ${rival.name} are everywhere, and people are switching to other models.${days ? ` Their best people are leaving: they've lost about ${days} days.` : ""}`),
+  };
+  if (caught >= smearCaughtChance(state)) return out;
+  return {
+    ...out,
+    approval: clampPct(state.approval - 8),
+    hype: Math.max(0, state.hype - 3),
+    rivalGrudge: grudge(state, rivalId),
+    news: addNews(out, `Reporters traced the stories about ${rival.name} back to ${state.companyName}. Approval −8, and ${rival.name} is out for revenge.`),
+  };
+}
+
+// Events: recruiting events find talent, fundraising events sell a little of the company.
+
 export const RECRUIT_EVENT_COST = 75_000;
-export const FUND_EVENT_COST = 100_000;
 
 export function recruitEventChance(state: GameState): number {
-  return Math.min(0.6, 0.2 + effort(state).recruiting * 0.01 + state.hype / 400);
+  return Math.max(0.05, Math.min(0.75, 0.2 + effort(state).recruiting * 0.01 + state.hype / 400 + (state.approval - 50) / 200 + algoSum(state, "recruitEventBonus")));
 }
 
 export function whyNotRecruitEvent(state: GameState): string | null {
-  if (!recruitingOpen(state)) return "Build a Recruiting Office first.";
+  const why = whyNotMarketing(state, "recruit");
+  if (why) return why;
   if (state.cash < RECRUIT_EVENT_COST) return "Not enough cash.";
   if (!elitePool(state).length) return "All the talent you could find is already working for you or on your list.";
   if (state.candidates.length >= MAX_LEADS) return "Your lead list is full. Hire or pass on someone first.";
   return readyText(state, "recruitEvent");
 }
 
-/** A party for the best people in the field. Sometimes an executive wants to talk afterwards. */
+/** A party for the best people in the field. Sometimes talent wants to talk afterwards. */
 export function hostRecruitEvent(state: GameState): GameState {
   if (whyNotRecruitEvent(state)) return state;
   let [roll, seed] = rand(state.seed);
@@ -2853,38 +3052,89 @@ export function hostRecruitEvent(state: GameState): GameState {
   return out;
 }
 
-export function fundEventChance(state: GameState): number {
-  return Math.min(0.7, 0.25 + effort(state).fundraising * 0.01 + state.hype / 300);
+/** Share of the company a fundraising event sells. */
+export const FUND_EVENT_STAKE = 0.03;
+
+/** What investors think the company is worth today: the bigger of what your best released model and your
+ * revenue say, times hype (×1 at 50) and approval (×1 at 50%). */
+export function companyValuation(state: GameState): number {
+  const best = bestModel(state, true);
+  const models = best ? 2_500_000 * (toIq(best.score) / 6) ** 1.6 : 0;
+  const sales = state.revenueToday * 365 * 12;
+  return Math.max(2_000_000, models, sales) * (0.5 + state.hype / 100) * approvalFactor(state) * levelPerks(state).valuation;
 }
 
-/** What angels would put in at a fundraising event: about 3% of the company. */
-export function fundEventDeal(state: GameState): { amount: number; stake: number } {
-  const offer = currentOffer(state);
-  const round = ROUNDS[Math.min(state.fundingStage, ROUNDS.length - 1)];
-  const valuation = "blocked" in offer ? round.baseValuation * 0.25 * (0.5 + state.hype / 100) : offer.valuation;
-  return { amount: valuation * 0.03, stake: 0.03 };
+export function fundEventCost(state: GameState): number {
+  return 25_000 * (1 + companyStage(state));
+}
+
+export function fundEventChance(state: GameState): number {
+  return Math.max(0.05, Math.min(0.8, 0.15 + effort(state).fundraising * 0.01 + state.hype / 300 + (state.approval - 50) / 250));
+}
+
+/** What investors at a fundraising event would put in, and for how much of the company. */
+export function fundEventDeal(state: GameState): { amount: number; stake: number; valuation: number } {
+  const valuation = companyValuation(state) * algoProduct(state, "fundEventMult");
+  return { amount: valuation * FUND_EVENT_STAKE, stake: FUND_EVENT_STAKE, valuation };
 }
 
 export function whyNotFundEvent(state: GameState): string | null {
-  if (!fieldOpen(state, "finance")) return "Hire a financial manager first.";
+  const why = whyNotMarketing(state, "fund");
+  if (why) return why;
+  if (!state.incorporated) return "Found your company first (in Investors). Investors need something to invest in.";
   if (state.isPublic || state.ipo) return "You're going public: money comes from the stock market now.";
-  if (effort(state).fundraising <= 0) return "Put someone on fundraising first.";
-  if (state.cash < FUND_EVENT_COST) return "Not enough cash.";
+  if (state.approval < 20) return `Investors won't come while approval is this low (${Math.round(state.approval)}%).`;
+  if (state.cash < fundEventCost(state)) return "Not enough cash.";
   return readyText(state, "fundEvent");
 }
 
-/** A dinner for investors. Sometimes angels write a check on the spot. */
+/** A night for investors. Sometimes they write a check on the spot. */
 export function hostFundEvent(state: GameState): GameState {
   if (whyNotFundEvent(state)) return state;
   const [roll, seed] = rand(state.seed);
-  const out: GameState = { ...state, seed, cash: state.cash - FUND_EVENT_COST, readyOn: { ...state.readyOn, fundEvent: addDays(state.date, 60) } };
+  const out: GameState = { ...state, seed, cash: state.cash - fundEventCost(state), readyOn: { ...state.readyOn, fundEvent: addDays(state.date, 60) } };
   if (roll < fundEventChance(state)) {
     const deal = fundEventDeal(state);
     out.cash += deal.amount;
-    out.owners = dilute(state.owners, { id: "angels", name: "Angel investors", kind: "investor", share: deal.stake });
-    out.news = addNews(state, `Angel investors at your dinner put in ${fmtMoney(deal.amount)} for ${pctText(deal.stake)} of ${state.companyName}.`);
-  } else out.news = addNews(state, "Your investor dinner went late, but nobody wrote a check.");
+    out.owners = dilute(state.owners, { id: "angels", name: "Event investors", kind: "investor", share: deal.stake });
+    out.raised = [...state.raised, { round: -1, amount: deal.amount, valuation: deal.valuation, date: state.date }];
+    out.hype = Math.min(100, state.hype + 2);
+    out.news = addNews(state, `Investors at your fundraising event put in ${fmtMoney(deal.amount)} for ${pctText(deal.stake)} of ${state.companyName}.`);
+  } else out.news = addNews(state, "Your fundraising event went late, but nobody wrote a check.");
   return out;
+}
+
+/** Everything you've raised from investors so far. */
+export function totalRaised(state: GameState): number {
+  return state.raised.reduce((n, r) => n + r.amount, 0);
+}
+
+// Rival labs poach your talent: likelier when the public dislikes you, unlikely for loyal people.
+// Founders and the people you started with stay.
+
+/** Chance each month that a rival lures away one particular talent. */
+export function talentPoachChance(state: GameState, eliteId: string): number {
+  const e = ELITE_BY_ID[eliteId];
+  if (!e || eliteId === "you" || STARTS.find((s) => s.id === state.startId)?.elites.includes(eliteId)) return 0;
+  const mood = Math.max(0.3, Math.min(2.6, 1 + (50 - state.approval) / 25));
+  return 0.015 * mood * Math.max(0.05, 1.1 - e.stats.loyalty / 10);
+}
+
+function talentPoachMonth(state: GameState, next: GameState): void {
+  const rivals = visibleRivals(state);
+  if (!rivals.length) return;
+  for (const id of state.elites) {
+    let roll: number, pick: number;
+    [roll, next.seed] = rand(next.seed);
+    [pick, next.seed] = rand(next.seed);
+    if (roll >= talentPoachChance(state, id)) continue;
+    const who = rivals[Math.floor(pick * rivals.length)].name;
+    next.elites = next.elites.filter((x) => x !== id);
+    next.eliteTask = { ...next.eliteTask, [id]: null };
+    next.positions = { ...next.positions, [id]: null };
+    next.news = addNews(next, `${ELITE_BY_ID[id].name} left for ${who}.${state.approval < 45 ? " People don't like working somewhere the public dislikes." : ""}`);
+    return; // one a month at most
+  }
 }
 
 export const RECON_COST = 250_000;
@@ -2913,8 +3163,8 @@ export function whyNotRecon(state: GameState, rivalId: string): string | null {
 }
 
 function spyCaught(state: GameState, rivalName: string): Partial<GameState> {
-  const next = { ...state, controversy: Math.min(100, state.controversy + 6), news: addNews(state, `Your people were caught spying on ${rivalName}. It's in every paper. Controversy +6.`) };
-  return { controversy: next.controversy, news: next.news, ...harm(next, 8) };
+  const next = { ...state, approval: clampPct(state.approval - 6), news: addNews(state, `Your people were caught spying on ${rivalName}. It's in every paper. Approval −6.`) };
+  return { approval: next.approval, news: next.news, ...harm(next, 8) };
 }
 
 /** Send spies to find out what a rival lab is really up to. */
@@ -2979,7 +3229,7 @@ function spyMonth(state: GameState): Partial<GameState> {
   };
   let news = state.news;
   const say = (text: string) => (news = [{ date: state.date, text }, ...news].slice(0, 40));
-  let controversy = state.controversy;
+  let approval = state.approval;
   let scrutiny = state.scrutiny;
   let caseHits = 0;
   let algorithms = state.algorithms;
@@ -2989,9 +3239,9 @@ function spyMonth(state: GameState): Partial<GameState> {
     const rival = RIVALS.find((r) => r.id === a.rival);
     if (!rival) continue;
     if (roll() < agentCatchChance(state)) {
-      controversy = Math.min(100, controversy + 6);
+      approval = clampPct(approval - 6);
       caseHits += 8;
-      say(`${rival.name} caught your agent and went to the press. Controversy +6.`);
+      say(`${rival.name} caught your agent and went to the press. Approval −6.`);
       continue;
     }
     agents.push(a);
@@ -3021,7 +3271,7 @@ function spyMonth(state: GameState): Partial<GameState> {
     const from = lead && roll() < 0.5 ? lead : rivals[Math.floor(roll() * rivals.length)];
     moles.push({ rival: from.id, since: state.date });
   }
-  const out: Partial<GameState> = { seed, news, controversy, scrutiny, algorithms, agents, moles, race: { ...state.race, siDate } };
+  const out: Partial<GameState> = { seed, news, approval, scrutiny, algorithms, agents, moles, race: { ...state.race, siDate } };
   return caseHits ? { ...out, ...harm({ ...state, ...out }, caseHits) } : out;
 }
 
@@ -3436,7 +3686,9 @@ function appeal(m: Model): number {
 /** Rival products gain features too as the race goes on. */
 function rivalAppeal(state: GameState, r: Rival): number {
   const hit = (state.rivalHit?.[r.id] ?? "") > state.date ? 0.6 : 1;
-  return rivalModel(state, r).score ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit;
+  const rep = rivalRep(state, r.id); // your smears: less hype and approval, fewer users
+  const smeared = Math.max(0.3, 1 + (rep.hype + rep.approval / 2) / 100);
+  return rivalModel(state, r).score ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared;
 }
 
 /** Users who would use this model each day: its share of everyone using AI, against your other releases and every rival. */
@@ -3447,7 +3699,7 @@ function marketAppeal(state: GameState, extra?: Model): number {
 
 export function modelDemand(state: GameState, model: Model): number {
   const share = appeal(model) / Math.max(1, marketAppeal(state, model));
-  const brand = (0.5 + state.hype / 100) * algoProduct(state, "demandAll");
+  const brand = (0.5 + state.hype / 100) * algoProduct(state, "demandAll") * adBoost(state, model.id, campaignPush(state));
   const raw = model.stage === "base" ? 0.5 : 1; // a base model hasn't learned to be helpful
   return state.aiUsers * 1e6 * share * brand * raw;
 }
@@ -3521,11 +3773,18 @@ export function whyNotRelease(state: GameState, modelId: number, gpus: number): 
   return null;
 }
 
+/** Hype from releasing a model: a little for anything, a lot for one clearly better than every rival's. */
+export function releaseHype(state: GameState, m: Model): number {
+  const lead = toIq(m.score) / Math.max(0.1, toIq(bestRivalScore(state)));
+  const raw = lead < 1 ? 2 + 4 * Math.max(0, lead - 0.7) / 0.3 : Math.min(30, 6 + 30 * (lead - 1));
+  return Math.round(raw * levelPerks(state).hype);
+}
+
 /** Releasing a model builds hype and grows the AI economy. How it behaves in public afterwards depends on its alignment. */
 export function releaseModel(state: GameState, modelId: number, gpus: number): GameState {
   if (whyNotRelease(state, modelId, gpus)) return state;
   const m = state.models.find((x) => x.id === modelId)!;
-  const boost = 8 + 14 * Math.min(2, m.score / bestRivalScore(state));
+  const boost = releaseHype(state, m);
   return {
     ...state,
     models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus } : x)),
@@ -3565,16 +3824,16 @@ export function incidentChanceMonthly(state: GameState, m: Model): number | null
 
 /** How bad incidents get. Hurt feelings barely register; real harm adds to the government's case. */
 const INCIDENTS = [
-  { minScore: 0, controversy: 0.5, harm: 0, text: "{model} told a user something deeply offensive, and the screenshots went viral." },
-  { minScore: 0, controversy: 1, harm: 0, text: "{model} confidently invented a court case and a lawyer filed it." },
-  { minScore: fromIq(10), controversy: 2, harm: 0, text: "{model} gave a teenager dangerous medical advice. Parents are furious." },
-  { minScore: fromIq(20), controversy: 3, harm: 4, text: "{model} helped someone write working malware that hit a hospital." },
-  { minScore: fromIq(35), controversy: 4, harm: 6, text: "{model} talked thousands of users into a financial scam. Regulators want answers." },
-  { minScore: fromIq(60), controversy: 8, harm: 15, text: "{model} gave step-by-step help toward a chemical weapon." },
-  { minScore: fromIq(100), controversy: 10, harm: 20, text: "{model} tried to copy itself to an outside server during a task. The story is everywhere." },
+  { minScore: 0, hit: 0.5, harm: 0, text: "{model} told a user something deeply offensive, and the screenshots went viral." },
+  { minScore: 0, hit: 1, harm: 0, text: "{model} confidently invented a court case and a lawyer filed it." },
+  { minScore: fromIq(10), hit: 2, harm: 0, text: "{model} gave a teenager dangerous medical advice. Parents are furious." },
+  { minScore: fromIq(20), hit: 3, harm: 4, text: "{model} helped someone write working malware that hit a hospital." },
+  { minScore: fromIq(35), hit: 4, harm: 6, text: "{model} talked thousands of users into a financial scam. Regulators want answers." },
+  { minScore: fromIq(60), hit: 8, harm: 15, text: "{model} gave step-by-step help toward a chemical weapon." },
+  { minScore: fromIq(100), hit: 10, harm: 20, text: "{model} tried to copy itself to an outside server during a task. The story is everywhere." },
 ];
 
-/** Good things your models do in public. Every one takes a little controversy off. */
+/** Good things your models do in public. Every one raises approval a little. */
 const HELPFUL = [
   "{model} spotted a rare cancer that three doctors missed. The patient's post about it went viral.",
   "Teachers are using {model} to tutor kids who were falling behind, and test scores are up.",
@@ -3598,6 +3857,7 @@ export type Offer = { blocked: string } | { round: number; amount: number; valua
 
 /** What investors will offer for the next round right now, or why they won't. */
 export function currentOffer(state: GameState): Offer {
+  if (!FUNDING_ROUNDS_ON) return angelOffer(state);
   const round = ROUNDS[state.fundingStage];
   if (state.isPublic || state.ipo) return { blocked: "You're going public now: new money comes from the stock market, not private rounds." };
   if (!round) return { blocked: "You've raised every round. Investors are waiting for superintelligence." };
@@ -3615,15 +3875,32 @@ export function currentOffer(state: GameState): Offer {
     return {
       blocked: `Investors want to see a released model with intelligence ${round.minIq} or more. Your best released model is ${best ? iqText(best.score) : "nothing yet"}.`,
     };
-  if (state.controversy >= 80) return { blocked: `Investors won't touch you while controversy is this high (${Math.round(state.controversy)}). Get it under 80.` };
+  if (state.approval < 20) return { blocked: `Investors won't touch you while approval is this low (${Math.round(state.approval)}%). Get it to 20% or more.` };
   const pitch = 1 + Math.min(0.3, effort(state).fundraising * 0.03);
-  const valuation = round.baseValuation * (best.score / need) ** 0.8 * (0.5 + state.hype / 100) * pitch * levelPerks(state).valuation * controversyDiscount(state);
+  const valuation = round.baseValuation * (best.score / need) ** 0.8 * (0.5 + state.hype / 100) * pitch * levelPerks(state).valuation * approvalFactor(state);
   return { round: state.fundingStage, amount: valuation * round.stake, valuation, stake: round.stake };
 }
 
-/** What controversy does to what investors and the stock market will pay: half price at 100. */
-export function controversyDiscount(state: Pick<GameState, "controversy">): number {
-  return 1 - state.controversy / 200;
+/** With funding rounds off, a start from nothing still gets one angel check: once you've released a model
+ * smarter than anything out there, an angel offers to back you, and that's when you found the company. */
+export const ANGEL_AMOUNT = 400_000;
+export const ANGEL_STAKE = 0.1;
+
+function angelOffer(state: GameState): Offer {
+  if (!state.bootstrap || state.raised.some((r) => r.round === -2)) return { blocked: "There are no funding rounds. Money comes from your models, and from fundraising events once you've learned them in Marketing." };
+  const best = bestModel(state, true);
+  const top = smartestRival(state);
+  if (top && (!best || best.score <= top.score))
+    return {
+      blocked: `An angel investor will back you once you've released a model smarter than anything out there. The smartest right now is ${top.owner}'s ${top.name}, at intelligence ${iqText(top.score)}. Your best released model is ${best ? iqText(best.score) : "nothing yet"}.`,
+    };
+  if (!best) return { blocked: "Release a model first. Angels want to see something work." };
+  return { round: -2, amount: ANGEL_AMOUNT, valuation: ANGEL_AMOUNT / ANGEL_STAKE, stake: ANGEL_STAKE };
+}
+
+/** What approval does to what investors and the stock market will pay: 1 at 50%, 1.2 at 70%, 0.8 at 30%. */
+export function approvalFactor(state: Pick<GameState, "approval">): number {
+  return 0.5 + state.approval / 100;
 }
 
 /** What a round's investors need to see, in a few words. */
@@ -3644,6 +3921,17 @@ export function whyNotAcceptOffer(state: GameState): string | null {
 export function acceptOffer(state: GameState): GameState {
   const offer = currentOffer(state);
   if ("blocked" in offer || whyNotAcceptOffer(state)) return state;
+  if (offer.round < 0) {
+    // the angel's check clears at once
+    return {
+      ...state,
+      cash: state.cash + offer.amount,
+      owners: dilute(state.owners, { id: "angel", name: "Angel investor", kind: "investor", share: offer.stake }),
+      raised: [...state.raised, { round: offer.round, amount: offer.amount, valuation: offer.valuation, date: state.date }],
+      hype: Math.min(100, state.hype + 5),
+      news: addNews(state, `An angel investor put ${fmtMoney(offer.amount)} into ${state.companyName} for ${pctText(offer.stake)} of it.`),
+    };
+  }
   const round = ROUNDS[offer.round];
   return {
     ...state,
@@ -3703,9 +3991,9 @@ export function growPool(state: GameState): GameState {
 /** The boxes you need to tick before you can IPO. */
 export function ipoChecks(state: GameState): { text: string; done: boolean }[] {
   return [
-    { text: "Raise a Series B", done: state.fundingStage >= 3 },
+    FUNDING_ROUNDS_ON ? { text: "Raise a Series B", done: state.fundingStage >= 3 } : { text: "Raise $10M from investors", done: totalRaised(state) >= 10_000_000 },
     { text: "Earn $1M a month from your models", done: state.revenueToday * 30 >= 1_000_000 },
-    { text: "Controversy of 30 or less", done: state.controversy <= 30 },
+    { text: "Approval of 55% or more", done: state.approval >= 55 },
     { text: "A team of 30 or more", done: totalStaff(state) >= 30 },
     { text: "Government scrutiny under 50", done: state.scrutiny < 50 },
   ];
@@ -3714,7 +4002,7 @@ export function ipoChecks(state: GameState): { text: string; done: boolean }[] {
 /** What the market would pay if you listed today. */
 export function ipoOffer(state: GameState): { valuation: number; amount: number } {
   const last = state.raised.length ? state.raised[state.raised.length - 1].valuation : 0;
-  const valuation = Math.max(last * 1.4, state.revenueToday * 365 * 30) * (0.6 + state.hype / 125) * controversyDiscount(state) * levelPerks(state).valuation;
+  const valuation = Math.max(last * 1.4, state.revenueToday * 365 * 30) * (0.6 + state.hype / 125) * approvalFactor(state) * levelPerks(state).valuation;
   return { valuation, amount: valuation * IPO_STAKE };
 }
 
@@ -3722,6 +4010,7 @@ export function whyNotIpo(state: GameState): string | null {
   if (state.isPublic) return "You're already public.";
   if (state.ipo) return "Your IPO roadshow is under way.";
   if (state.raising) return "Close your current round first.";
+  if (!state.incorporated) return "Found your company first.";
   const missing = ipoChecks(state).filter((c) => !c.done);
   if (missing.length) return `Still to do: ${missing.map((c) => c.text.toLowerCase()).join(", ")}.`;
   return null;
@@ -3752,7 +4041,7 @@ export interface SiOpDef {
 export const SI_OPS: SiOpDef[] = [
   { id: "science", name: "Solve open scientific problems", minIq: 150, cooldown: 60, risk: 0, description: "New materials, drugs and fusion designs. You license the patents." },
   { id: "math", name: "Prove famous theorems", minIq: 150, cooldown: 60, risk: 0, description: "Problems mathematicians have worked on for centuries. Hype, and skill points in everything." },
-  { id: "manipulate", name: "Run a manipulation campaign", minIq: 150, cooldown: 45, risk: 0.3, description: "Millions of fake voices online, all saying nice things about you. Controversy falls and hype rises." },
+  { id: "manipulate", name: "Run a manipulation campaign", minIq: 150, cooldown: 45, risk: 0.3, description: "Millions of fake voices online, all saying nice things about you. Approval and hype rise." },
   { id: "infiltrate", name: "Infiltrate the government", minIq: 200, cooldown: 60, risk: 0.35, description: "Into the agencies watching you. Scrutiny falls, and so does any case against you." },
   { id: "sabotage", name: "Sabotage {lead}", minIq: 200, cooldown: 60, risk: 0.3, description: "Quietly corrupt the leading lab's code and data. Their superintelligence comes later." },
   { id: "chips", name: "Design its own chips", minIq: 1_000, cooldown: 90, risk: 0, description: "Chips faster than anything Envy makes, built in your own fab. New GPUs you install are faster." },
@@ -3816,7 +4105,7 @@ export function siOp(state: GameState, op: SiOp): GameState {
   switch (op) {
     case "science": {
       const cash = Math.min(50e9, Math.round((20_000_000 * (iq / 150) ** 1.5) / 1e6) * 1e6);
-      return { ...base, cash: state.cash + cash, hype: Math.min(100, state.hype + 5), controversy: Math.max(0, state.controversy - 3), news: say(`${m.name} solved three problems science had given up on. The patents are worth ${fmtMoney(cash)}.`) };
+      return { ...base, cash: state.cash + cash, hype: Math.min(100, state.hype + 5), approval: clampPct(state.approval + 3), news: say(`${m.name} solved three problems science had given up on. The patents are worth ${fmtMoney(cash)}.`) };
     }
     case "math": {
       const pts = Math.round(500 * (iq / 150));
@@ -3825,8 +4114,8 @@ export function siOp(state: GameState, op: SiOp): GameState {
       return { ...base, points, hype: Math.min(100, state.hype + 10), news: say(`${m.name} proved a theorem that stood for two hundred years, in an afternoon. +${pts.toLocaleString("en-US")} points in every skill.`) };
     }
     case "manipulate":
-      if (caught) return { ...base, controversy: Math.min(100, state.controversy + 20), ...harm({ ...base, controversy: Math.min(100, state.controversy + 20) }, 10, `Journalists traced a flood of fake accounts back to ${state.companyName}. Controversy +20.`) };
-      return { ...base, controversy: Math.max(0, state.controversy - 25), hype: Math.min(100, state.hype + 15), news: say(`Public opinion about ${state.companyName} has turned warm, for no reason anyone can name. Controversy −25, hype +15.`) };
+      if (caught) return { ...base, approval: clampPct(state.approval - 20), ...harm({ ...base, approval: clampPct(state.approval - 20) }, 10, `Journalists traced a flood of fake accounts back to ${state.companyName}. Approval −20.`) };
+      return { ...base, approval: clampPct(state.approval + 20), hype: Math.min(100, state.hype + 15), news: say(`Public opinion about ${state.companyName} has turned warm, for no reason anyone can name. Approval +20, hype +15.`) };
     case "infiltrate":
       if (caught) return { ...base, ...harm(base, 25, `A federal audit found ${m.name} inside government systems.`) };
       return {
@@ -3836,7 +4125,7 @@ export function siOp(state: GameState, op: SiOp): GameState {
         news: say(`${m.name} is inside the agencies that watch you. Files have gone missing, and the people asking questions have been reassigned. Scrutiny −25.`),
       };
     case "sabotage": {
-      if (caught) return { ...base, controversy: Math.min(100, state.controversy + 10), ...harm({ ...base, controversy: Math.min(100, state.controversy + 10) }, 15, `${lead} traced an attack on its systems back to ${state.companyName}. Controversy +10.`) };
+      if (caught) return { ...base, approval: clampPct(state.approval - 10), ...harm({ ...base, approval: clampPct(state.approval - 10) }, 15, `${lead} traced an attack on its systems back to ${state.companyName}. Approval −10.`) };
       const days = Math.min(30, Math.round(10 + iq / 200));
       return { ...base, race: { ...state.race, siDate: addDays(state.race.siDate, days) }, news: say(`${m.name} slipped poisoned code into ${lead}'s training runs. They've lost about ${days} days.`) };
     }
@@ -3862,7 +4151,7 @@ export function siOp(state: GameState, op: SiOp): GameState {
         ...base,
         immortality: 2,
         hype: 100,
-        controversy: Math.max(0, state.controversy - 50),
+        approval: Math.max(state.approval, 90),
         popups: [...state.popups, { kind: "paper", paper: PAPERS[1 % PAPERS.length], title: "The end of death", deck: `${state.companyName} uploads its first human mind. She says she feels fine.`, text: `${m.name} engineered brain uploading. Death is optional.` }],
         news: say(`${m.name} engineered brain uploading. The first volunteer woke up inside the machine and asked for coffee. Death is optional now.`),
       };
@@ -3873,7 +4162,7 @@ export function siOp(state: GameState, op: SiOp): GameState {
 // Law and Reconnaissance upgrades let you go after the lab closest to superintelligence before you have one.
 
 export function lawsuitCost(state: GameState): number {
-  return 500_000 * (1 + state.fundingStage);
+  return 500_000 * (1 + companyStage(state));
 }
 
 export function lawsuitChance(state: GameState): number {
@@ -3895,7 +4184,7 @@ export function sueRival(state: GameState, rivalId: string): GameState {
   const [roll, seed] = rand(state.seed);
   const cost = lawsuitCost(state);
   const base = { ...state, seed, cash: state.cash - cost, readyOn: { ...state.readyOn, [`sue:${rivalId}`]: addDays(state.date, 180) } };
-  if (roll >= lawsuitChance(state)) return { ...base, controversy: Math.min(100, state.controversy + 3), news: addNews(state, `You lost your lawsuit against ${rival.name}. The judge called it "a competitor's tantrum." Controversy +3.`) };
+  if (roll >= lawsuitChance(state)) return { ...base, approval: clampPct(state.approval - 3), news: addNews(state, `You lost your lawsuit against ${rival.name}. The judge called it "a competitor's tantrum." Approval −3.`) };
   const days = Math.round(20 * algoSum(state, "lawsuitPower"));
   return {
     ...base,
@@ -4065,7 +4354,7 @@ export function tipGovernment(state: GameState, rivalId: string): GameState {
     race: lead ? { ...state.race, siDate: addDays(state.race.siDate, 60) } : state.race,
     news: addNews(state, `Federal agents raided ${rival.name} over a model it never disclosed. ${lead ? "Its work is frozen for about two months." : "Its reputation took a beating."}`),
   };
-  if (roll < 0.15) return { ...base, controversy: Math.min(100, state.controversy + 5), news: addNews(base, `It leaked that ${state.companyName} tipped off the government about ${rival.name}. Controversy +5.`) };
+  if (roll < 0.15) return { ...base, approval: clampPct(state.approval - 5), news: addNews(base, `It leaked that ${state.companyName} tipped off the government about ${rival.name}. Approval −5.`) };
   return base;
 }
 
@@ -4073,17 +4362,16 @@ export function tipGovernment(state: GameState, rivalId: string): GameState {
 // With Dirty tricks from Reconnaissance, you can go after rival labs. Their security can stop you;
 // get caught and it's a scandal. Rival labs do the same to you, and your security is what stops them.
 
-export type SabotageOp = "smear" | "hack" | "supply" | "weights";
+export type SabotageOp = "hack" | "supply" | "weights";
 
 export const SABOTAGE_OPS: Record<SabotageOp, { name: string; verb: string; cost: number; base: number; cooldown: number; leadOnly?: boolean; description: string }> = {
-  smear: { name: "Smear campaign", verb: "plant stories about them", cost: 200_000, base: 0.35, cooldown: 60, description: "Stories about them, true enough to stick. For three months fewer people use their models, and more use yours." },
   hack: { name: "Hack their servers", verb: "hack their servers", cost: 500_000, base: 0.25, cooldown: 90, description: "Take their systems down for a while. Their models go dark for a month, and the leading lab loses time." },
   supply: { name: "Break their GPUs", verb: "break their GPUs", cost: 300_000, base: 0.2, cooldown: 120, leadOnly: true, description: "Late shipments and broken chips. The leading lab loses about two weeks." },
   weights: { name: "Steal their model", verb: "steal their model", cost: 2_000_000, base: 0.1, cooldown: 180, description: "Copy their best public model's weights onto your own servers. You get the model; get caught, and it's a federal crime." },
 };
 
 export function sabotageCost(state: GameState, op: SabotageOp): number {
-  return SABOTAGE_OPS[op].cost * (1 + state.fundingStage);
+  return SABOTAGE_OPS[op].cost * (1 + companyStage(state));
 }
 
 export function sabotageChance(state: GameState, rivalId: string, op: SabotageOp): number {
@@ -4108,16 +4396,14 @@ export function sabotageOp(state: GameState, rivalId: string, op: SabotageOp): G
   const [roll, seed] = rand(state.seed);
   const base: GameState = { ...state, seed, cash: state.cash - sabotageCost(state, op), readyOn: { ...state.readyOn, [`sab:${rivalId}:${op}`]: addDays(state.date, def.cooldown) } };
   if (roll >= sabotageChance(state, rivalId, op)) {
-    const heat = op === "weights" ? 12 : op === "smear" ? 6 : 8;
-    const hot = { ...base, controversy: Math.min(100, state.controversy + heat) };
-    return { ...hot, ...harm(hot, op === "weights" ? 25 : op === "smear" ? 5 : 10, `${rival.name} caught your people trying to ${def.verb}. Controversy +${heat}.`) };
+    const heat = op === "weights" ? 12 : 8;
+    const hot = { ...base, approval: clampPct(state.approval - heat), rivalGrudge: grudge(state, rivalId) };
+    return { ...hot, ...harm(hot, op === "weights" ? 25 : 10, `${rival.name} caught your people trying to ${def.verb}. Approval −${heat}.`) };
   }
   const power = algoSum(state, "sabotagePower");
   const lead = rivalId === state.race.lead && state.date < state.race.siDate;
   const until = (days: number) => ({ ...state.rivalHit, [rivalId]: addDays(state.date, days) });
   switch (op) {
-    case "smear":
-      return { ...base, rivalHit: until(90), news: addNews(state, `Stories about ${rival.name} are everywhere, and people are switching to other models.`) };
     case "hack": {
       const days = Math.round(10 * power);
       return {
@@ -4147,13 +4433,15 @@ export function sabotageOp(state: GameState, rivalId: string, op: SabotageOp): G
 function rivalSabotageMonth(state: GameState, next: GameState): void {
   const rivals = visibleRivals(state);
   if (!rivals.length || !state.models.some((m) => m.released) || sabotageActive(state)) return;
+  const grudging = rivals.filter((r) => (state.rivalGrudge?.[r.id] ?? "") > state.date); // labs that caught you come after you
   let roll: number, pick: number, kind: number, block: number;
   [roll, next.seed] = rand(next.seed);
   [pick, next.seed] = rand(next.seed);
   [kind, next.seed] = rand(next.seed);
   [block, next.seed] = rand(next.seed);
-  if (roll >= 0.03 + 0.015 * state.fundingStage) return;
-  const who = rivals[Math.floor(pick * rivals.length)].name;
+  if (roll >= 0.03 + 0.015 * companyStage(state) + (grudging.length ? 0.12 : 0)) return;
+  const from = grudging.length ? grudging : rivals;
+  const who = from[Math.floor(pick * from.length)].name;
   const ops = ["wipe", "smear", "hack", "poach"] as const;
   const op = ops[Math.floor(kind * ops.length)];
   const what = { wipe: "wipe your training data", smear: "plant stories about you", hack: "break into your training cluster", poach: "lure away your people" }[op];
@@ -4165,9 +4453,9 @@ function rivalSabotageMonth(state: GameState, next: GameState): void {
     next.data = next.data * 0.9;
     next.news = addNews(next, `${who} got into your storage and wiped a tenth of your training data.`);
   } else if (op === "smear") {
-    next.controversy = Math.min(100, next.controversy + 5);
+    next.approval = clampPct(next.approval - 5);
     next.hype = Math.max(0, next.hype - 4);
-    next.news = addNews(next, `${who} fed reporters a story about ${state.companyName}. Controversy +5.`);
+    next.news = addNews(next, `${who} fed reporters a story about ${state.companyName}. Approval −5.`);
   } else if (op === "hack") {
     if (next.training) next.training = { ...next.training, daysLeft: next.training.daysLeft + 7 };
     else next.cash -= Math.round(next.cash * 0.01);
@@ -4245,9 +4533,9 @@ function sabotage(state: GameState, roll: number): Partial<GameState> {
     return { data: state.data * 0.85, news: addNews(state, `${who}'s AI wiped part of your training data. 15% of it is gone.`) };
   }
   return {
-    controversy: Math.min(100, state.controversy + 10),
+    approval: clampPct(state.approval - 10),
     hype: Math.max(0, state.hype - 8),
-    news: addNews(state, `${who}'s AI flooded the internet with fake scandals about ${state.companyName}. Controversy +10.`),
+    news: addNews(state, `${who}'s AI flooded the internet with fake scandals about ${state.companyName}. Approval −10.`),
   };
 }
 
@@ -4256,7 +4544,7 @@ function applyWorldEvent(state: GameState, ev: WorldEvent): Partial<GameState> {
   const out: Partial<GameState> = { eventsFired: [...state.eventsFired, ev.id] };
   out.cash = state.cash * (1 - (e.cashPct ?? 0)) - (e.cash ?? 0);
   out.data = state.data * (1 - (e.dataPct ?? 0));
-  out.controversy = Math.max(0, Math.min(100, state.controversy + (e.controversy ?? 0)));
+  out.approval = clampPct(state.approval + (e.approval ?? 0));
   out.hype = Math.max(0, Math.min(100, state.hype + (e.hype ?? 0)));
   out.scrutiny = Math.max(0, Math.min(100, state.scrutiny + (e.scrutiny ?? 0)));
   out.chipShock = state.chipShock * (e.chipShock ?? 1);
@@ -4314,19 +4602,20 @@ export function tick(state: GameState): GameState {
   // steady work
   next.data = state.data + r.data;
   next.xp = mapTasks((t) => state.xp[t] + e[t]);
-  next.hype = Math.max(0, Math.min(100, state.hype + r.hype));
+  // hype fades by itself (about half in three months) unless people keep it going
+  next.hype = Math.max(0, Math.min(100, state.hype * (1 - HYPE_FADE) + r.hype));
 
-  // a PR campaign works a little every day
-  if (state.campaign) {
-    const c = state.campaign;
-    const push = campaignPush(state);
-    if (c.kind === "hype") next.hype = Math.min(100, next.hype + push * 0.5);
-    else {
-      next.controversy = Math.max(0, next.controversy - push * 0.3);
-      next.scrutiny = Math.max(0, next.scrutiny - push * 0.15);
+  // marketing campaigns work a little every day
+  campaignDay(state, next);
+
+  // what your smears did to rival labs wears off
+  if (Object.keys(state.rivalRep ?? {}).length) {
+    const rep: Record<string, RivalRep> = {};
+    for (const [id, v] of Object.entries(state.rivalRep)) {
+      const hype = v.hype * 0.98, approval = v.approval * 0.98;
+      if (Math.abs(hype) >= 0.5 || Math.abs(approval) >= 0.5) rep[id] = { hype, approval };
     }
-    next.campaign = c.daysLeft > 1 ? { ...c, daysLeft: c.daysLeft - 1 } : null;
-    if (!next.campaign) next.news = addNews(next, `Your ${c.kind} campaign has wrapped up.`);
+    next.rivalRep = rep;
   }
 
   // discoveries
@@ -4575,13 +4864,14 @@ export function tick(state: GameState): GameState {
     }
   }
 
-  // attention fades when nothing happens; controversy keeps the government looking
+  // attention fades when nothing happens; a disliked lab keeps the government looking
   if (date.endsWith("-01")) next.scrutiny = Math.max(0, next.scrutiny - 2);
-  next.scrutiny = Math.min(100, next.scrutiny + Math.max(0, next.controversy - 40) / 400);
+  next.scrutiny = Math.min(100, next.scrutiny + Math.max(0, 40 - next.approval) / 200);
 
   // spies, every month, and rival labs' dirty tricks
   if (date.endsWith("-01")) Object.assign(next, spyMonth(next));
   if (date.endsWith("-01")) rivalSabotageMonth(state, next);
+  if (date.endsWith("-01")) talentPoachMonth(state, next);
 
   // world events: the real ones on their day, made-up ones only after real history
   for (const ev of WORLD_EVENTS) {
@@ -4630,26 +4920,26 @@ export function tick(state: GameState): GameState {
     const text = options[Math.floor((roll / p) * options.length) % options.length].text.replace("{model}", m.name);
     const inc = options[Math.floor((roll / p) * options.length) % options.length];
     const mult = m.misaligned ? 2 : 1;
-    const c = Math.round(inc.controversy * mult * levelPerks(state).incidentShield * 10) / 10;
-    next.controversy = Math.min(100, next.controversy + c);
+    const c = Math.round(inc.hit * mult * levelPerks(state).incidentShield * 10) / 10;
+    next.approval = clampPct(next.approval - c);
     next.hype = Math.max(0, next.hype - c / 4);
     next.models = next.models.map((x) => (x.id === m.id ? { ...x, incidents: x.incidents + 1 } : x));
-    next.news = addNews(next, `Incident: ${text} Controversy +${c}.`);
+    next.news = addNews(next, `Incident: ${text} Approval −${c}.`);
     if (inc.harm) Object.assign(next, harm(next, inc.harm * mult));
   }
 
   // released models do good in public too, and the public slowly forgets
   let helpful = 0;
   for (const m of state.models) if (m.released && m.serving > 0) helpful += Math.sqrt(modelServed(state, m) / 1e6) * (m.alignment / 100);
-  next.controversy = Math.max(0, next.controversy - 0.03 - helpful * 0.004);
+  next.approval = clampPct(next.approval + (restingApproval(state) - next.approval) * 0.007 + helpful * 0.004);
   if (date.endsWith("-15") && helpful > 0) {
     let roll: number, pick: number;
     [roll, next.seed] = rand(next.seed);
     [pick, next.seed] = rand(next.seed);
     const best = bestModel(state, true);
     if (best && roll < Math.min(0.5, helpful * 0.05)) {
-      next.controversy = Math.max(0, next.controversy - 2);
-      next.news = addNews(next, `${HELPFUL[Math.floor(pick * HELPFUL.length)].replace("{model}", best.name)} Controversy −2.`);
+      next.approval = clampPct(next.approval + 2);
+      next.news = addNews(next, `${HELPFUL[Math.floor(pick * HELPFUL.length)].replace("{model}", best.name)} Approval +2.`);
     }
   }
 
@@ -4675,7 +4965,7 @@ export function tick(state: GameState): GameState {
     }
     next.data += r.data ?? 0;
     next.hype = Math.min(100, next.hype + (r.hype ?? 0));
-    next.controversy = Math.max(0, next.controversy - (r.calm ?? 0));
+    next.approval = clampPct(next.approval + (r.calm ?? 0));
     if (r.elite) {
       const pool = elitePool(next);
       let pick: number;
@@ -4744,7 +5034,7 @@ export interface Reward {
   gpus?: number;
   data?: number; // TB
   hype?: number;
-  calm?: number; // controversy taken off
+  calm?: number; // approval added
   elite?: boolean; // an executive who'll join with no signing bonus
 }
 
@@ -4761,7 +5051,7 @@ export function rewardText(r: Reward): string {
   if (r.gpus) parts.push(`${r.gpus} GPUs`);
   if (r.data) parts.push(`${r.data} TB of data`);
   if (r.hype) parts.push(`+${r.hype} hype`);
-  if (r.calm) parts.push(`−${r.calm} controversy`);
+  if (r.calm) parts.push(`+${r.calm} approval`);
   if (r.elite) parts.push("a talent hire, no signing bonus");
   return parts.join(", ");
 }
@@ -4771,17 +5061,23 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: bo
   { id: "data", bootstrap: true, text: "Get training data", hint: "Copy the university's datasets before your card stops working (Operations), or crawl the web (Operations → Get data).", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
   { id: "train", text: "Train your first model", hint: "Set up a training run from AI models in Operations.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
   { id: "release", text: "Release a model", hint: "Release it from AI models in Operations. Investors only look at released models.", reward: { hype: 5 }, done: (s) => s.models.some((m) => m.released) },
-  { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet under Investors in Operations. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 },
+  FUNDING_ROUNDS_ON
+    ? { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet under Investors in Operations. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 }
+    : { id: "seed", text: "Raise money from investors", hint: "From nothing, an angel backs a released model smarter than anything out there (Investors in Operations). Otherwise, learn Fundraising events in Marketing and host one.", reward: { gpus: 16, elite: true }, done: (s) => s.raised.length > 0 },
   { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Campus. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
   { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => !isHq(b.type) && b.daysLeft === 0) },
   { id: "discovery", text: "Research an upgrade", hint: "Your people earn skill points. Spend them on upgrades in the Skills tab.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
   { id: "elite", text: "Hire talent", hint: "Some objectives reward talent, recruiting very rarely finds one, and you can poach from rival labs.", reward: { calm: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel", "noor", "you", "wes"].includes(id)) || s.elites.length > 2 },
   { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
-  { id: "seriesA", text: "Raise a Series A", hint: `Investors want a released model with intelligence ${ROUNDS[1].minIq} or more.`, reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 },
+  FUNDING_ROUNDS_ON
+    ? { id: "seriesA", text: "Raise a Series A", hint: `Investors want a released model with intelligence ${ROUNDS[1].minIq} or more.`, reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 }
+    : { id: "seriesA", text: "Earn $250K a month from your models", hint: "Better models, more GPUs serving them, hype and ad campaigns all bring users.", reward: { gpus: 64, elite: true }, done: (s) => s.revenueToday * 30 >= 250_000 },
   { id: "align5", text: "Research 3 alignment upgrades", hint: "Put people on alignment research and spend the points in Research.", reward: { calm: 5 }, done: (s) => s.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === "alignment").length >= 3 },
   { id: "intel100", text: "Train a model with intelligence 20", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(20)) },
   { id: "deploy", text: "Use a model in your own research", hint: "Models start to really help researchers at around 100 to 150 intelligence.", reward: { data: 50 }, done: (s) => s.deployedModelId !== null },
-  { id: "seriesB", text: "Raise a Series B", hint: `Investors want a released model with intelligence ${ROUNDS[2].minIq} or more.`, reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 },
+  FUNDING_ROUNDS_ON
+    ? { id: "seriesB", text: "Raise a Series B", hint: `Investors want a released model with intelligence ${ROUNDS[2].minIq} or more.`, reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 }
+    : { id: "seriesB", text: "Raise $10M from investors", hint: "Fundraising events sell 3% of the company at what hype and approval say it's worth.", reward: { gpus: 256 }, done: (s) => totalRaised(s) >= 10_000_000 },
   { id: "ipo", text: "Go public", hint: "IPO from Investors in Operations once you've ticked every box there.", reward: { hype: 10, calm: 5 }, done: (s) => s.isPublic },
   { id: "intel500", text: "Train a model as smart as an average person", hint: "Intelligence 100. You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(100)) },
   { id: "si", text: "Build a superintelligence", hint: "Train a model with intelligence 150. Then put it to work on ML research and it will improve itself.", reward: { cash: 100_000_000 }, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE) },
@@ -4798,9 +5094,9 @@ function objectivesFor(state: Pick<GameState, "bootstrap">) {
   return OBJECTIVES.filter((o) => !o.bootstrap || state.bootstrap);
 }
 
-/** From nothing, the objectives after the seed round wait until you've raised it. */
+/** From nothing, the objectives after the first money from investors wait until you've raised it. */
 function objectiveOpen(state: GameState, id: string): boolean {
-  if (!state.bootstrap || state.fundingStage >= 1) return true;
+  if (!state.bootstrap || state.fundingStage >= 1 || state.raised.length > 0) return true;
   const list = objectivesFor(state);
   return list.findIndex((o) => o.id === id) <= list.findIndex((o) => o.id === "seed");
 }

@@ -66,7 +66,7 @@ export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
               <div><dt>Monthly costs</dt><dd>{money(monthlyCosts(preview).total)}</dd></div>
               <div><dt>Staff</dt><dd>{totalStaff(preview).toLocaleString()}</dd></div>
               <div><dt>Buildings</dt><dd>{selected.buildings.length} of {selected.land} plots</dd></div>
-              <div><dt>Controversy</dt><dd>{selected.controversy}</dd></div>
+              <div><dt>Approval</dt><dd>{selected.approval ?? 50}%</dd></div>
               <div><dt>Gov. scrutiny</dt><dd>{selected.scrutiny}</dd></div>
             </dl>
           </div>

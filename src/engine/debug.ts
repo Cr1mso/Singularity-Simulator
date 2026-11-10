@@ -64,7 +64,7 @@ export function finishTraining(state: GameState): GameState {
 }
 
 export function maxReputation(state: GameState): GameState {
-  return note({ ...state, hype: 100, controversy: 0, scrutiny: 0, govCase: null }, "hype maxed, controversy and scrutiny cleared.");
+  return note({ ...state, hype: 100, approval: 90, scrutiny: 0, govCase: null }, "hype maxed, approval 90%, scrutiny cleared.");
 }
 
 /** Hire a random executive who is available now, for free. */
