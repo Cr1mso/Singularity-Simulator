@@ -169,7 +169,6 @@ function details(look: SpeakerLook, f: Face, shY: number, nw: number): ReactNode
   if (look.hair === "receding") h.push(<path key="hairline" strokeWidth={0.7} d={`M61,${f.top + 16} C63,${f.top + 6} 70,${f.top + 7} 74,${f.top + 4} C77,${f.top + 8} 83,${f.top + 8} 86,${f.top + 4} C90,${f.top + 7} 97,${f.top + 6} 99,${f.top + 16}`} />);
   if (look.hair === "cropped") h.push(<path key="hairline" strokeWidth={0.6} strokeDasharray="1.2 1.2" d={`M61,${f.top + 14} C64,${f.top + 6} 71,${f.top + 6} 75,${f.top + 3} M85,${f.top + 3} C89,${f.top + 6} 96,${f.top + 6} 99,${f.top + 14}`} />);
   if (look.beard === "full") h.push(<path key="beardline" strokeWidth={0.8} d={beardPath(f)} />);
-  if (look.beard === "full") h.push(<path key="mouth" strokeWidth={0.8} d={`M74,${f.top + f.height - 6} Q80,${f.top + f.height - 4.5} 86,${f.top + f.height - 6}`} />);
   return (
     <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" opacity={0.3}>
       <g strokeWidth={3}>{out}</g>
