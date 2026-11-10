@@ -5,7 +5,6 @@ import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../conte
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { SUPERINTELLIGENCE, toIq } from "../../content/difficulty";
-import { SEIZE_IQ } from "../../content/governments";
 import {
   alignLevel,
   alignmentTestCost,
@@ -35,6 +34,7 @@ import {
   gpusForCopies,
   iqText,
   setAiGpus,
+  AI_APTITUDE,
   AI_FIELDS,
   type AiField,
   stopResearchUse,
@@ -313,11 +313,6 @@ export function DeployWindow({ game, update, onClose }: Props & { onClose: () =>
         </header>
         <section className="side-card">
           <h3>Release to the public</h3>
-          {game.models.some((m) => toIq(m.score) >= 180) && (
-            <p className="why small">
-              Careful: if US agents find a model at intelligence {SEIZE_IQ} or more, the government seizes your lab. Keep scrutiny low and security high.
-            </p>
-          )}
           {game.models.length === 0 ? (
             <p className="muted small">No models yet. Train one first, then release it so investors can see it.</p>
           ) : (
@@ -351,14 +346,25 @@ function ResearchUse({ game, update }: Props) {
   const chosen = game.models.find((m) => m.id === (pick ?? on?.id ?? game.models[0]?.id)) ?? null;
   const free = Math.max(0, freeGpus(game));
   const ascend = daysToAscend(game);
-  const FIELD_NAME: Record<AiField, string> = { ml: "ML research", alignment: "Alignment research", security: "Security research" };
+  const FIELD_NAME: Record<AiField, string> = {
+    ml: "ML research",
+    alignment: "Alignment",
+    data: "Data",
+    security: "Security",
+    marketing: "Marketing",
+    buildings: "Buildings",
+    law: "Law",
+    finance: "Finance",
+    recon: "Reconnaissance",
+  };
   const deployWhy = chosen ? whyNotDeploy(game, chosen.id) : "No models yet.";
   return (
     <section className="side-card" id="research-use">
       <h3>Use a model for research</h3>
       <p className="muted small">
         Copies of your model work alongside your researchers. Each copy is as skilled as its intelligence allows (an average-human model at 100 works like a postdoc), and more
-        compute runs more copies. Split its compute between fields. A superintelligence (150) on ML research improves itself until it ascends.
+        compute runs more copies. Split its compute between skills: it earns their points, and does the work where there is some (data, security, public relations,
+        fundraising). It's best at work done on a computer and worst at buildings and spying. A superintelligence (150) on ML research improves itself until it ascends.
       </p>
       {game.models.length === 0 ? (
         <p className="muted small">No models yet.</p>
@@ -395,7 +401,7 @@ function ResearchUse({ game, update }: Props) {
                     {FIELD_NAME[f]}
                     <br />
                     <span className="muted small">
-                      {fmtUsers(aiCopies(game, f))} copies · +{aiEffort(game, f).toFixed(1)} effort
+                      {fmtUsers(aiCopies(game, f))} copies · +{aiEffort(game, f).toFixed(1)} effort · {AI_APTITUDE[f] === 1 ? "as good as at ML" : `${Math.round(AI_APTITUDE[f] * 100)}% as good as at ML`}
                     </span>
                   </span>
                   <span className="stepper">

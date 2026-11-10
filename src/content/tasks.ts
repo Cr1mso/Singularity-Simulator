@@ -17,7 +17,7 @@ export const TASKS: TaskDef[] = [
   { id: "security", name: "Security", description: "Guards your models, data and systems. Once AI reaches superintelligence, rival labs use theirs to sabotage you, and security is what stops it." },
   { id: "pr", name: "Public relations", description: "Builds hype, which raises what investors will pay." },
   { id: "fundraising", name: "Fundraising", description: "Pitches investors. You need someone on it to sign a term sheet, and good pitchers get better terms and close faster." },
-  { id: "recruiting", name: "Recruiting", description: "Hunts for executive staff. Each week there's a chance of a find. Regular employees you can hire any time in Campus." },
+  { id: "recruiting", name: "Recruiting", description: "Hunts for talent. Each week there's a chance of a find. Regular employees you can hire any time in Campus." },
 ];
 
 export const TASK_BY_ID: Record<TaskId, TaskDef> = Object.fromEntries(TASKS.map((t) => [t.id, t])) as Record<TaskId, TaskDef>;

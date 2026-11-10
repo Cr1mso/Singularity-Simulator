@@ -12,7 +12,7 @@ export const GOVERNMENTS: Government[] = [
     name: "US government",
     seat: { name: "The Pentagon", lon: -77.056, lat: 38.871 },
     description:
-      "Washington sends agents to look around AI labs now and then, and every visit raises scrutiny. If it learns a lab has a model with intelligence 200 or more, it seizes everything.",
+      "Washington watches AI labs. Enough scrutiny and a federal agent opens a case: harm your company does builds it, and if it reaches 100% the government seizes everything.",
   },
   {
     id: "china",
@@ -21,6 +21,3 @@ export const GOVERNMENTS: Government[] = [
     description: "Beijing quietly backs its own labs and watches the chip supply. For now it mostly waits.",
   },
 ];
-
-/** Intelligence at which the US government seizes a lab if it finds out. */
-export const SEIZE_IQ = 200;

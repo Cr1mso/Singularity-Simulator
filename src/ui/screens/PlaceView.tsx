@@ -1,6 +1,6 @@
 import { CHIP_GENS, chipGenAt, ENVY, GSM } from "../../content/chips";
-import { GOVERNMENTS, SEIZE_IQ } from "../../content/governments";
-import { agentVisitChance, chipPrice, hasSeizableModel, seizureChance, type GameState } from "../../engine/game";
+import { GOVERNMENTS } from "../../content/governments";
+import { agentVisitChance, chipPrice, type GameState } from "../../engine/game";
 import { money } from "../format";
 
 export type PlaceId = "envy" | "gsm" | "us" | "china";
@@ -39,15 +39,13 @@ export function PlaceView({ id, game, onBack }: { id: PlaceId; game: GameState; 
         )}
         {id === "us" && (
           <p className="rival-model">
-            Chance agents visit {game.companyName} this month: <strong>{Math.round(agentVisitChance(game) * 100)}%</strong>. Your scrutiny is{" "}
-            {game.scrutiny}.{" "}
-            {hasSeizableModel(game) ? (
-              <span className="why">
-                You have a model over {SEIZE_IQ}. If agents visit, there's a {Math.round(seizureChance(game) * 100)}% chance they find it and seize the lab.
-                Security work lowers it.
-              </span>
+            {game.govCase ? (
+              <span className="why">Special Agent {game.govCase.agent} has a case against {game.companyName}: {Math.round(game.govCase.progress)}%. At 100% they seize everything.</span>
             ) : (
-              <>If you ever have a model at {SEIZE_IQ} or more, a visit could end the game.</>
+              <>
+                Chance an agent opens a case on {game.companyName} this month: <strong>{Math.round(agentVisitChance(game) * 100)}%</strong>. Your scrutiny is{" "}
+                {Math.round(game.scrutiny)}; nothing happens under 20.
+              </>
             )}
           </p>
         )}

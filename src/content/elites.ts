@@ -31,7 +31,7 @@ export function skillAt(e: Elite, task: TaskId): number {
 
 export interface Perk {
   costCut?: number; // fraction off monthly costs, e.g. 0.1 = 10%
-  trustBonus?: number; // one-off public trust when hired
+  calmBonus?: number; // one-off controversy taken off when hired
 }
 
 export interface Elite {
@@ -347,8 +347,8 @@ export const ELITES: Elite[] = [
     tags: ["Policy insider", "Diplomat"],
     stats: { intelligence: 6, loyalty: 6, charisma: 8, creativity: 5, morality: 6 },
     bio: "Has lunch with people who write laws.",
-    perkText: "+5 public trust when hired",
-    perk: { trustBonus: 5 },
+    perkText: "−5 controversy when hired",
+    perk: { calmBonus: 5 },
     salary: 18_000,
     signingBonus: 120_000,
     availableFrom: "2019-01-01",
@@ -385,8 +385,8 @@ export const ELITES: Elite[] = [
     tags: ["Storyteller", "Policy wonk", "Newsletter writer"],
     stats: { intelligence: 6, loyalty: 6, charisma: 9, creativity: 7, morality: 7 },
     bio: "Former journalist who explains AI to governments, one weekly newsletter at a time.",
-    perkText: "+3 public trust when hired",
-    perk: { trustBonus: 3 },
+    perkText: "−3 controversy when hired",
+    perk: { calmBonus: 3 },
     salary: 22_000,
     signingBonus: 200_000,
     availableFrom: "2018-09-01",

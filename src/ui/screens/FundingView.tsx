@@ -27,7 +27,7 @@ interface Props {
   update: (fn: (g: GameState) => GameState) => void;
 }
 
-const KIND: Record<Owner["kind"], string> = { founder: "founder", pool: "unissued", elite: "executive staff", investor: "investors", public: "stock market" };
+const KIND: Record<Owner["kind"], string> = { founder: "founder", pool: "unissued", elite: "talent", investor: "investors", public: "stock market" };
 
 /** The Investors section of Operations: where you stand, and a button that opens the rest. */
 export function InvestorsSection({ game, update }: Props) {
@@ -149,7 +149,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
               ))}
           </ul>
           <p className="muted small">
-            Executives take stock from the pool when they join. Funding rounds and the IPO issue new shares, so everyone's slice shrinks. Total raised:{" "}
+            Talent takes stock from the pool when they join. Funding rounds and the IPO issue new shares, so everyone's slice shrinks. Total raised:{" "}
             {money(total)}. Best released intelligence: {best ? iqText(best.score) : "none"}.
           </p>
           <button id="grow-pool" className="hq-btn ghost" disabled={!!whyNotGrowPool(game)} onClick={() => update(growPool)}>

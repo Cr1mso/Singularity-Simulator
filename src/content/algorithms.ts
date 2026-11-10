@@ -1,11 +1,11 @@
-// Research. Four fields (ML, alignment, data, security), each split into tracks. Research earns points
+// Skills. Nine fields (ML, alignment, data, security, marketing, buildings, law, finance, reconnaissance), each split into tracks. Research earns points
 // in its field, and you spend them on upgrades in a tree: each upgrade needs the one before it in its
 // track (and sometimes one from another track). Upgrades follow real discoveries in the order they
 // happened; the price follows the year they happened, from tens of points in 2017 to millions for
 // discoveries nobody has made yet. Some upgrades raise how many points research earns.
 
 export type Rarity = "common" | "uncommon" | "rare" | "legendary";
-export type Field = "ml" | "alignment" | "data" | "security";
+export type Field = "ml" | "alignment" | "data" | "security" | "marketing" | "buildings" | "law" | "finance" | "recon";
 
 export interface Track {
   id: string;
@@ -37,6 +37,22 @@ export interface Algorithm {
   defense?: number; // share of sabotage blocked on top of your security team
   counterintel?: number; // added chance each month of catching a rival spy
   recon?: number; // added chance your spies succeed and stay hidden
+  hypeMult?: number; // multiplies hype from PR
+  demandAll?: number; // multiplies demand for every model you serve
+  controversyShield?: number; // multiplies controversy from incidents
+  deskMult?: number; // multiplies desks in campus buildings
+  rackBonus?: number; // extra server racks in buildings that hold two or more
+  buildSpeed?: number; // construction goes this many times faster
+  upkeepMult?: number; // multiplies building upkeep
+  legalDefense?: number; // added to your defense at trial
+  caseShield?: number; // multiplies how much harm adds to a government case
+  lawsuitPower?: number; // multiplies what suing a rival does; any of it lets you sue
+  cashYield?: number; // share of your cash earned a year in interest
+  valuationMult?: number; // multiplies investor offers
+  costMult?: number; // multiplies monthly costs
+  bribeShield?: number; // multiplies what a failed bribe costs you
+  poachBonus?: number; // added chance a poaching attempt lands someone
+  sabotagePower?: number; // multiplies what sabotaging a rival does; any of it lets you try
   starting?: boolean; // every lab starts with it
   year: number; // when it happened in the real world (after 2026: theoretical); sets the price
   cost: number; // research points
@@ -63,7 +79,22 @@ export const TRACKS: Track[] = [
   { id: "quality", field: "data", name: "Data quality", description: "Filtering and cleaning, so every terabyte counts for more." },
   { id: "defense", field: "security", name: "Cyber defense", description: "Keeping rival AIs and hackers out of your systems." },
   { id: "counterintel", field: "security", name: "Counterintelligence", description: "Catching spies inside your lab." },
-  { id: "recon", field: "security", name: "Reconnaissance", description: "Training your own spies, and keeping them hidden." },
+  { id: "brand", field: "marketing", name: "Brand", description: "Getting people excited about you. More hype from public relations." },
+  { id: "reach", field: "marketing", name: "Reach", description: "Getting your models in front of more people. More demand for everything you serve." },
+  { id: "crisis", field: "marketing", name: "Crisis communications", description: "When a model embarrasses you, making sure it blows over." },
+  { id: "space", field: "buildings", name: "Office space", description: "Fitting more people into every building." },
+  { id: "racks", field: "buildings", name: "Server rooms", description: "Fitting more server racks into every building that has them." },
+  { id: "construction", field: "buildings", name: "Construction", description: "Building faster, and cheaper to run." },
+  { id: "counsel", field: "law", name: "Legal defense", description: "Lawyers who keep you out of court, and win when you're in it." },
+  { id: "compliance", field: "law", name: "Compliance", description: "Paperwork, lobbyists and friends in Washington. Government cases grow more slowly." },
+  { id: "lawfare", field: "law", name: "Lawfare", description: "Using the courts against rival labs." },
+  { id: "treasury", field: "finance", name: "Treasury", description: "Making your cash earn interest while it sits there." },
+  { id: "pitch", field: "finance", name: "Pitching", description: "Getting investors to pay more for the same company." },
+  { id: "costs", field: "finance", name: "Cost control", description: "Spending less on everything, every month." },
+  { id: "recon", field: "recon", name: "Tradecraft", description: "Training your own spies, and keeping them hidden." },
+  { id: "bribery", field: "recon", name: "Bribery", description: "Paying the right people quietly, and surviving it when they say no." },
+  { id: "poaching", field: "recon", name: "Headhunting", description: "Prying people loose from rival labs." },
+  { id: "sabotage", field: "recon", name: "Sabotage", description: "Slowing rival labs down without leaving fingerprints." },
 ];
 
 export const TRACK_BY_ID: Record<string, Track> = Object.fromEntries(TRACKS.map((t) => [t.id, t]));
@@ -206,6 +237,79 @@ const BY_TRACK: Record<string, Draft[]> = {
     { id: "recon1", family: "recon", year: 2017, name: "Tradecraft I", recon: 0.1, description: "Teach your people the basics of not getting caught." },
     { id: "recon2", family: "recon", year: 2020, name: "Tradecraft II", recon: 0.2, description: "Cover stories, burner laptops and patient handlers." },
     { id: "recon3", family: "recon", year: 2024, name: "Tradecraft III", recon: 0.3, description: "Your agents are indistinguishable from loyal employees." },
+  ],
+  brand: [
+    { id: "brand1", family: "brand", year: 2017, name: "Launch events I", hypeMult: 1.3, description: "A stage, a demo and a founder in a black sweater." },
+    { id: "brand2", family: "brand", year: 2020, name: "Launch events II", hypeMult: 1.6, description: "Livestreams that millions watch, and a waitlist people brag about." },
+    { id: "brand3", family: "brand", year: 2024, name: "Household name", hypeMult: 2.2, description: "Your logo is the word people use for AI." },
+  ],
+  reach: [
+    { id: "reach1", family: "reach", year: 2018, name: "Search ads", demandAll: 1.08, description: "Show up first when people look for AI." },
+    { id: "reach2", family: "reach", year: 2021, name: "Referral program", demandAll: 1.18, description: "Users bring their friends, and their friends bring theirs." },
+    { id: "reach3", family: "reach", year: 2024, name: "Distribution deals", demandAll: 1.35, description: "Your model comes built into phones, browsers and office software." },
+  ],
+  crisis: [
+    { id: "crisis1", family: "crisis", year: 2018, name: "Crisis playbook", controversyShield: 0.8, description: "A plan for the day a model says something terrible." },
+    { id: "crisis2", family: "crisis", year: 2022, name: "Rapid response team", controversyShield: 0.6, description: "A statement out within the hour, every time." },
+    { id: "crisis3", family: "crisis", year: 2025, name: "Narrative control", controversyShield: 0.4, description: "By the time a story breaks, the story is already about something else." },
+  ],
+  space: [
+    { id: "space1", family: "space", year: 2017, name: "Open-plan offices", deskMult: 1.25, description: "Take down the walls. Everyone fits, nobody can hear themselves think." },
+    { id: "space2", family: "space", year: 2020, name: "Mezzanine floors", deskMult: 1.5, description: "Build a second floor inside the first one." },
+    { id: "space3", family: "space", year: 2024, name: "Campus towers", deskMult: 2, description: "Go up instead of out." },
+  ],
+  racks: [
+    { id: "racks1", family: "racks", year: 2018, name: "Dense racks", rackBonus: 1, description: "Squeeze another server rack into every server room." },
+    { id: "racks2", family: "racks", year: 2022, name: "Liquid cooling", rackBonus: 2, description: "Water instead of air. Twice the GPUs in the same room." },
+    { id: "racks3", family: "racks", year: 2025, name: "Immersion cooling", rackBonus: 4, description: "The servers sit in tanks of cold oil." },
+  ],
+  construction: [
+    { id: "build1", family: "build", year: 2018, name: "Prefab construction", buildSpeed: 1.5, description: "Buildings arrive in pieces on trucks." },
+    { id: "upkeep1", year: 2021, name: "Efficient buildings", upkeepMult: 0.75, description: "Better insulation, smarter cooling, lower bills." },
+    { id: "build2", family: "build", year: 2023, name: "Modular construction", buildSpeed: 2.5, description: "Whole floors built in a factory and craned into place." },
+  ],
+  counsel: [
+    { id: "counsel1", family: "counsel", year: 2017, name: "Outside counsel", legalDefense: 5, description: "A law firm on retainer, before you need one." },
+    { id: "counsel2", family: "counsel", year: 2020, name: "In-house legal team", legalDefense: 10, description: "Lawyers who know every corner of your company." },
+    { id: "counsel3", family: "counsel", year: 2024, name: "Litigation powerhouse", legalDefense: 20, description: "Prosecutors think twice before taking you on." },
+  ],
+  compliance: [
+    { id: "compliance1", family: "compliance", year: 2018, name: "Compliance office", caseShield: 0.85, description: "Paperwork that proves you meant well." },
+    { id: "compliance2", family: "compliance", year: 2021, name: "Lobbyists", caseShield: 0.7, description: "Friends in Washington who return your calls." },
+    { id: "compliance3", family: "compliance", year: 2025, name: "Regulatory capture", caseShield: 0.5, description: "The people writing the rules used to work for you." },
+  ],
+  lawfare: [
+    { id: "lawfare1", family: "lawfare", year: 2019, name: "Patent portfolio", lawsuitPower: 1, description: "Patents on everything you've built. Now you can sue rival labs." },
+    { id: "lawfare2", family: "lawfare", year: 2022, name: "Litigation team", lawsuitPower: 1.6, description: "Lawyers whose only job is suing your rivals." },
+    { id: "lawfare3", family: "lawfare", year: 2025, name: "Injunctions", lawsuitPower: 2.5, description: "Get a judge to stop a rival's work while the case drags on." },
+  ],
+  treasury: [
+    { id: "treasury1", family: "treasury", year: 2017, name: "Treasury management", cashYield: 0.02, description: "Your cash sits in bonds instead of a checking account." },
+    { id: "treasury2", family: "treasury", year: 2020, name: "Investment office", cashYield: 0.04, description: "A team that does nothing but make your money earn money." },
+    { id: "treasury3", family: "treasury", year: 2024, name: "Sovereign-style fund", cashYield: 0.06, description: "Your treasury is run like a small country's." },
+  ],
+  pitch: [
+    { id: "pitch1", family: "pitch", year: 2017, name: "Better pitch deck", valuationMult: 1.1, description: "Twelve slides, one chart that goes up and to the right." },
+    { id: "pitch2", family: "pitch", year: 2020, name: "Financial models", valuationMult: 1.2, description: "Spreadsheets that make investors believe in the future." },
+    { id: "pitch3", family: "pitch", year: 2023, name: "Investment bankers", valuationMult: 1.35, description: "The bankers create a bidding war for every round." },
+  ],
+  costs: [
+    { id: "costs1", family: "costs", year: 2018, name: "Procurement", costMult: 0.95, description: "Stop paying list price for anything." },
+    { id: "costs2", family: "costs", year: 2021, name: "Lean operations", costMult: 0.9, description: "Every expense needs a reason." },
+    { id: "costs3", family: "costs", year: 2024, name: "Automated back office", costMult: 0.8, description: "Your own models do the accounting, payroll and purchasing." },
+  ],
+  bribery: [
+    { id: "bribe1", family: "bribe", year: 2018, name: "Discreet payments", bribeShield: 0.7, description: "Cash that can't be traced back to you, mostly." },
+    { id: "bribe2", family: "bribe", year: 2022, name: "Offshore accounts", bribeShield: 0.4, description: "A failed bribe is your word against theirs." },
+  ],
+  poaching: [
+    { id: "poach1", family: "poach", year: 2018, name: "Headhunters", poachBonus: 0.05, description: "Recruiters who know who's unhappy at every lab." },
+    { id: "poach2", family: "poach", year: 2021, name: "Exploding offers", poachBonus: 0.1, description: "Sign by Friday or the money's gone." },
+    { id: "poach3", family: "poach", year: 2024, name: "Acqui-hires", poachBonus: 0.2, description: "Buy a whole startup to hire three people." },
+  ],
+  sabotage: [
+    { id: "sabotage1", family: "sabotage", year: 2020, name: "Dirty tricks", sabotagePower: 1, description: "Leaks, delays and lost shipments. Now you can sabotage rival labs." },
+    { id: "sabotage2", family: "sabotage", year: 2023, name: "Supply-chain attacks", sabotagePower: 1.8, description: "Their GPUs arrive late, and some of them arrive broken." },
   ],
 };
 

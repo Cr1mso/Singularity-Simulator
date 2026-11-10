@@ -7,7 +7,7 @@ import {
   alignLevel,
   dataCap,
   describeAlgorithm,
-  effort,
+  FIELD_SOURCES,
   misalignRisk,
   mlLevel,
   paramCap,
@@ -31,8 +31,24 @@ const FIELDS: { id: Field; name: string; blurb: string }[] = [
   { id: "ml", name: "Machine learning", blurb: "Smarter, bigger, cheaper to train and more useful models." },
   { id: "alignment", name: "Alignment", blurb: "Safer models, and alignment tests that catch more." },
   { id: "data", name: "Data", blurb: "Getting training data: more gathered every day, and new places to get it." },
-  { id: "security", name: "Security", blurb: "Stop sabotage, catch spies, train your own." },
+  { id: "security", name: "Security", blurb: "Stop sabotage and catch rival spies." },
+  { id: "marketing", name: "Marketing", blurb: "More hype from public relations, more demand for your models, and incidents that blow over." },
+  { id: "buildings", name: "Buildings", blurb: "More people and server racks in every building, built faster and cheaper to run." },
+  { id: "law", name: "Law", blurb: "Protect yourself in court and from government cases, and use the courts against rival labs." },
+  { id: "finance", name: "Finance", blurb: "Interest on your cash, better investor offers and lower monthly costs." },
+  { id: "recon", name: "Reconnaissance", blurb: "Spying, bribery, poaching and sabotage. Also makes your talent better at covert jobs." },
 ];
+
+const TASK_WORDS: Record<string, string> = {
+  ml: "ML research",
+  alignment: "alignment research",
+  data: "data gathering",
+  security: "security",
+  pr: "public relations",
+  fundraising: "fundraising",
+  training: "model training",
+  recruiting: "recruiting",
+};
 
 // Tree layout, in pixels.
 const LABEL_W = 150;
@@ -46,8 +62,7 @@ type Props = { game: GameState; update: (fn: (g: GameState) => GameState) => voi
 export function ResearchView({ game, update }: Props) {
   const [field, setField] = useState<Field>("ml");
   const [picked, setPicked] = useState<string | null>(null);
-  const e = effort(game);
-  const perDay = pointsPerDay(game, e);
+  const perDay = pointsPerDay(game);
   const tracks = tracksOf(field);
   const nodes = ALGORITHMS.filter((a) => a.field === field && !a.starting);
   const pos = (id: string) => {
@@ -96,8 +111,8 @@ export function ResearchView({ game, update }: Props) {
           <h2>{FIELDS.find((f) => f.id === field)!.name}</h2>
           <p className="muted small">
             {FIELDS.find((f) => f.id === field)!.blurb} Upgrades follow real discoveries in the order they happened; the ones after {LAST_REAL_YEAR} haven't been made yet.
-            Hire more {field === "ml" ? "ML" : field} people in Campus to earn points faster.
-            {e[field] <= 0 && <span className="why"> Nobody is on this right now: hire people for it in Campus.</span>}
+            Points come from {Object.keys(FIELD_SOURCES[field]).map((t) => TASK_WORDS[t]).join(" and ")}, and from your own AI if you give it compute on {FIELDS.find((f) => f.id === field)!.name.toLowerCase()}.
+            {perDay[field] <= 0 && <span className="why"> Nobody is earning these right now.</span>}
           </p>
         </header>
         {sel ? (

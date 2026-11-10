@@ -4,6 +4,7 @@ import { ALGORITHMS } from "../content/algorithms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
 import { FARMS } from "../content/farms";
 import { RACK_SLOTS } from "../content/buildings";
+import { fromIq } from "../content/difficulty";
 import { buyGpus, chipPrice, elitePool, freeSlots, hireElite, tick, type GameState } from "./game";
 
 function note(state: GameState, text: string): GameState {
@@ -59,7 +60,7 @@ export function finishTraining(state: GameState): GameState {
 }
 
 export function maxReputation(state: GameState): GameState {
-  return note({ ...state, hype: 100, publicTrust: 100, scrutiny: 0 }, "hype and trust maxed, scrutiny cleared.");
+  return note({ ...state, hype: 100, controversy: 0, scrutiny: 0, govCase: null }, "hype maxed, controversy and scrutiny cleared.");
 }
 
 /** Hire a random executive who is available now, for free. */
@@ -67,7 +68,7 @@ export function giveElite(state: GameState): GameState {
   const pool = elitePool(state);
   if (pool.length === 0) return state;
   const id = pool[Math.floor(Math.random() * pool.length)];
-  return note(hireElite(state, id, true), "hired an executive for free.");
+  return note(hireElite(state, id, true), "hired talent for free.");
 }
 
 /** Jump ahead some days. Pop-ups from the skipped time are dropped. */
@@ -75,4 +76,14 @@ export function skipDays(state: GameState, days: number): GameState {
   let g = state;
   for (let i = 0; i < days && !g.gameOver; i++) g = { ...tick(g), popups: [] };
   return note(g, `skipped ${days} days.`);
+}
+
+/** A finished superintelligence of your own, at the given intelligence. */
+export function giveSuperintelligence(state: GameState, iq = 2_000): GameState {
+  const id = state.models.reduce((n, m) => Math.max(n, m.id), 0) + 1;
+  const model = {
+    id, name: `Debug Mind ${id}`, score: fromIq(iq), alignment: 95, facade: 95, risk: 0, roll: 1, trainedOn: state.date, released: false, misaligned: false,
+    size: "large", serving: 0, incidents: 0, features: [], post: [], stage: "post", tested: 95, flagged: false,
+  } as unknown as GameState["models"][number];
+  return note({ ...state, models: [model, ...state.models] }, `a superintelligence at intelligence ${iq.toLocaleString("en-US")}.`);
 }

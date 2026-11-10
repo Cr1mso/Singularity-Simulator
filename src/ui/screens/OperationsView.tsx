@@ -3,9 +3,47 @@ import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
 import { InvestorsSection } from "./FundingView";
 import {
+  agentIntel,
+  agentReconCost,
+  bestCovert,
   bestModel,
-  chargeScrutiny,
-  chargesCost,
+  bribeAgent,
+  campusCardOpen,
+  CASE_DROP,
+  CASE_LOW,
+  CASE_LOW_DAYS,
+  CASE_OPS,
+  caseOp,
+  casePressure,
+  convictionChance,
+  covertChance,
+  eliteName,
+  hireLawyer,
+  investigationActive,
+  investigationPace,
+  LAWYERS,
+  lawsuitChance,
+  lawsuitCost,
+  raceLeader,
+  reconAgent,
+  rivalSabotageCost,
+  sabotageRival,
+  siCaughtChance,
+  siModel,
+  siOp,
+  SI_OPS,
+  siOpIq,
+  siOpVisible,
+  sueRival,
+  trialDefense,
+  whyNotBribe,
+  whyNotCaseOp,
+  whyNotHireLawyer,
+  whyNotReconAgent,
+  whyNotSabotageRival,
+  whyNotSiOp,
+  whyNotSue,
+  type CaseOp,
   effort,
   iqText,
   rates,
@@ -51,13 +89,17 @@ interface Props {
   onOpenModels: () => void; // every public model, yours and your rivals'
 }
 
-const SECTIONS: [string, string][] = [
-  ["campus-card", "Your old campus card"],
-  ["ai-models", "AI models"],
-  ["investors", "Investors"],
-  ["public-relations", "Public relations"],
-  ["events", "Events"],
-  ["spies", "Spies"],
+// Some sections come and go: events open them, and they leave once they're over.
+const SECTIONS: [string, string, (g: GameState) => boolean][] = [
+  ["campus-card", "Your old campus card", campusCardOpen],
+  ["university-case", "University investigation", investigationActive],
+  ["gov-case", "Federal case", (g) => !!g.govCase],
+  ["superintelligence", "Superintelligence", (g) => !!siModel(g)],
+  ["ai-models", "AI models", () => true],
+  ["investors", "Investors", () => true],
+  ["public-relations", "Public relations", () => true],
+  ["events", "Events", () => true],
+  ["spies", "Spies", () => true],
 ];
 
 /** Things you can do that aren't someone's daily job: models, investors, campaigns, events and spying. */
@@ -77,7 +119,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
           <h2>Operations</h2>
         </div>
         <nav className="ops-jump" aria-label="Sections">
-          {SECTIONS.filter(([id]) => id !== "campus-card" || game.campusCardUntil).map(([id, label]) => (
+          {SECTIONS.filter(([, , show]) => show(game)).map(([id, label]) => (
             <button key={id} id={`jump-${id}`} className="link-btn small" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
               {label}
             </button>
@@ -87,7 +129,10 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       {open === "train" && <TrainWindow game={game} update={update} onClose={() => setOpen(null)} />}
       {open === "deploy" && <DeployWindow game={game} update={update} onClose={() => setOpen(null)} />}
 
-      {game.campusCardUntil && <CampusCard game={game} update={update} />}
+      {campusCardOpen(game) && <CampusCard game={game} update={update} />}
+      {investigationActive(game) && <UniversityCase game={game} update={update} />}
+      {game.govCase && <GovCaseSection game={game} update={update} />}
+      {siModel(game) && <SuperintelligenceSection game={game} update={update} />}
 
       <section className="side-card" id="ai-models">
         <h3>AI models</h3>
@@ -134,29 +179,28 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
             <dt>Hype</dt>
             <dd>{Math.round(game.hype)}</dd>
           </div>
-          <div title="How much the public trusts you, 0 to 100.">
-            <dt>Public trust</dt>
-            <dd>{Math.round(game.publicTrust)}</dd>
+          <div title="How angry the public is with you, 0 to 100. It makes investors pay less, and high controversy draws government scrutiny. Weak models barely move it; models that help people bring it down.">
+            <dt>Controversy</dt>
+            <dd>{Math.round(game.controversy)}</dd>
           </div>
           <div title="How closely the government is watching you, 0 to 100.">
             <dt>Government scrutiny</dt>
             <dd>{Math.round(game.scrutiny)}</dd>
           </div>
         </dl>
-        {game.investigation && <InvestigationNote game={game} />}
         <h4 className="sub-head">Campaigns</h4>
         <p className="muted small">A month-long push. More people on public relations make it work harder.</p>
         {c ? (
           <p>
-            Your <strong>{c.kind}</strong> campaign has {c.daysLeft} days left.
+            Your <strong>{c.kind === "calm" ? "damage-control" : c.kind}</strong> campaign has {c.daysLeft} days left.
           </p>
         ) : (
           <div className="op-row">
             <Action id="campaign-hype" why={whyNotCampaign(game, "hype")} onClick={() => update((g) => startCampaign(g, "hype"))} label={`Hype campaign · ${money(campaignCost(game, "hype"))}`}>
               Raises hype, which raises what investors pay and how many people try your models.
             </Action>
-            <Action id="campaign-trust" why={whyNotCampaign(game, "trust")} onClick={() => update((g) => startCampaign(g, "trust"))} label={`Trust campaign · ${money(campaignCost(game, "trust"))}`}>
-              Raises public trust and calms government scrutiny.
+            <Action id="campaign-calm" why={whyNotCampaign(game, "calm")} onClick={() => update((g) => startCampaign(g, "calm"))} label={`Damage control · ${money(campaignCost(game, "calm"))}`}>
+              Brings controversy down and calms government scrutiny.
             </Action>
           </div>
         )}
@@ -166,7 +210,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
         <h3>Events</h3>
         <div className="op-row">
           <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
-            {pctText(recruitEventChance(game))} chance an executive wants to talk afterwards. Better with recruiters and hype. Once a month.
+            {pctText(recruitEventChance(game))} chance some talent wants to talk afterwards. Better with recruiters and hype. Once a month.
           </Action>
           <Action id="event-fund" why={whyNotFundEvent(game)} onClick={() => update(hostFundEvent)} label={`Investor dinner · ${money(FUND_EVENT_COST)}`}>
             {pctText(fundEventChance(game))} chance angels put in about {money(fundEventDeal(game).amount)} for 3% of the company. Better with fundraisers and hype. Every two
@@ -194,6 +238,16 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
                   {agent && <span className="muted small"> · your agent inside since {longDate(agent.since)} ({pctText(agentCatchChance(game))} a month of being caught)</span>}
                 </span>
                 <span className="spy-actions">
+                  {r.id === game.race.lead && (
+                    <>
+                      <Action id={`sue-${r.id}`} why={whyNotSue(game, r.id)} onClick={() => update((g) => sueRival(g, r.id))} label={`Sue · ${money(lawsuitCost(game))}`}>
+                        {pctText(lawsuitChance(game))} chance a judge slows them down.
+                      </Action>
+                      <Action id={`sabotage-${r.id}`} why={whyNotSabotageRival(game, r.id)} onClick={() => update((g) => sabotageRival(g, r.id))} label={`Sabotage · ${money(rivalSabotageCost(game))}`}>
+                        {pctText(covertChance(game, 0.15))} chance it works unnoticed.
+                      </Action>
+                    </>
+                  )}
                   <Action id={`recon-${r.id}`} why={whyNotRecon(game, r.id)} onClick={() => update((g) => sendRecon(g, r.id))} label={`Reconnaissance · ${money(RECON_COST)}`} />
                   {agent ? (
                     <button className="hq-btn ghost" onClick={() => update((g) => recallAgent(g, agent.id))}>Bring agent home</button>
@@ -224,24 +278,15 @@ function Action({ id, why, onClick, label, children }: { id: string; why: string
   );
 }
 
-/** Until New Year, your card still opens the university's GPU lab and server room. */
+/** Until New Year, your card still opens the university's GPU lab and server room. It goes once you've taken everything. */
 function CampusCard({ game, update }: Pick<Props, "game" | "update">) {
-  const until = game.campusCardUntil!;
-  const open = game.date < until;
-  const days = Math.max(0, Math.round((Date.parse(until) - Date.parse(game.date)) / 86_400_000));
-  if (!open && !game.stoleGpus && !game.tookUniData) return null;
+  const days = Math.max(0, Math.round((Date.parse(game.campusCardUntil!) - Date.parse(game.date)) / 86_400_000));
   return (
     <section className="side-card heist" id="campus-card">
       <h3>Your old campus card</h3>
       <p className="small">
-        {open ? (
-          <>
-            It still opens the GPU lab and the server room for <strong>{days} more {days === 1 ? "day" : "days"}</strong>. After New Year it's a piece of plastic. You
-            can't afford GPUs or a server rack, and the university has both.
-          </>
-        ) : (
-          "Your card stopped working at New Year."
-        )}
+        It still opens the GPU lab and the server room for <strong>{days} more {days === 1 ? "day" : "days"}</strong>. After New Year it's a piece of plastic. You can't
+        afford GPUs or a server rack, and the university has both.
       </p>
       <div className="op-row">
         <Action id="steal-gpus" why={whyNotStealGpus(game)} onClick={() => update(stealGpus)} label={game.stoleGpus ? "GPUs taken" : `Take a rack of ${UNI_GPUS} GPUs`}>
@@ -251,25 +296,147 @@ function CampusCard({ game, update }: Pick<Props, "game" | "update">) {
           The department's research datasets, onto a stack of hard drives.
         </Action>
       </div>
-      <p className="muted small">Someone will notice. The more attention your company gets, the sooner they'll connect it to you.</p>
+      <p className="muted small">Someone will notice.</p>
     </section>
   );
 }
 
-/** How close the university is to pressing charges. */
-function InvestigationNote({ game }: { game: GameState }) {
-  const inv = game.investigation!;
-  if (inv.charged) return <p className="small why">The university pressed charges over the GPUs and data you took. It's settled.</p>;
+function Meter({ value, max = 100, danger }: { value: number; max?: number; danger?: boolean }) {
   return (
-    <div className="investigation" id="investigation">
-      <p className="small">
-        <strong>University investigation</strong> · {Math.round((inv.progress / 90) * 100)}% of the way to you
-      </p>
-      <div className="progress"><div style={{ width: `${(inv.progress / 90) * 100}%` }} /></div>
-      <p className="muted small">
-        They press charges once government scrutiny reaches <strong>{chargeScrutiny(inv)}</strong> (it's {game.scrutiny} now). That would cost about {money(chargesCost(game))},
-        20 trust and 10 hype. The closer they get, the less attention it takes.
-      </p>
+    <div className={`progress${danger ? " danger" : ""}`}>
+      <div style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />
     </div>
+  );
+}
+
+/** The university looking for whoever took its GPUs, and then the trial. Gone once it's over. */
+function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
+  const inv = game.investigation!;
+  const who = bestCovert(game);
+  const op = (id: CaseOp) => (
+    <Action
+      key={id}
+      id={`case-${id}`}
+      why={whyNotCaseOp(game, id)}
+      onClick={() => update((g) => caseOp(g, id))}
+      label={`${CASE_OPS[id].name}${CASE_OPS[id].cost ? ` · ${money(CASE_OPS[id].cost)}` : ""}`}
+    >
+      {CASE_OPS[id].description} {who && `${eliteName(game, who)} would do it: ${Math.round(covertChance(game, CASE_OPS[id].base) * 100)}% chance it works.`}
+    </Action>
+  );
+  if (inv.trial) {
+    const t = inv.trial;
+    return (
+      <section className="side-card case-card" id="university-case">
+        <h3>Commonwealth v. {game.founderName}</h3>
+        <p className="small">
+          You're charged with stealing from Halverford University. The trial starts in <strong>{Math.ceil(t.daysLeft)} days</strong>. If you're found guilty, you go to
+          prison and the game is over.
+        </p>
+        <dl className="stat-grid">
+          <div><dt>Their evidence</dt><dd>{Math.round(t.evidence)}</dd></div>
+          <div><dt>Your defense</dt><dd>{Math.round(trialDefense(game))}</dd></div>
+          <div><dt>Chance of guilty</dt><dd className="bad">{Math.round(convictionChance(game) * 100)}%</dd></div>
+        </dl>
+        <h4 className="sub-head">Lawyers</h4>
+        <p className="muted small">{t.lawyer >= 0 ? `${LAWYERS[t.lawyer].name} is on your case.` : "You don't have a lawyer yet."} The Law skill adds to your defense.</p>
+        <div className="op-row">
+          {LAWYERS.map((l, i) =>
+            i > t.lawyer ? (
+              <Action key={i} id={`lawyer-${i}`} why={whyNotHireLawyer(game, i)} onClick={() => update((g) => hireLawyer(g, i))} label={`${l.name}${l.cost ? ` · ${money(l.cost)}` : ""}`}>
+                Defense {l.defense}.
+              </Action>
+            ) : null,
+          )}
+        </div>
+        <h4 className="sub-head">Only talent can do this</h4>
+        <div className="op-row">{op("witnesses")}</div>
+      </section>
+    );
+  }
+  const watching = inv.watching && inv.watching > game.date;
+  return (
+    <section className="side-card case-card" id="university-case">
+      <h3>University investigation</h3>
+      <p className="small">
+        Halverford University's police are looking for whoever took its GPUs and data. When they get to 100%, the district attorney charges you, and it goes to trial.
+      </p>
+      <p className="small">
+        <strong>{Math.round(inv.progress)}%</strong> of the way to you · about {investigationPace(game).toFixed(2)} points a day{watching ? ", half speed while you're watching them" : ""}. The more
+        attention your company gets (hype, controversy, scrutiny), the faster they go.
+      </p>
+      <Meter value={inv.progress} danger />
+      <h4 className="sub-head">Only talent can do this</h4>
+      <div className="op-row">
+        {op("watch")}
+        {op("trail")}
+      </div>
+      {inv.trails > 0 && <p className="muted small">{inv.trails === 1 ? "One false trail has" : `${inv.trails} false trails have`} worked so far.</p>}
+    </section>
+  );
+}
+
+/** A federal agent's case. It grows with harm and scrutiny, falls when nothing happens, and ends when it stays low. */
+function GovCaseSection({ game, update }: Pick<Props, "game" | "update">) {
+  const c = game.govCase!;
+  const [amount, setAmount] = useState(Math.ceil(c.price / 50_000) * 50_000);
+  const who = bestCovert(game);
+  const today = casePressure(game) - (c.lastHarm === game.date ? 0 : CASE_DROP);
+  return (
+    <section className="side-card case-card" id="gov-case">
+      <h3>Federal case</h3>
+      <p className="small">
+        Special Agent <strong>{c.agent}</strong> is building a case against {game.companyName}. At 100%, the government seizes everything and the game is over.
+      </p>
+      <p className="small">
+        <strong>{Math.round(c.progress)}%</strong> · {today >= 0 ? "+" : ""}
+        {today.toFixed(1)} a day right now. Any harm your company does adds to it. It falls {CASE_DROP} a day when nothing bad happens, and scrutiny pushes it back up (+
+        {casePressure(game).toFixed(1)} a day). Keep it under {CASE_LOW} for {CASE_LOW_DAYS} days and the agent gives up
+        {c.progress < CASE_LOW ? ` (${c.lowDays} of ${CASE_LOW_DAYS} so far)` : ""}.
+      </p>
+      <Meter value={c.progress} danger />
+      <div className="op-row">
+        <Action id="agent-recon" why={whyNotReconAgent(game)} onClick={() => update(reconAgent)} label={`Look into the agent · ${money(agentReconCost(game))}`}>
+          {c.intel
+            ? agentIntel(c)
+            : `Find out whether they'd take a bribe, and how much.${who ? ` ${eliteName(game, who)} would do it: ${Math.round(covertChance(game, 0.35) * 100)}% chance. ` : " "}If they notice, the case grows.`}
+        </Action>
+        <div className="op-action">
+          <label className="small muted" htmlFor="bribe-amount">Offer a bribe</label>
+          <input id="bribe-amount" type="number" min={0} step={10_000} value={amount} onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))} />
+          <button id="bribe" className="hq-btn" disabled={!!whyNotBribe(game, amount)} onClick={() => update((g) => bribeAgent(g, amount))}>
+            Offer {money(amount)}
+          </button>
+          <span className="muted small">If they won't take money, they report it. Offer too little and they say no, and the case grows. Offer too much and it's just gone.</span>
+          {whyNotBribe(game, amount) && <span className="why small">{whyNotBribe(game, amount)}</span>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** What your superintelligence can do for you. New ones open as it gets smarter. */
+function SuperintelligenceSection({ game, update }: Pick<Props, "game" | "update">) {
+  const m = siModel(game)!;
+  const lead = raceLeader(game).name;
+  const ops = SI_OPS.filter((o) => siOpVisible(game, o.id));
+  return (
+    <section className="side-card si-card" id="superintelligence">
+      <h3>Superintelligence</h3>
+      <p className="small">
+        {m.name}, at intelligence <strong>{iqText(m.score)}</strong>, can do things no person can. Some are risky: the smarter it is, the less likely it's caught.
+        {game.immortality >= 2 ? " It has already made death optional." : ""}
+      </p>
+      <div className="op-row">
+        {ops.map((o) => {
+          const risk = siCaughtChance(game, o.id);
+          return (
+            <Action key={o.id} id={`si-${o.id}`} why={whyNotSiOp(game, o.id)} onClick={() => update((g) => siOp(g, o.id))} label={o.name.replace("{lead}", lead)}>
+              {o.description} {risk > 0 ? `${Math.round(risk * 100)}% chance it's traced to you.` : ""} {siOpIq(game, o.id) > 150 ? `Needs intelligence ${siOpIq(game, o.id).toLocaleString("en-US")}.` : ""}
+            </Action>
+          );
+        })}
+      </div>
+    </section>
   );
 }

@@ -361,7 +361,7 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
         <h3>Campus overview</h3>
         <dl className="rate-list">
           <div><dt>Employees</dt><dd>{game.staff.length}</dd></div>
-          <div><dt>Executives</dt><dd>{game.elites.length}</dd></div>
+          <div><dt>Talent</dt><dd>{game.elites.length}</dd></div>
           <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
           <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
           <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
@@ -375,7 +375,7 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
         </dl>
         <p className="muted small">Click a building to hire people, buy server racks and fill them with GPUs.</p>
         <button id="open-hq" className="link-btn" onClick={onOpenHq}>
-          Executives{game.candidates.length ? ` and ${game.candidates.length} ${game.candidates.length === 1 ? "lead" : "leads"}` : ""} at Headquarters →
+          Talent{game.candidates.length ? ` and ${game.candidates.length} ${game.candidates.length === 1 ? "lead" : "leads"}` : ""} at Headquarters →
         </button>
       </section>
 
@@ -398,7 +398,7 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
         <h3>Monthly costs</h3>
         <dl className="rate-list">
           <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
-          <div><dt>Executive salaries</dt><dd>{money(costs.elites)}</dd></div>
+          <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>
           {costs.research > 0 && <div><dt>Power for your model doing research</dt><dd>{money(costs.research)}</dd></div>}
           <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
           {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}

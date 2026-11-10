@@ -54,7 +54,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     roles: [],
     posts: 0,
     name: "Headquarters",
-    description: "Your main office, where you and your executives work. Regular employees work in the other buildings.",
+    description: "Your main office, where you and your talent work. Regular employees work in the other buildings.",
     task: null,
     cost: 100_000, // to move in from somewhere smaller; most starts already have it
     buildDays: 0,

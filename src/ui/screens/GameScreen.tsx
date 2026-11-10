@@ -385,7 +385,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               <div><dt>Cash</dt><dd>{money(game.cash)}</dd></div>
               <div><dt>Monthly costs</dt><dd>{money(monthlyCosts(game).total)}</dd></div>
               <div><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-              <div><dt>Executives</dt><dd>{game.elites.map((id) => eliteName(game, id).split(" ")[0]).join(", ") || "None"}</dd></div>
+              <div><dt>Talent</dt><dd>{game.elites.map((id) => eliteName(game, id).split(" ")[0]).join(", ") || "None"}</dd></div>
             </dl>
             <p className="briefing-goal">
               <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't

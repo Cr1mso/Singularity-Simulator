@@ -97,7 +97,7 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
           ))}
           {game.elites.filter((id) => eliteSalary(game, id) > 0).map((id) => (
             <li key={id} className="money-row">
-              <span>{eliteName(game, id)} <span className="muted small">executive salary</span></span>
+              <span>{eliteName(game, id)} <span className="muted small">talent salary</span></span>
               <span className="mono bad">−{money(eliteSalary(game, id))}</span>
             </li>
           ))}

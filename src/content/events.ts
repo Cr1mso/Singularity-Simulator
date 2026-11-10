@@ -13,7 +13,7 @@ export interface WorldEvent {
     cashPct?: number; // share of cash lost
     cash?: number; // flat cash lost
     dataPct?: number; // share of data lost
-    trust?: number;
+    controversy?: number;
     hype?: number;
     scrutiny?: number;
     chipShock?: number; // multiplies GPU prices
@@ -58,7 +58,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     date: "2023-12-27",
     title: "Copyright lawsuits",
     text: "Publishers, authors and artists sue every major AI lab at once. {company} settles, pays out, and throws away data it can't prove it was allowed to use.",
-    effect: { cashPct: 0.1, dataPct: 0.15, trust: -5 },
+    effect: { cashPct: 0.1, dataPct: 0.15, controversy: 4 },
   },
   {
     id: "export",
@@ -73,7 +73,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     stage: "mid",
     title: "Election deepfake scandal",
     text: "A flood of AI-made fake videos swings a national election. Every lab gets the blame, and the public turns on AI.",
-    effect: { trust: -15, scrutiny: 12 },
+    effect: { controversy: 10, scrutiny: 6 },
   },
   // ---------- Late game ----------
   {
@@ -95,7 +95,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     stage: "late",
     title: "Mass unemployment protests",
     text: "Millions have lost their jobs to AI, and the anger has spilled into the streets. Protesters break into one of your data centers and smash a tenth of your GPUs.",
-    effect: { gpusPct: 0.1, trust: -20, hype: -10 },
+    effect: { gpusPct: 0.1, controversy: 12, hype: -10 },
   },
   // ---------- Any time ----------
   {

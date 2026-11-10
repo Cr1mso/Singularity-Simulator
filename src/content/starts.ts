@@ -24,7 +24,7 @@ export interface StartCondition {
   work?: Record<string, TaskId>; // executive id -> the one task they start on
   fundingStage?: number; // index into ROUNDS of the next round you can raise (default 0)
   gpus: number;
-  publicTrust: number; // 0-100
+  controversy: number; // 0-100: how angry the public is with you
   scrutiny: number; // 0-100
   companyNameSuggestion: string;
   briefingTitle: string;
@@ -76,7 +76,7 @@ export const STARTS: StartCondition[] = [
     campusCardUntil: "2018-01-01",
     firstJob: "get GPUs and training data. You can't afford them. Your campus card still opens the GPU lab until New Year (Operations, under Your old campus card). Then train a model smarter than anything out there, release it and take it to investors before the rent runs you dry.",
     gpus: 0,
-    publicTrust: 0,
+    controversy: 0,
     scrutiny: 0,
     companyNameSuggestion: "Dropout Labs",
     briefingTitle: "December 2017",
@@ -86,7 +86,7 @@ export const STARTS: StartCondition[] = [
       "Wes Kaminski, your old roommate and the smartest person you know, has agreed to work for a fifth of a company that doesn't exist yet. You have no GPUs and no data. The university's GPU lab has plenty of both, and your campus card works until New Year.",
       "Your bank balance is $5.13. There are two letters on the doormat.",
     ],
-    strengths: ["You are an executive yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for stock", "A campus card that still opens the GPU lab"],
+    strengths: ["You count as talent yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for stock", "A campus card that still opens the GPU lab"],
     weaknesses: ["$10,000 to your name", "No company, no GPUs, no data", "Anything you take, someone will come looking for"],
     letters: [
       {
@@ -134,7 +134,7 @@ export const STARTS: StartCondition[] = [
     positions: { noor: "chief_scientist", daniel: "president" },
     work: { noor: "ml", daniel: "recruiting" },
     gpus: 16,
-    publicTrust: 50,
+    controversy: 5,
     scrutiny: 0,
     companyNameSuggestion: "Lantern Labs",
     briefingTitle: "A paper nobody is talking about",
@@ -163,7 +163,7 @@ export const STARTS: StartCondition[] = [
     team: { ml: [3, 1], alignment: [4, 2], pr: [2] },
     elites: [],
     gpus: 48,
-    publicTrust: 75,
+    controversy: 0,
     scrutiny: 0,
     companyNameSuggestion: "Commonwealth AI",
     briefingTitle: "A mission, a charter and a deadline",
@@ -172,7 +172,7 @@ export const STARTS: StartCondition[] = [
       "Your donors have pledged enough for a few years of research. Your charter forbids you from taking venture money or selling shares, so if you want the billions that frontier AI will cost, you will eventually have to rewrite who you are.",
       "Moodol's new transformer paper landed this morning. Your researchers are already arguing about whether it is a breakthrough or a dead end.",
     ],
-    strengths: ["High public trust", "Alignment researchers want to work here"],
+    strengths: ["No controversy", "Alignment researchers want to work here"],
     weaknesses: ["Cannot raise investment or IPO until restructured", "Donations are slow"],
   },
   {
@@ -190,7 +190,7 @@ export const STARTS: StartCondition[] = [
     team: { ml: [0, 2, 1], training: [1] },
     elites: ["felix"],
     gpus: 8,
-    publicTrust: 50,
+    controversy: 5,
     scrutiny: 5,
     companyNameSuggestion: "Attention Works",
     briefingTitle: "You left the giant",
@@ -199,7 +199,7 @@ export const STARTS: StartCondition[] = [
       "{company} is a five-person lab in Toronto with almost no money and almost no hardware. Moodol's lawyers have already sent a letter reminding you of your old employment contracts.",
       "Investors will take your calls. Moodol will be watching every move you make.",
     ],
-    strengths: ["Executive research team", "Investors are interested"],
+    strengths: ["A team of top talent", "Investors are interested"],
     weaknesses: ["Very little cash and compute", "Moodol is hostile from day one"],
   },
   {
@@ -217,7 +217,7 @@ export const STARTS: StartCondition[] = [
     team: { ml: [5, 1], data: [4], pr: [4], fundraising: [3] },
     elites: [],
     gpus: 600,
-    publicTrust: 55,
+    controversy: 3,
     scrutiny: 15,
     companyNameSuggestion: "Northgate Systems",
     briefingTitle: "The board wants a new strategy",
@@ -244,7 +244,7 @@ export const STARTS: StartCondition[] = [
     team: { ml: [4, 4, 2], data: [2], alignment: [2, 2], pr: [2, 2] },
     elites: ["mara"],
     gpus: 1_000,
-    publicTrust: 45,
+    controversy: 8,
     scrutiny: 10,
     companyNameSuggestion: "Rive Gauche AI",
     briefingTitle: "Five years late",

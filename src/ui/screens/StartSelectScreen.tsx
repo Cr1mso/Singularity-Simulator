@@ -66,7 +66,7 @@ export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
               <div><dt>Monthly costs</dt><dd>{money(monthlyCosts(preview).total)}</dd></div>
               <div><dt>Staff</dt><dd>{totalStaff(preview).toLocaleString()}</dd></div>
               <div><dt>Buildings</dt><dd>{selected.buildings.length} of {selected.land} plots</dd></div>
-              <div><dt>Public trust</dt><dd>{selected.publicTrust}</dd></div>
+              <div><dt>Controversy</dt><dd>{selected.controversy}</dd></div>
               <div><dt>Gov. scrutiny</dt><dd>{selected.scrutiny}</dd></div>
             </dl>
           </div>
@@ -86,7 +86,7 @@ export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
               {selected.buildings.map((t) => BUILDINGS[t].name).join(", ")}
               {selected.elites.length > 0 && (
                 <>
-                  <span className="muted"> · Executive staff: </span>
+                  <span className="muted"> · Talent: </span>
                   {selected.elites.map((id) => ELITE_BY_ID[id]?.name).join(", ")}
                 </>
               )}

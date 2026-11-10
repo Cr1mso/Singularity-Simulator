@@ -20,9 +20,9 @@ export function Executives({ game, update }: Props) {
   return (
     <>
       {card && <ExecutiveCard id={card} game={game} update={game.elites.includes(card) ? update : undefined} onClose={() => setCard(null)} />}
-      <h4 className="sub-head">Executives</h4>
+      <h4 className="sub-head">Talent</h4>
       {game.elites.length === 0 ? (
-        <p className="muted small">Just you. Only executives work at Headquarters; recruiting, objectives and poaching find them.</p>
+        <p className="muted small">Just you. Only talent works at Headquarters; recruiting, objectives and poaching find them.</p>
       ) : (
         <ul className="exec-list">
           {game.elites.map((id) => {
@@ -60,11 +60,11 @@ export function Executives({ game, update }: Props) {
           );
         })}
       </dl>
-      <p className="muted small">Click an executive to change their work or title. A title makes its holder better at the work in its area.</p>
+      <p className="muted small">Click someone to change their work or title. A title makes its holder better at the work in its area.</p>
 
       <h4 className="sub-head" id="leads">Leads{game.candidates.length ? ` (${game.candidates.length})` : ""}</h4>
       <p className="muted small">
-        Recruiting hunts for executives: this week, a {(r.recruit * 100).toFixed(1)}% chance of a find. Objectives and poaching from rival labs are other ways to land one.
+        Recruiting hunts for talent: this week, a {(r.recruit * 100).toFixed(1)}% chance of a find. Objectives and poaching from rival labs are other ways to land one.
       </p>
       {game.candidates.length === 0 && <p className="muted small">No leads right now.</p>}
       {game.candidates.length > 0 && (

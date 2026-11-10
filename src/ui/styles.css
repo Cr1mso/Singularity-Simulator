@@ -967,3 +967,9 @@ html[data-theme="contrast"] {
 .heist { border-color: var(--brass-dim); }
 .investigation { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-left: 2px solid var(--bad); background: rgba(208, 100, 79, 0.08); }
 .investigation p { margin: 0; }
+
+/* Cases against you, and what a superintelligence can do */
+.case-card { border-color: rgba(208, 100, 79, 0.55); }
+.si-card { border-color: var(--brass); }
+.progress.danger > div { background: var(--bad); }
+#bribe-amount { width: 12rem; background: var(--panel-2, #10181a); color: inherit; border: 1px solid var(--edge); padding: 6px 8px; font: inherit; }
