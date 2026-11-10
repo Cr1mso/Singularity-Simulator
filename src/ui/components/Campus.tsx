@@ -2,7 +2,7 @@
 // people walking the roads. Used for your HQ (clickable) and for rival HQs (look only).
 import { useEffect, useRef, useState } from "react";
 import { select } from "d3-selection";
-import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
+import { zoom, zoomIdentity, type ZoomTransform } from "d3-zoom";
 import { ART_COLORS, Emblem, type ArtType } from "./BuildingArt";
 
 export type PlotState =
@@ -188,7 +188,6 @@ export function Campus({ cols, rows, plots, selected = null, onSelect, label }: 
 
   // scroll or pinch to zoom, drag to pan, like the world map
   const svgRef = useRef<SVGSVGElement>(null);
-  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [view, setView] = useState<ZoomTransform>(zoomIdentity);
   useEffect(() => {
     const svg = select(svgRef.current!);
@@ -204,12 +203,10 @@ export function Campus({ cols, rows, plots, selected = null, onSelect, label }: 
       ])
       .on("zoom", (e) => setView(e.transform));
     svg.call(z);
-    zoomRef.current = z;
     return () => {
       svg.on(".zoom", null);
     };
   }, [minX, minY, maxX, maxY]);
-  const zoomBy = (k: number) => zoomRef.current && select(svgRef.current!).call(zoomRef.current.scaleBy, k);
 
   return (
     <div className="campus-zoom">
@@ -302,10 +299,6 @@ export function Campus({ cols, rows, plots, selected = null, onSelect, label }: 
         })}
       </g>
     </svg>
-      <div className="campus-zoom-btns">
-        <button className="clock-btn" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1.5)}>+</button>
-        <button className="clock-btn" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / 1.5)}>−</button>
-      </div>
     </div>
   );
 }

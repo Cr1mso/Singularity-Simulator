@@ -1005,4 +1005,3 @@ html[data-theme="contrast"] {
 .campus-zoom { position: relative; overflow: hidden; }
 .campus-zoom .campus-svg { cursor: grab; touch-action: none; }
 .campus-zoom .campus-svg:active { cursor: grabbing; }
-.campus-zoom-btns { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
