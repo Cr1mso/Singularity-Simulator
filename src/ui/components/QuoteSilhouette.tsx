@@ -2,89 +2,192 @@
 import { useId, type ReactNode } from "react";
 import { SPEAKERS, type Quote, type SpeakerLook } from "../../content/quotes";
 
-const PLAIN: SpeakerLook = { hair: "short", build: "medium" };
+const PLAIN: SpeakerLook = { hair: "tousled", build: "medium", wear: "collar" };
 
-// Head and hair are drawn in a small grid (head centred at 80,78) and scaled up onto the
-// 420x420 drawing (head centred at 210,135).
-const HEAD = "translate(210 135) scale(2.75) translate(-80 -78)";
+// Head and hair are drawn in a small grid (head centred on x=80, eyes near y=79) and scaled up
+// onto the 420x420 drawing (that point lands at 210,135).
+const headTransform = (scale = 1) => `translate(210 135) scale(${2.75 * scale}) translate(-80 -78)`;
 
-/** Circles in an arc around the crown, for curly hair (head grid). */
-function curls(r: number, size: number, from: number, to: number, n: number, cy = 74): ReactNode[] {
+interface Face {
+  top: number;
+  height: number;
+  temple: number;
+  cheek: number;
+  jaw: number;
+}
+
+function faceOf(look: SpeakerLook): Face {
+  return { top: 52.5, height: 51, temple: 20.5, cheek: 19.5, jaw: 12, ...look.face };
+}
+
+/** Circles in an arc, for curly hair (head grid). */
+function curls(cx: number, cy: number, r: number, size: number, from: number, to: number, n: number): ReactNode[] {
   const out: ReactNode[] = [];
   for (let i = 0; i < n; i++) {
     const a = ((from + ((to - from) * i) / (n - 1)) * Math.PI) / 180;
     const s = size * (0.85 + (0.3 * ((i * 7) % 5)) / 4);
-    out.push(<circle key={`c${r}-${cy}-${i}`} cx={80 + r * Math.cos(a)} cy={cy - r * Math.sin(a)} r={s} />);
+    out.push(<circle key={`c${r}-${cy}-${i}`} cx={cx + r * Math.cos(a)} cy={cy - r * Math.sin(a)} r={s} />);
   }
   return out;
 }
 
-function head(look: SpeakerLook): ReactNode[] {
-  const rx = look.build === "heavy" ? 22 : 20.5;
-  const ry = 25.5;
-  const cy = 78;
+/** A full beard from the cheeks down over the top of the chest (head grid). */
+function beardPath(f: Face): string {
+  const y = f.top + 0.5 * f.height;
+  const b = f.top + f.height;
+  const c = f.cheek;
+  return (
+    `M${80 - c - 0.5},${y} C${80 - c - 1.5},${b} ${80 - c + 1},${b + 16} 67,${b + 25} ` +
+    `L70,${b + 28} L73,${b + 26} L76,${b + 30} L80,${b + 27} L84,${b + 30} L87,${b + 26} L90,${b + 28} L93,${b + 25} ` +
+    `C${80 + c - 1},${b + 16} ${80 + c + 1.5},${b} ${80 + c + 0.5},${y} Z`
+  );
+}
+
+/** Solid head shapes: face, ears, hair, hat, beard. */
+function head(look: SpeakerLook, f: Face): ReactNode[] {
   const parts: ReactNode[] = [];
-  if (look.hair !== "long") {
-    parts.push(<ellipse key="earL" cx={80 - rx} cy={82} rx={3.6} ry={6.5} />);
-    parts.push(<ellipse key="earR" cx={80 + rx} cy={82} rx={3.6} ry={6.5} />);
+  const earY = f.top + 0.6 * f.height;
+  {
+    parts.push(<ellipse key="earL" cx={80 - f.temple - 0.6} cy={earY} rx={3.6} ry={6.2} />);
+    parts.push(<ellipse key="earR" cx={80 + f.temple + 0.6} cy={earY} rx={3.6} ry={6.2} />);
   }
-  parts.push(<ellipse key="head" cx={80} cy={cy} rx={rx} ry={ry} />);
-  if (look.stubble) parts.push(<path key="stubble" d="M60.5,86 C61,98 68,106 80,107 C92,106 99,98 99.5,86 Z" />);
-  if (look.beard) parts.push(<path key="beard" d="M60,82 C60,98 66,110 74,114 L77,111 L80,116 L83,111 L86,114 C94,110 100,98 100,82 Z" />);
+  parts.push(
+    <path key="face" d={`M80,${f.top} C${80 + 0.75 * f.temple},${f.top} ${80 + f.temple},${f.top + 0.18 * f.height} ${80 + f.temple},${f.top + 0.38 * f.height} C${80 + f.temple},${f.top + 0.55 * f.height} ${80 + f.cheek},${f.top + 0.62 * f.height} ${80 + f.cheek},${f.top + 0.7 * f.height} C${80 + f.cheek},${f.top + 0.86 * f.height} ${80 + f.jaw},${f.top + f.height} 80,${f.top + f.height} C${80 - f.jaw},${f.top + f.height} ${80 - f.cheek},${f.top + 0.86 * f.height} ${80 - f.cheek},${f.top + 0.7 * f.height} C${80 - f.cheek},${f.top + 0.62 * f.height} ${80 - f.temple},${f.top + 0.55 * f.height} ${80 - f.temple},${f.top + 0.38 * f.height} C${80 - f.temple},${f.top + 0.18 * f.height} ${80 - 0.75 * f.temple},${f.top} 80,${f.top} Z`} />,
+  );
+  if (look.glasses) {
+    // Temple arms poke out past the face on the way to the ears.
+    const y = f.top + 0.5 * f.height;
+    parts.push(<rect key="armL" x={80 - f.temple - 2.2} y={y - 0.6} width={3} height={1.3} />);
+    parts.push(<rect key="armR" x={80 + f.temple - 0.8} y={y - 0.6} width={3} height={1.3} />);
+  }
+  if (look.beard === "full") parts.push(<path key="beard" d={beardPath(f)} />);
+  const T = f.temple;
   switch (look.hair) {
-    case "short":
+    case "tousled":
       parts.push(<path key="hair" d="M58,82 C55,62 62,51 72,50 C76,46 84,45 90,48 C100,52 104,66 102,82 C99,72 97,66 92,64 C84,67 72,66 66,62 C62,66 60,72 58,82 Z" />);
       parts.push(<circle key="t1" cx={70} cy={50} r={5} />, <circle key="t2" cx={79} cy={46.5} r={5.5} />, <circle key="t3" cx={88} cy={47} r={5} />, <circle key="t4" cx={95} cy={52} r={4.5} />);
       parts.push(<path key="t5" d="M82,44 Q88,36 96,40 Q90,41 88,46 Z" />);
       break;
     case "receding":
-      parts.push(<path key="sideL" d="M58,86 C56,72 59,64 65,62 C63,70 63,78 62,86 Z" />);
-      parts.push(<path key="sideR" d="M102,86 C104,72 101,64 95,62 C97,70 97,78 98,86 Z" />);
+      // Combed back: a little volume over the crown and fuller at the back of the sides.
+      parts.push(<path key="hair" d={`M${80 - T - 0.8},${f.top + 24} C${80 - T - 1.5},${f.top + 6} 70,${f.top - 3} 80,${f.top - 3} C90,${f.top - 3} ${80 + T + 1.5},${f.top + 6} ${80 + T + 0.8},${f.top + 24} Z`} />);
       break;
     case "cropped":
-      // Close-cropped hair hugging the sides and back, thin on top.
-      parts.push(<path key="crop" d="M57.5,86 C55,70 58,58 66,53 C72,49.5 88,49.5 94,53 C102,58 105,70 102.5,86 C100.5,76 99,68 95,62 C90,57.5 70,57.5 65,62 C61,68 59.5,76 57.5,86 Z" />);
-      parts.push(<path key="back" d="M58,90 C56,92 57,98 60,100 L61,90 Z M102,90 C104,92 103,98 100,100 L99,90 Z" />);
+      // Close-cropped all round, so the head reads just a touch fuller than the skull.
+      parts.push(<path key="hair" d={`M${80 - T - 1},${f.top + 30} C${80 - T - 2},${f.top + 8} 68,${f.top - 1.8} 80,${f.top - 1.8} C92,${f.top - 1.8} ${80 + T + 2},${f.top + 8} ${80 + T + 1},${f.top + 30} Z`} />);
       break;
-    case "curly":
-      parts.push(...curls(22, 6.5, 170, 10, 11));
-      parts.push(...curls(15, 6.5, 150, 30, 5, 70));
+    case "curly": {
+      // Tight curls across the top and down to the temples; forehead stays high.
+      const cy = f.top + 19;
+      parts.push(...curls(80, cy, 19, 5, 168, 12, 13));
+      parts.push(...curls(80, cy + 1, 13.5, 5, 150, 30, 6));
+      parts.push(<circle key="sL" cx={80 - T - 0.5} cy={f.top + 18} r={4} />, <circle key="sR" cx={80 + T + 0.5} cy={f.top + 18} r={4} />);
+      parts.push(<circle key="sL2" cx={80 - T + 0.5} cy={f.top + 24} r={3.2} />, <circle key="sR2" cx={80 + T - 0.5} cy={f.top + 24} r={3.2} />);
       break;
+    }
     case "wild":
       parts.push(<ellipse key="mass" cx={80} cy={66} rx={29} ry={25} />);
-      parts.push(...curls(30, 8.5, 195, -15, 13, 68));
-      parts.push(...curls(21, 8, 160, 20, 6, 60));
+      parts.push(...curls(80, 68, 30, 8.5, 195, -15, 13));
+      parts.push(...curls(80, 60, 21, 8, 160, 20, 6));
       break;
-    case "long":
+    case "wavy":
+      // Thick wavy hair with volume at the sides, ending around the jaw with the neck showing.
+      // Messy and uneven: tucked behind the left ear, a wavy lock down to the jaw on the right.
       parts.push(
         <path
           key="hair"
-          d="M78,48 C97,46 108,57 107,74 C109,82 106,86 109,93 C112,100 106,104 110,112 C113,119 111,124 116,129 C108,131 101,128 97,123 L90,101 L70,101 L63,121 C59,128 52,131 45,128 C50,123 48,118 51,111 C54,103 49,99 52,91 C55,84 51,80 53,73 C53,58 62,48 78,48 Z"
+          d="M59.5,80 C57,66 60,52 70,47 C76,43 88,42 95,46 C104,51 108,60 107,72 C109,78 106,82 108,88 C110,93 106,97 103.5,99.5 C101,96 100,92 99.5,86 L99,76 C97,66 92,61 84,60 C76,60 68,62 64,68 C62,72 61,76 59.5,80 Z"
         />,
       );
-      parts.push(<path key="wave" d="M60,62 Q66,48 84,49 Q72,52 66,66 Z" />);
+      parts.push(<ellipse key="w1" cx={68} cy={48.5} rx={6} ry={3.6} transform="rotate(-25 68 48.5)" />, <ellipse key="w2" cx={81} cy={44.6} rx={7} ry={3.4} />, <ellipse key="w3" cx={94} cy={47.5} rx={6} ry={3.4} transform="rotate(25 94 47.5)" />, <path key="w4" d="M104,58 Q110,64 107,72 L104,66 Z" />);
+      parts.push(<path key="lock" d="M62,56 Q72,45 92,50 Q76,53 69,64 Z" />);
       break;
+  }
+  if (look.hat === "trilby") {
+    parts.push(<path key="crown" d="M58,60 C57,45 61,37 68,33 C73,30 77,32 80,34 C83,32 87,30 92,33 C99,37 103,45 102,60 Z" />);
+    parts.push(<path key="brim" d="M47,62 C52,55 108,54 113,61 C110,66 100,64 80,64 C60,64 51,67 47,62 Z" />);
   }
   return parts;
 }
 
-function figure(look: SpeakerLook): ReactNode {
-  const w = { slim: 150, medium: 168, heavy: 188 }[look.build];
+/** Shoulders and neck. */
+function body(look: SpeakerLook): { shape: ReactNode; shY: number; nw: number } {
+  const w = { slim: 150, medium: 168, heavy: 188, big: 206 }[look.build];
+  const [shY, nw] = look.neck === "short" ? [236, 35] : [256, 29];
   const L = 210 - w;
   const R = 210 + w;
+  const d =
+    `M${L},440 C${L + 4},${shY + 72} ${L + 40},${shY + 14} ${L + 100},${shY} ` +
+    `C150,${shY - 10} ${210 - nw - 6},${shY - 22} ${210 - nw - 1},${shY - 46} L${210 - nw},175 L${210 + nw},175 ` +
+    `L${210 + nw + 1},${shY - 46} C${210 + nw + 6},${shY - 22} 270,${shY - 10} ${R - 100},${shY} ` +
+    `C${R - 40},${shY + 14} ${R - 4},${shY + 72} ${R},440 Z`;
+  return { shape: <path d={d} />, shY, nw };
+}
+
+/** Darker pencil lines over the figure: collars, tie, glasses, hat band, hairline. */
+function details(look: SpeakerLook, f: Face, shY: number, nw: number): ReactNode {
+  const out: ReactNode[] = [];
+  const L = 210 - nw;
+  const R = 210 + nw;
+  switch (look.wear) {
+    case "suit":
+      out.push(<path key="lapels" d={`M${L - 4},${shY - 30} L150,${shY + 70} L198,${shY + 120} M${R + 4},${shY - 30} L270,${shY + 70} L222,${shY + 120}`} />);
+      out.push(<path key="shirt" d={`M${L + 2},${shY - 40} L210,${shY - 2} L${R - 2},${shY - 40}`} />);
+      out.push(<path key="tie" d={`M203,${shY - 4} L217,${shY - 4} L223,${shY + 80} L210,${shY + 98} L197,${shY + 80} Z`} />);
+      break;
+    case "collar":
+      if (look.beard) {
+        out.push(<path key="placket" d="M210,300 V440" />);
+        break;
+      }
+      out.push(<path key="collar" d={`M${L - 2},${shY - 48} L${L - 16},${shY - 6} L207,${shY + 6} M${R + 2},${shY - 48} L${R + 16},${shY - 6} L213,${shY + 6}`} />);
+      out.push(<path key="placket" d={`M210,${shY + 6} V440`} />);
+      break;
+    case "tee":
+      out.push(<path key="crew" d={`M${L - 4},${shY - 36} Q210,${shY + 2} ${R + 4},${shY - 36}`} />);
+      break;
+    case "jacket":
+      out.push(<path key="stand" d={`M${L - 6},${shY - 66} L${L - 9},${shY - 24} Q210,${shY - 4} ${R + 9},${shY - 24} L${R + 6},${shY - 66}`} />);
+      out.push(<path key="zip" d={`M210,${shY - 12} V440`} />);
+      break;
+  }
+  const h: ReactNode[] = [];
+  const eyeY = f.top + 0.5 * f.height;
+  if (look.glasses === "rimless")
+    h.push(
+      <path key="glasses" strokeWidth={0.6} d={`M63,${eyeY - 3.5} h13.5 v7.5 h-13.5 Z M83.5,${eyeY - 3.5} h13.5 v7.5 h-13.5 Z M76.5,${eyeY - 2.5} Q80,${eyeY - 4} 83.5,${eyeY - 2.5} M63,${eyeY - 2} L${80 - f.temple},${eyeY - 1} M97,${eyeY - 2} L${80 + f.temple},${eyeY - 1}`} />,
+    );
+  if (look.glasses === "round")
+    h.push(
+      <g key="glasses" strokeWidth={1.4}>
+        <rect x={63.5} y={eyeY - 5} width={13} height={10.5} rx={4.6} />
+        <rect x={83.5} y={eyeY - 5} width={13} height={10.5} rx={4.6} />
+        <path d={`M76.5,${eyeY - 2} Q80,${eyeY - 3.5} 83.5,${eyeY - 2} M63.5,${eyeY - 2.5} L${80 - f.temple},${eyeY - 1.5} M96.5,${eyeY - 2.5} L${80 + f.temple},${eyeY - 1.5}`} />
+      </g>,
+    );
+  if (look.hat === "trilby") h.push(<path key="band" strokeWidth={1.6} d="M58.5,55 C66,52.5 94,52.5 101.5,55" />);
+  if (look.hair === "receding") h.push(<path key="hairline" strokeWidth={0.7} d={`M61,${f.top + 16} C63,${f.top + 6} 70,${f.top + 7} 74,${f.top + 4} C77,${f.top + 8} 83,${f.top + 8} 86,${f.top + 4} C90,${f.top + 7} 97,${f.top + 6} 99,${f.top + 16}`} />);
+  if (look.hair === "cropped") h.push(<path key="hairline" strokeWidth={0.6} strokeDasharray="1.2 1.2" d={`M61,${f.top + 14} C64,${f.top + 6} 71,${f.top + 6} 75,${f.top + 3} M85,${f.top + 3} C89,${f.top + 6} 96,${f.top + 6} 99,${f.top + 14}`} />);
+  if (look.beard === "full") h.push(<path key="beardline" strokeWidth={0.8} d={beardPath(f)} />);
+  if (look.beard === "full") h.push(<path key="mouth" strokeWidth={0.8} d={`M74,${f.top + f.height - 6} Q80,${f.top + f.height - 4.5} 86,${f.top + f.height - 6}`} />);
   return (
-    <>
-      <path
-        d={`M${L},440 C${L + 4},330 ${L + 40},272 ${L + 100},258 C150,248 172,236 178,214 L180,190 L240,190 L242,214 C248,236 270,248 ${R - 100},258 C${R - 40},272 ${R - 4},330 ${R},440 Z`}
-      />
-      <g transform={HEAD}>{head(look)}</g>
-    </>
+    <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" opacity={0.3}>
+      <g strokeWidth={3}>{out}</g>
+      <g transform={headTransform(look.scale)} strokeWidth={0.9}>{h}</g>
+    </g>
   );
 }
 
-export function QuoteSilhouette({ look }: { look?: SpeakerLook }) {
+export function QuoteSilhouette({ look = PLAIN }: { look?: SpeakerLook }) {
   const id = useId().replace(/:/g, "");
-  const shape = figure(look ?? PLAIN);
+  const f = faceOf(look);
+  const b = body(look);
+  const shape = (
+    <>
+      {b.shape}
+      <g transform={headTransform(look.scale)}>{head(look, f)}</g>
+    </>
+  );
   return (
     <svg className="quote-figure" viewBox="0 0 420 420" aria-hidden="true">
       <defs>
@@ -101,13 +204,14 @@ export function QuoteSilhouette({ look }: { look?: SpeakerLook }) {
           <g fill="#fff">{shape}</g>
         </mask>
         <filter id={`${id}-soft`}>
-          <feGaussianBlur stdDeviation="1.2" />
+          <feGaussianBlur stdDeviation="1.1" />
         </filter>
       </defs>
       <g filter={`url(#${id}-soft)`}>
         <g fill="currentColor" opacity={0.1}>{shape}</g>
         <rect x="-50" y="-50" width="520" height="520" fill={`url(#${id}-hatch)`} opacity={0.14} mask={`url(#${id}-in)`} />
         <g fill="none" stroke="currentColor" strokeWidth={4} opacity={0.24} mask={`url(#${id}-out)`}>{shape}</g>
+        {details(look, f, b.shY, b.nw)}
       </g>
     </svg>
   );

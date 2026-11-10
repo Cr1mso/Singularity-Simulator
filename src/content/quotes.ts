@@ -7,21 +7,33 @@ export interface Quote {
 
 /** The shape of a speaker's silhouette behind their quote (`QuoteSilhouette.tsx`). */
 export interface SpeakerLook {
-  hair: "short" | "receding" | "cropped" | "curly" | "wild" | "long";
-  build: "slim" | "medium" | "heavy";
-  beard?: boolean;
-  stubble?: boolean;
+  hair: "tousled" | "receding" | "cropped" | "curly" | "wild" | "wavy" | "none";
+  /** Face proportions in the drawing's head grid (defaults suit an average oval face). */
+  face?: { top?: number; height?: number; temple?: number; cheek?: number; jaw?: number };
+  build: "slim" | "medium" | "heavy" | "big";
+  neck?: "short" | "normal";
+  wear: "suit" | "collar" | "tee" | "jacket";
+  hat?: "trilby";
+  glasses?: "rimless" | "round";
+  beard?: "full";
+  /** Head size, 1 = normal. */
+  scale?: number;
 }
 
 /** Silhouettes by author. Anyone missing gets a plain one. */
 export const SPEAKERS: Record<string, SpeakerLook> = {
-  "Sam Altman": { hair: "short", build: "medium" },
-  "Dario Amodei": { hair: "curly", build: "medium" },
-  "John von Neumann": { hair: "receding", build: "heavy" },
-  "Eliezer Yudkowsky": { hair: "receding", build: "heavy", beard: true },
-  "Lev Lee": { hair: "long", build: "slim" },
-  "Ilya Sutskever": { hair: "cropped", build: "medium", stubble: true },
-  "Alex Karp": { hair: "wild", build: "slim" },
+  "Sam Altman": { hair: "tousled", build: "medium", wear: "collar" },
+  // Long, slightly oblong face; tight curls on top, high temples; thick round glasses.
+  "Dario Amodei": { hair: "curly", face: { top: 50, height: 57, temple: 19.5, cheek: 19.5, jaw: 13 }, build: "medium", wear: "collar", glasses: "round" },
+  // Broad, heavy jaw; combed-back receding hair; short thick neck; suit and tie.
+  "John von Neumann": { hair: "receding", face: { top: 53, height: 52, temple: 20.5, cheek: 22.5, jaw: 16 }, build: "heavy", neck: "short", wear: "suit" },
+  // Big man: wide face, trilby, rimless glasses, a full beard down past the chin.
+  "Eliezer Yudkowsky": { hair: "none", hat: "trilby", face: { top: 55, height: 49, temple: 22, cheek: 22.5, jaw: 16 }, build: "big", neck: "short", wear: "collar", glasses: "rimless", beard: "full", scale: 1.08 },
+  // Defined jaw, wavy hair with volume at the sides ending about jaw length, zip jacket.
+  "Lev Lee": { hair: "wavy", face: { top: 52, height: 52, temple: 19.5, cheek: 19.5, jaw: 13.5 }, build: "medium", wear: "jacket" },
+  // Narrow face and chin; close-cropped hair, thin on top; T-shirt.
+  "Ilya Sutskever": { hair: "cropped", face: { top: 53, height: 53, temple: 20, cheek: 19, jaw: 11.5 }, build: "medium", wear: "tee" },
+  "Alex Karp": { hair: "wild", build: "slim", wear: "tee", glasses: "round" },
 };
 
 export const QUOTES: Quote[] = [
