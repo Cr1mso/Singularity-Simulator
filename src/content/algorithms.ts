@@ -54,7 +54,7 @@ export interface Algorithm {
   feature?: boolean; // a product feature, added in post-training, drives demand
   demandMult?: number; // (features) multiplies demand for models that have it
   revenueMult?: number; // (features) multiplies money per user
-  dataMult?: number; // multiplies data gathered per day
+  dataMult?: number; // multiplies the data each data operation brings in
   detect?: number; // added chance an alignment test catches a misaligned model
   defense?: number; // share of sabotage blocked on top of your security team
   counterintel?: number; // added chance each month of catching a rival spy

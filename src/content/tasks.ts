@@ -11,7 +11,7 @@ export interface TaskDef {
 
 export const TASKS: TaskDef[] = [
   { id: "ml", name: "ML research", description: "Runs research projects that may discover new algorithms. Algorithms make every model you train stronger." },
-  { id: "data", name: "Data gathering", description: "Collects, cleans and licenses training data. Models trained on more data score higher." },
+  { id: "data", name: "Data engineering", description: "Cleans, filters and organizes training data. Earns Data skill points, and every data operation (Operations → Data) brings in more the bigger the team, up to double." },
   { id: "training", name: "Model training", description: "Runs your training runs. No one on it means no training. Skilled people squeeze more out of each run." },
   { id: "alignment", name: "Alignment research", description: "Makes models do what you meant. Early on, it keeps public releases from blowing up. Later, it decides whether the singularity goes well." },
   { id: "security", name: "Security", description: "Guards your models, data and systems. Once AI reaches superintelligence, rival labs use theirs to sabotage you, and security is what stops it." },

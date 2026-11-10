@@ -228,8 +228,6 @@ export function incorporate(state: GameState, name: string): GameState {
   return { ...state, companyName, incorporated: true, news: addNews(state, `${state.founderName} founded ${companyName}.`) };
 }
 
-/** Without a real office, you gather data on home internet: this share of the usual rate. */
-export const HOME_DATA_RATE = 0.03;
 
 /** What the university's GPU lab and servers have that you could walk out with. */
 export const UNI_GPUS = 8;
@@ -670,11 +668,25 @@ export function eliteSalary(state: GameState, id: string): number {
 
 // ---------- Getting data ----------
 
-/** How much a data source brings in today: the web grows, and your Data skill helps. */
+// Data comes only from operations (Operations → Data → Get data). People on data engineering don't gather
+// any by themselves: they earn Data skill points, and a bigger data team gets more out of each operation.
+
+/** How much a data team adds to every data operation: +5% per point of effort, up to double. */
+export function dataTeamMult(state: GameState): number {
+  return 1 + Math.min(1, effort(state).data * 0.05);
+}
+
+/** How much a data source brings in today: the web grows, and your Data skill and data team help. */
 export function dataSourceTb(state: GameState, id: string): number {
   const src = DATA_SOURCE_BY_ID[id];
   const years = Math.max(0, yearsBetween("2018-01-01", state.date));
-  return src.tb * 1.5 ** years * algoProduct(state, "dataMult");
+  return src.tb * 1.5 ** years * algoProduct(state, "dataMult") * dataTeamMult(state);
+}
+
+/** Can you see this data source yet? Crawling and buying always show; the rest appear once their skill is learned. */
+export function dataSourceVisible(state: GameState, id: string): boolean {
+  const src = DATA_SOURCE_BY_ID[id];
+  return !!src && (!src.needs || src.alwaysShown || state.algorithms.includes(src.needs));
 }
 
 export function dataSourceCost(state: GameState, id: string): number {
@@ -686,7 +698,7 @@ export function whyNotGetData(state: GameState, id: string): string | null {
   const src = DATA_SOURCE_BY_ID[id];
   if (!src) return "No such source.";
   if (src.needs && !state.algorithms.includes(src.needs)) return `Needs ${ALGORITHM_BY_ID[src.needs]?.name ?? src.needs} from the Data skill.`;
-  if (src.needsModel && !state.models.some((m) => m.released)) return "Needs a released model of your own.";
+  if (src.needsModel && state.models.length === 0) return "Needs a model of your own to write the data.";
   if (state.cash < dataSourceCost(state, id)) return "Not enough cash.";
   return readyText(state, `data:${id}`);
 }
@@ -875,6 +887,8 @@ function clampPct(x: number): number {
 /** Funding rounds (seed, Series A and on) are switched off for now: money comes from your models, with
  * fundraising events from Marketing on the side. The code stays so rounds can come back later. */
 export const FUNDING_ROUNDS_ON = false;
+/** The Investors section (angel check, cap table window, IPO) is switched off for now; the code is kept. */
+export const INVESTORS_ON = false;
 
 /** How far along the company is, 0 to 5, for prices that grow with you: the funding round you're on, or with
  * rounds switched off, how many rounds' worth of model you've released. */
@@ -1704,7 +1718,7 @@ export function levelPerks(state: GameState) {
   const L = (t: TaskId) => taskLevel(state, t) - 1;
   void L; // levels no longer give perks; research does
   return {
-    data: algoProduct(state, "dataMult"), // data gathered per day
+    data: algoProduct(state, "dataMult"), // data from each data operation
     training: 1, // training speed
     hype: algoProduct(state, "hypeMult"), // hype from PR
     incidentShield: algoProduct(state, "approvalShield"), // approval lost to incidents
@@ -1723,7 +1737,7 @@ export function levelPerkText(state: GameState, task: TaskId): string {
     case "alignment":
       return "Higher expected alignment and lower misalignment risk.";
     case "data":
-      return `+${pct(p.data)} data gathered per day.`;
+      return `+${pct(p.data * dataTeamMult(state))} data from each data operation.`;
     case "training":
       return `Training runs go ${pct(p.training)} faster.`;
     case "pr":
@@ -2010,7 +2024,6 @@ export function recruitAppeal(state: GameState): number {
 export function rates(state: GameState) {
   const e = effort(state);
   return {
-    data: e.data * 0.1 * levelPerks(state).data * (hqBuilding(state).type === "hq" ? 1 : HOME_DATA_RATE), // TB per day
     xp: e, // experience per day on each task
     hype: e.pr * 0.04 * levelPerks(state).hype,
     recruit: Math.min(0.08, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state)), // chance per week of finding an executive
@@ -2066,13 +2079,14 @@ export function whyNotHireElite(state: GameState, eliteId: string, free = false)
   if (state.elites.includes(eliteId)) return "Already on your team.";
   if (totalStaff(state) >= desks(state)) return "No free desk. Build more buildings or let someone go.";
   if (!free && state.cash < signingBonus(state, eliteId)) return "Not enough cash for the signing bonus.";
-  if (poolLeft(state) + 1e-9 < eliteEquity(eliteId))
+  if (poolLeft(INVESTORS_ON ? state : topUpPool(state, eliteEquity(eliteId))) + 1e-9 < eliteEquity(eliteId))
     return `Not enough stock in the pool: needs ${pctText(eliteEquity(eliteId))}, ${pctText(poolLeft(state))} left. Grow the pool under Investors in Operations.`;
   return null;
 }
 
-export function hireElite(state: GameState, eliteId: string, free = false): GameState {
-  if (whyNotHireElite(state, eliteId, free)) return state;
+export function hireElite(start: GameState, eliteId: string, free = false): GameState {
+  if (whyNotHireElite(start, eliteId, free)) return start;
+  const state = INVESTORS_ON ? start : topUpPool(start, eliteEquity(eliteId));
   const e = ELITE_BY_ID[eliteId];
   return {
     ...state,
@@ -2331,7 +2345,7 @@ export interface OutputPart {
 }
 
 /** What adds up to one line of the campus Output card: a skill's points a day, data a day, compute or GPU slots. */
-export function outputBreakdown(state: GameState, key: Field | "dataTb" | "compute" | "slots"): { parts: OutputPart[]; note?: string } {
+export function outputBreakdown(state: GameState, key: Field | "compute" | "slots"): { parts: OutputPart[]; note?: string } {
   const bonus = (t: TaskId) => buildingBonus(state, t);
   const people = (t: TaskId, scale: number): OutputPart[] => {
     const out: OutputPart[] = [];
@@ -2349,14 +2363,6 @@ export function outputBreakdown(state: GameState, key: Field | "dataTb" | "compu
   }
   if (key === "slots") {
     return { parts: facilities(state).filter((f) => f.ready && f.racks > 0).map((f) => ({ label: `${f.name}: ${f.racks} ${f.racks === 1 ? "rack" : "racks"}`, value: f.racks * RACK_SLOTS })), note: `Each server rack holds ${RACK_SLOTS} GPUs.` };
-  }
-  if (key === "dataTb") {
-    const scale = 0.1 * levelPerks(state).data * (hqBuilding(state).type === "hq" ? 1 : HOME_DATA_RATE);
-    const parts = people("data", scale);
-    const ai = aiEffort(state, "data");
-    if (ai > 0 && model) parts.push({ label: `${model.name} (your AI)`, value: ai * bonus("data") * scale });
-    if (state.aiTask === "data" && rentalEffort(state) > 0) parts.push({ label: "Rented model", value: rentalEffort(state) * bonus("data") * scale });
-    return { parts, note: hqBuilding(state).type === "hq" ? undefined : "Working from home gathers data slowly. A real headquarters speeds it up." };
   }
   const mult = activeAlgorithms(state).reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.field === key ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
   const scale = POINTS_PER_EFFORT * mult;
@@ -2424,7 +2430,7 @@ export function describeAlgorithm(a: Algorithm): string {
   if (a.paramCap) parts.push(`bigger models keep paying off (size limit ×${a.paramCap})`);
   if (a.dataCap) parts.push(`more data keeps paying off (data limit ×${a.dataCap})`);
   if (a.computeEff) parts.push(`training needs ${Math.round((1 - 1 / a.computeEff) * 100)}% less compute`);
-  if (a.dataMult) parts.push(`data gathered ×${a.dataMult} a day`);
+  if (a.dataMult) parts.push(`data operations bring in ×${a.dataMult}`);
   if (a.detect) parts.push(`alignment tests ${Math.round(a.detect * 100)}% likelier to catch a hidden problem`);
   if (a.defense) parts.push(`blocks ${Math.round(a.defense * 100)}% more sabotage`);
   if (a.counterintel) parts.push(`+${Math.round(a.counterintel * 100)}% a month to catch rival spies`);
@@ -3081,7 +3087,7 @@ export function fundEventDeal(state: GameState): { amount: number; stake: number
 export function whyNotFundEvent(state: GameState): string | null {
   const why = whyNotMarketing(state, "fund");
   if (why) return why;
-  if (!state.incorporated) return "Found your company first (in Investors). Investors need something to invest in.";
+  if (!state.incorporated) return "Found your company first (in Operations). Investors need something to invest in.";
   if (state.isPublic || state.ipo) return "You're going public: money comes from the stock market now.";
   if (state.approval < 20) return `Investors won't come while approval is this low (${Math.round(state.approval)}%).`;
   if (state.cash < fundEventCost(state)) return "Not enough cash.";
@@ -3887,7 +3893,7 @@ export const ANGEL_AMOUNT = 400_000;
 export const ANGEL_STAKE = 0.1;
 
 function angelOffer(state: GameState): Offer {
-  if (!state.bootstrap || state.raised.some((r) => r.round === -2)) return { blocked: "There are no funding rounds. Money comes from your models, and from fundraising events once you've learned them in Marketing." };
+  if (!INVESTORS_ON || !state.bootstrap || state.raised.some((r) => r.round === -2)) return { blocked: "There are no funding rounds. Money comes from your models, and from fundraising events once you've learned them in Marketing." };
   const best = bestModel(state, true);
   const top = smartestRival(state);
   if (top && (!best || best.score <= top.score))
@@ -3984,6 +3990,13 @@ export function whyNotGrowPool(state: GameState): string | null {
 export function growPool(state: GameState): GameState {
   if (whyNotGrowPool(state)) return state;
   return { ...state, owners: dilute(state.owners, { id: "pool", name: "Stock pool for talent", kind: "pool", share: POOL_STEP }) };
+}
+
+/** With Investors switched off there's no button to grow the pool, so it grows by itself when a hire needs it. */
+function topUpPool(state: GameState, need: number): GameState {
+  let s = state;
+  while (poolLeft(s) + 1e-9 < need && !whyNotGrowPool(s)) s = growPool(s);
+  return s;
 }
 
 // ---------- Going public ----------
@@ -4600,7 +4613,7 @@ export function tick(state: GameState): GameState {
   });
 
   // steady work
-  next.data = state.data + r.data;
+  next.data = state.data;
   next.xp = mapTasks((t) => state.xp[t] + e[t]);
   // hype fades by itself (about half in three months) unless people keep it going
   next.hype = Math.max(0, Math.min(100, state.hype * (1 - HYPE_FADE) + r.hype));
@@ -5058,12 +5071,12 @@ export function rewardText(r: Reward): string {
 
 const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: boolean })[] = [
   { id: "rig", bootstrap: true, text: "Get some GPUs", hint: "You can't afford a server rack. Your campus card opens the university's GPU lab until New Year: Operations, Your old campus card.", reward: {}, done: (s) => chipCount(s) > 0 },
-  { id: "data", bootstrap: true, text: "Get training data", hint: "Copy the university's datasets before your card stops working (Operations), or crawl the web (Operations → Get data).", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
+  { id: "data", bootstrap: true, text: "Get training data", hint: "Copy the university's datasets before your card stops working (Operations), or crawl the web (Operations → Data → Get data).", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
   { id: "train", text: "Train your first model", hint: "Set up a training run from AI models in Operations.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
   { id: "release", text: "Release a model", hint: "Release it from AI models in Operations. Investors only look at released models.", reward: { hype: 5 }, done: (s) => s.models.some((m) => m.released) },
   FUNDING_ROUNDS_ON
     ? { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet under Investors in Operations. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 }
-    : { id: "seed", text: "Raise money from investors", hint: "From nothing, an angel backs a released model smarter than anything out there (Investors in Operations). Otherwise, learn Fundraising events in Marketing and host one.", reward: { gpus: 16, elite: true }, done: (s) => s.raised.length > 0 },
+    : { id: "seed", text: "Raise money from investors", hint: "Learn Fundraising events in Marketing and host one.", reward: { gpus: 16, elite: true }, done: (s) => s.raised.length > 0 },
   { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Campus. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
   { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => !isHq(b.type) && b.daysLeft === 0) },
   { id: "discovery", text: "Research an upgrade", hint: "Your people earn skill points. Spend them on upgrades in the Skills tab.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
@@ -5091,7 +5104,7 @@ export function objectives(state: GameState): (Objective & { complete: boolean }
 
 /** The objectives this run has. A start from nothing gets a few extra first steps. */
 function objectivesFor(state: Pick<GameState, "bootstrap">) {
-  return OBJECTIVES.filter((o) => !o.bootstrap || state.bootstrap);
+  return OBJECTIVES.filter((o) => (!o.bootstrap || state.bootstrap) && (INVESTORS_ON || o.id !== "ipo"));
 }
 
 /** From nothing, the objectives after the first money from investors wait until you've raised it. */

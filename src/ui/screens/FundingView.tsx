@@ -233,12 +233,23 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
   );
 }
 
+/** With Investors switched off, a start from nothing names its company here, in Operations. */
+export function FoundCompanySection({ game, update }: Props) {
+  const [name, setName] = useState("");
+  return (
+    <section className="side-card" id="company">
+      <h3>Found a company</h3>
+      <FoundCompany game={game} update={update} name={name} setName={setName} />
+    </section>
+  );
+}
+
 /** Name your company: investors need something to put their money into. */
 function FoundCompany({ game, update, name, setName }: Props & { name: string; setName: (n: string) => void }) {
   return (
     <div className="found-co">
       <label htmlFor="new-company-name" className="small">
-        Investors can't wire money to two people in a storage unit. It's time to found a company. What is it called?
+        Nobody signs a deal with two people in a storage unit. Fundraising events, contracts and press need a real company. What is it called?
       </label>
       <div className="btn-row">
         <input id="new-company-name" value={name} maxLength={40} autoComplete="off" placeholder="e.g. Dropout Labs" onChange={(e) => setName(e.target.value)} />

@@ -5,7 +5,9 @@ import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { TASK_BY_ID, TASKS } from "../../content/tasks";
 import { ELITE_BY_ID } from "../../content/elites";
 import { ROLE_BY_ID } from "../../content/roles";
+import { FIELD_NAMES, type Field } from "../../content/algorithms";
 import {
+  fieldOpen,
   buildingUse,
   buyGpus,
   buyRack,
@@ -71,6 +73,8 @@ import { ComputeCard } from "./ModelsView";
 import { SideCards } from "../components/SideCards";
 
 type OutputKey = Parameters<typeof outputBreakdown>[1];
+/** Every skill, in the order the Skills screen shows them; the Output card lists the ones you can see. */
+const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon"];
 import { flops, money } from "../format";
 
 interface Props {
@@ -593,7 +597,6 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
 /** The whole campus at a glance: people, desks, compute, research and costs, in cards you can fold and reorder. */
 function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameState; costs: ReturnType<typeof monthlyCosts>; update: Props["update"]; onOpenSite: (id: number) => void; onOpenHq: () => void }) {
   const pts = pointsPerDay(game);
-  const r = rates(game);
   const byTask = TASKS.map((t) => ({ t, n: game.staff.filter((p) => p.task === t.id).length + game.elites.filter((id) => game.eliteTask[id] === t.id).length })).filter((x) => x.n > 0);
   const idle = game.staff.filter((p) => p.task === null).length;
   const fmt = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
@@ -666,11 +669,7 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
           title: "Output",
           body: (
             <dl className="rate-list">
-              {row("ml", "ML research", perDay(pts.ml), perDay)}
-              {row("alignment", "Alignment research", perDay(pts.alignment), perDay)}
-              {row("data", "Data research", perDay(pts.data), perDay)}
-              {row("security", "Security research", perDay(pts.security), perDay)}
-              {row("dataTb", "Data gathered", `${r.data.toFixed(1)} TB/day`, (n) => `${n.toFixed(2)} TB/day`)}
+              {OUTPUT_FIELDS.filter((f) => fieldOpen(game, f)).map((f) => row(f, FIELD_NAMES[f], perDay(pts[f]), perDay))}
               {row("compute", "Compute", `${flops(game.gpus)} (${count(chipCount(game))} GPUs)`, flops)}
               {row("slots", "GPU slots", `${count(chipCount(game))} / ${count(gpuSlots(game))}`, (n) => `${count(n)} slots`)}
             </dl>

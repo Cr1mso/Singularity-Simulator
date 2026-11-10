@@ -21,7 +21,7 @@ const FIELDS: { id: Field; name: string }[] = (Object.keys(FIELD_NAMES) as Field
 const TASK_WORDS: Record<string, string> = {
   ml: "ML research",
   alignment: "alignment research",
-  data: "data gathering",
+  data: "data engineering",
   security: "security",
   pr: "public relations",
   fundraising: "fundraising",

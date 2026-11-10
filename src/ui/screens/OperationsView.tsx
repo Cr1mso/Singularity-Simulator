@@ -2,7 +2,7 @@ import type React from "react";
 import { TalentSlot } from "../components/TalentSlot";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
-import { InvestorsSection } from "./FundingView";
+import { FoundCompanySection, InvestorsSection } from "./FundingView";
 import {
   agentIntel,
   agentReconCost,
@@ -64,7 +64,6 @@ import {
   type CaseOp,
   effort,
   iqText,
-  rates,
   stealGpus,
   takeUniData,
   UNI_DATA_TB,
@@ -109,7 +108,7 @@ import {
   type CampaignKind,
 } from "../../engine/game";
 import { longDate, money } from "../format";
-import { DATA_SOURCES, dataSourceCost, dataSourceTb, getData, whyNotGetData } from "../../engine/game";
+import { DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
 import { ELITE_BY_ID } from "../../content/elites";
 
 interface Props {
@@ -125,16 +124,16 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
   ["gov-case", "Federal case", (g) => !!g.govCase],
   ["superintelligence", "Superintelligence", (g) => !!siModel(g)],
   ["ai-models", "AI models", () => true],
-  ["get-data", "Get data", () => true],
-  ["investors", "Investors", () => true],
+  ["data", "Data", () => true],
+  ["company", "Found a company", (g) => !INVESTORS_ON && !g.incorporated],
+  ["investors", "Investors", () => INVESTORS_ON],
   ["marketing", "Marketing", (g) => fieldOpen(g, "marketing")],
   ["spies", "Spies", (g) => fieldOpen(g, "recon")],
 ];
 
-/** Things you can do that aren't someone's daily job: models, investors, marketing and spying. */
+/** Things you can do that aren't someone's daily job: models, data, marketing and spying. */
 export function OperationsView({ game, update, onOpenModels }: Props) {
   const best = bestModel(game);
-  const dataRate = rates(game).data;
   const [open, setOpen] = useState<"train" | "deploy" | null>(null);
   const run = game.training;
   const released = game.models.filter((m) => m.released).length;
@@ -144,7 +143,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
     <div className="panelview">
       <header className="hq-head">
         <div>
-          <p className="eyebrow">Models, investors, marketing and spies</p>
+          <p className="eyebrow">Models, data, marketing and spies</p>
           <h2>Operations</h2>
         </div>
         <nav className="ops-jump" aria-label="Sections">
@@ -167,15 +166,15 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       <section className="side-card" id="ai-models">
         <h3>AI models</h3>
         <dl className="stat-grid">
-          <div title="Training data you can use in a run. People on data collection gather more every day.">
+          <div title="Training data you can use in a run. Get more under Data.">
             <dt>Training data</dt>
             <dd>{game.data < 10 ? game.data.toFixed(1) : Math.round(game.data).toLocaleString("en-US")} TB</dd>
           </div>
-          <div><dt>Gathered a day</dt><dd>{dataRate > 0 ? `+${dataRate.toFixed(2)} TB` : "None"}</dd></div>
           <div title="Your smartest model. The average person is 100.">
             <dt>Your best model</dt>
             <dd>{best ? iqText(best.score) : "None"}</dd>
           </div>
+          <div><dt>Released</dt><dd>{released ? `${released} ${released === 1 ? "model" : "models"}` : "None"}</dd></div>
         </dl>
         <div className="btn-row">
           <button id="models-info" className="hq-btn ghost small-btn" onClick={onOpenModels}>Every public model</button>
@@ -200,9 +199,10 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
         </div>
       </section>
 
-      <GetData game={game} update={update} />
+      <DataSection game={game} update={update} />
 
-      <InvestorsSection game={game} update={update} />
+      {!INVESTORS_ON && !game.incorporated && <FoundCompanySection game={game} update={update} />}
+      {INVESTORS_ON && <InvestorsSection game={game} update={update} />}
 
       {fieldOpen(game, "marketing") && <MarketingSection game={game} update={update} />}
 
@@ -244,30 +244,62 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
   );
 }
 
-/** Ways to get data right now, besides people gathering it every day. The Data skill opens more of them. */
-function GetData({ game, update }: Pick<Props, "game" | "update">) {
-  const tb = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
+const tbText = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
+
+/** Training data. Nobody gathers it by themselves: you get it with an operation, from the Get data window. */
+function DataSection({ game, update }: Pick<Props, "game" | "update">) {
+  const [open, setOpen] = useState(false);
+  const ready = DATA_SOURCES.filter((src) => dataSourceVisible(game, src.id) && !whyNotGetData(game, src.id)).length;
   return (
-    <section className="side-card get-data" id="get-data">
-      <h3>Get data</h3>
+    <section className="side-card" id="data">
+      <h3>Data</h3>
       <p className="muted small">
-        You have <strong>{tb(game.data)} TB</strong> of training data. Data engineers gather more every day; these get you a lot at once. Upgrades in the Data skill open new sources.
+        You have <strong>{tbText(game.data)} TB</strong> of training data. Bigger models need more of it to reach their best.
       </p>
       <div className="op-row">
-        {DATA_SOURCES.map((src) => {
-          const why = whyNotGetData(game, src.id);
-          return (
-            <div key={src.id} className="op-action">
-              <button id={`data-${src.id}`} className="hq-btn" disabled={!!why} onClick={() => update((g) => getData(g, src.id))}>
-                {src.name} · +{tb(dataSourceTb(game, src.id))} TB · {money(dataSourceCost(game, src.id))}
-              </button>
-              <span className="muted small">{src.description}</span>
-              {why && <span className="why small">{why}</span>}
-            </div>
-          );
-        })}
+        <div className="op-action">
+          <button id="open-get-data" className="hq-btn" onClick={() => setOpen(true)}>Get data</button>
+          <span className="muted small">{ready ? `${ready} ${ready === 1 ? "way" : "ways"} to get data ready now.` : "Nothing ready right now."}</span>
+        </div>
       </div>
+      {open && <GetDataWindow game={game} update={update} onClose={() => setOpen(false)} />}
     </section>
+  );
+}
+
+/** Crawl the web or buy a dataset; synthetic data and partnerships appear once their Data skills are learned. */
+function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "update"> & { onClose: () => void }) {
+  const team = dataTeamMult(game);
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="get-data-title">
+        <header className="modal-head">
+          <div>
+            <p className="eyebrow">Operations · Data</p>
+            <h2 id="get-data-title">Get data</h2>
+          </div>
+          <button id="get-data-close" className="link-btn" onClick={onClose}>Close</button>
+        </header>
+        <p className="muted small">
+          You have <strong>{tbText(game.data)} TB</strong>. Each source can be used again after a while.
+          {team > 1.001 ? ` Your data engineers add ${Math.round((team - 1) * 100)}% to every haul.` : " Data engineers on campus would add to every haul."}
+        </p>
+        <div className="op-row get-data">
+          {DATA_SOURCES.filter((src) => dataSourceVisible(game, src.id)).map((src) => {
+            const why = whyNotGetData(game, src.id);
+            return (
+              <div key={src.id} className="op-action">
+                <button id={`data-${src.id}`} className="hq-btn" disabled={!!why} onClick={() => update((g) => getData(g, src.id))}>
+                  {src.name} · +{tbText(dataSourceTb(game, src.id))} TB · {money(dataSourceCost(game, src.id))}
+                </button>
+                <span className="muted small">{src.description}</span>
+                {why && <span className="why small">{why}</span>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
   );
 }
 

@@ -1,11 +1,12 @@
-// Ways to get training data besides people gathering it every day. Each costs money and can be done again
-// after a while. Amounts are for 2018; the web grows and prices climb every year after.
+// The only ways to get training data: operations in Operations → Data → Get data. Each costs money and can
+// be done again after a while. Amounts are for 2018; the web grows and prices climb every year after.
 
 export interface DataSource {
   id: string;
   name: string;
   description: string;
   needs?: string; // an upgrade from the Data skill
+  alwaysShown?: boolean; // listed (locked) before its skill is learned; the others appear only once it is
   needsModel?: boolean; // needs a released model of your own
   cost: number; // dollars, in 2018
   tb: number; // terabytes, in 2018
@@ -26,6 +27,7 @@ export const DATA_SOURCES: DataSource[] = [
     name: "Buy a dataset",
     description: "Books, forums and code archives, licensed from whoever owns them.",
     needs: "license1",
+    alwaysShown: true,
     cost: 150_000,
     tb: 15,
     cooldownDays: 60,
@@ -33,7 +35,7 @@ export const DATA_SOURCES: DataSource[] = [
   {
     id: "synthetic",
     name: "Generate synthetic data",
-    description: "Your released model writes practice problems and worked answers for the next one.",
+    description: "One of your own models writes practice problems and worked answers for the next one.",
     needs: "synthgen1",
     needsModel: true,
     cost: 600_000,
