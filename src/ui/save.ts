@@ -18,7 +18,7 @@ export function loadGame(): GameState | null {
     const start = STARTS.find((s) => s.id === file.game?.startId);
     if (!start || !file.game?.date) return null;
     // Older saves are upgraded so updates to the game don't wipe a run in progress.
-    return file.version === SAVE_VERSION ? file.game : upgradeSave(start, file.game);
+    return file.version === SAVE_VERSION ? file.game : upgradeSave(start, file.game, file.version);
   } catch {
     return null;
   }

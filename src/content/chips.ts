@@ -28,7 +28,9 @@ export interface ChipGen {
 
 // Modeled on the real data-center GPUs of each year (speeds and prices are close to the real ones
 // through 2026), then extrapolated: about 60% faster a year, a little pricier, and many more made.
+// Ember is the gaming card researchers trained on before data-center chips existed.
 const REAL: [string, string, number, number, number][] = [
+  ["Ember", "2015-06-02", 62.5, 1_200, 60_000],
   ["Vega", "2017-05-10", 125, 10_000, 150_000],
   ["Talos", "2018-03-27", 130, 10_000, 250_000],
   ["Arden", "2019-11-18", 140, 11_000, 350_000],

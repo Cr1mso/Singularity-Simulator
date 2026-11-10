@@ -37,6 +37,8 @@ export const RIVALS: Rival[] = [
     hq: { city: "Mountain View", lon: -122.08, lat: 37.42 },
     color: "#e06a4f",
     releases: [
+      { date: "2014-09-17", name: "Cortex Vision", iq: 1.5 },
+      { date: "2015-09-24", name: "Cortex Voice", iq: 2 },
       { date: "2016-09-27", name: "Cortex Translate", iq: 2.5 },
       { date: "2018-10-11", name: "Cortex Reader", iq: 4.5 },
       { date: "2021-05-18", name: "Cortex Dialog", iq: 18 },

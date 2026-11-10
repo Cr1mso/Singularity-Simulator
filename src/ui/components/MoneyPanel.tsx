@@ -107,7 +107,7 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
           )}
           {costs.buildings > 0 && (
             <li className="money-row">
-              <span>Building upkeep <button className="link-btn" onClick={() => jump("hq")}>Campus →</button></span>
+              <span>Rent <button className="link-btn" onClick={() => jump("hq")}>Campus →</button></span>
               <span className="mono bad">−{money(costs.buildings)}</span>
             </li>
           )}
@@ -129,10 +129,12 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
               <span className="mono bad">−{money(costs.rental)}</span>
             </li>
           )}
-          <li className="money-row">
-            <span>Rent, legal and other overhead</span>
-            <span className="mono bad">−{money(costs.overhead)}</span>
-          </li>
+          {costs.overhead > 0 && (
+            <li className="money-row">
+              <span>Legal and other overhead</span>
+              <span className="mono bad">−{money(costs.overhead)}</span>
+            </li>
+          )}
           {costs.discount > 0 && (
             <li className="money-row">
               <span>Savings from perks and your COO</span>

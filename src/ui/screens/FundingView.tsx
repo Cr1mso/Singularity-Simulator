@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ROUNDS } from "../../content/funding";
 import { IPO_DAYS, IPO_STAKE } from "../../content/funding";
 import { iqText,
@@ -13,6 +14,9 @@ import { iqText,
   whyNotAcceptOffer,
   whyNotGrowPool,
   whyNotIpo,
+  roundNeed,
+  incorporate,
+  whyNotIncorporate,
   type GameState,
   type Owner,
 } from "../../engine/game";
@@ -25,21 +29,17 @@ interface Props {
 
 const KIND: Record<Owner["kind"], string> = { founder: "founder", pool: "unissued", elite: "executive staff", investor: "investors", public: "stock market" };
 
-export function FundingView({ game, update }: Props) {
+/** Investors: the next round, who owns what, and going public. A section of Operations. */
+export function InvestorsSection({ game, update }: Props) {
+  const [name, setName] = useState("");
   const offer = currentOffer(game);
   const best = bestModel(game, true);
   const next = ROUNDS[game.fundingStage];
   const total = game.raised.reduce((n, r) => n + r.amount, 0);
 
   return (
-    <div className="panelview">
-      <header className="hq-head">
-        <div>
-          <p className="eyebrow">Fundraising</p>
-          <h2>Investors</h2>
-        </div>
-      </header>
-
+    <div className="ops-group" id="investors">
+      <h3 className="group-head">Investors</h3>
       <div className="pv-grid">
         <section className="side-card">
           <h3>{game.raising ? `${ROUNDS[game.raising.round].name} closing` : next ? next.name : "All rounds raised"}</h3>
@@ -58,9 +58,22 @@ export function FundingView({ game, update }: Props) {
           ) : (
             <>
               <p>
-                Investors offer <strong>{money(offer.amount)}</strong> for {Math.round(offer.stake * 100)}% of {game.companyName}, valuing it at{" "}
+                Investors offer <strong>{money(offer.amount)}</strong> for {Math.round(offer.stake * 100)}% of {game.incorporated ? game.companyName : "your company"}, valuing it at{" "}
                 {money(offer.valuation)}.
               </p>
+              {!game.incorporated && (
+                <div className="found-co">
+                  <label htmlFor="new-company-name" className="small">
+                    Investors can't wire money to two people in a storage unit. It's time to found a company. What is it called?
+                  </label>
+                  <div className="btn-row">
+                    <input id="new-company-name" value={name} maxLength={40} autoComplete="off" placeholder="e.g. Dropout Labs" onChange={(e) => setName(e.target.value)} />
+                    <button id="found-company" className="hq-btn" disabled={!!whyNotIncorporate(game, name)} onClick={() => update((g) => incorporate(g, name))}>
+                      Found the company
+                    </button>
+                  </div>
+                </div>
+              )}
               <p className="muted small">The offer grows with your best released model's intelligence, hype and your fundraisers' skill. You can wait for a better one.</p>
               <button id="accept-offer" className="hq-btn" disabled={!!whyNotAcceptOffer(game)} onClick={() => update(acceptOffer)}>
                 Sign the term sheet
@@ -71,7 +84,7 @@ export function FundingView({ game, update }: Props) {
         </section>
 
         <section className="side-card" id="ownership">
-          <h3>Who owns {game.companyName}</h3>
+          <h3>Who owns {game.incorporated ? game.companyName : "what you're building"}</h3>
           <p className="you-own">
             You own <strong className="mono">{pctText(founderStake(game))}</strong>
             {founderStake(game) < 0.5 && <span className="why small"> · less than half</span>}
@@ -143,7 +156,7 @@ export function FundingView({ game, update }: Props) {
               return (
                 <li key={r.name} className={state}>
                   <span className="board-name">{r.name}</span>
-                  <span className="small muted">Needs a released model with intelligence {r.minIq}+</span>
+                  <span className="small muted">{roundNeed(game, i)}</span>
                   <span className="small">
                     {done ? `Raised ${money(done.amount)} on ${longDate(done.date)}` : i === game.fundingStage ? "Next" : `~${Math.round(r.stake * 100)}% stake`}
                   </span>

@@ -20,6 +20,8 @@ Don't check GitHub for updates before working. When the work is done:
 - `src/content/`: game data (starts, buildings, elite staff, rivals, quotes). Most content changes only touch these files.
 - `src/ui/`: React screens and components. `styles.css` holds all styling.
 - Staff: employees have one role per job and work in campus buildings. Executives (called elites in code) are rare: objectives, poaching and very lucky recruiting; each has five 0–10 stats and takes stock from the pool (`GameState.owners` is the cap table; IPO in Investors).
+- Screens: World map, Campus, Research and Operations. Operations holds AI models, Investors (`FundingView.tsx` is a section of it), public relations, events and spies. The bottom bar shows only cash, revenue and the share of people using AI.
+- "$10,000 and a Dream" (`bootstrap` in `starts.ts`) starts from nothing: an apartment, no company, no GPUs, no data. Headquarters has three tiers (`HQ_TIERS`: apartment, storage unit, headquarters; `moveHq`), the company is named when investors make an offer (`incorporate`), and the seed round needs a model smarter than the best public one.
 - History: `src/content/history.ts` holds real AI news up to `REAL_END` (2026), with fictional names, plus real AI usage. `src/content/rivals.ts` holds each lab's real model releases; after `REAL_END` the engine extrapolates so one of OpenIntelligence, Moodol or Humane reaches superintelligence in 2027 (the date depends on difficulty). You win by ascending first; you lose if that lab's AI ascends.
 - `src/ui/components/OfficeScene.tsx`: the animated office on the home screen (canvas).
 

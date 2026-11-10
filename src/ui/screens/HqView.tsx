@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BUILDINGS, BUILDING_ORDER, MAX_PLOTS, RACK_COST, RACK_SLOTS } from "../../content/buildings";
+import { BUILDINGS, BUILDING_ORDER, isHq, MAX_PLOTS, RACK_SLOTS } from "../../content/buildings";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { TASK_BY_ID, TASKS } from "../../content/tasks";
@@ -34,6 +34,11 @@ import {
   gpuSlots,
   whyNotBuild,
   whyNotBuyLand,
+  hqBuilding,
+  moveHq,
+  nextHq,
+  rackCost,
+  whyNotMoveHq,
   type GameState,
 } from "../../engine/game";
 import { Campus, type PlotState } from "../components/Campus";
@@ -55,7 +60,7 @@ export function HqView({ game, update }: Props) {
     const b = game.buildings.find((x) => x.plot === i);
     if (b) {
       const def = BUILDINGS[b.type];
-      return { kind: "building", type: b.type, label: b.type === "hq" ? game.companyName : def.name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1 };
+      return { kind: "building", type: b.type, label: isHq(b.type) ? game.companyName : def.name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1 };
     }
     if (i < game.land) return { kind: "empty" };
     if (i === game.land) return { kind: "forsale", price: money(landPrice(game)) };
@@ -81,7 +86,7 @@ export function HqView({ game, update }: Props) {
 
       <aside className="hq-side">
         {selected === null && site === null ? (
-          <Overview game={game} costs={costs} update={update} onOpenSite={setSite} onOpenHq={() => setSelected(game.buildings.find((b) => b.type === "hq")?.plot ?? 0)} />
+          <Overview game={game} costs={costs} update={update} onOpenSite={setSite} onOpenHq={() => setSelected(hqBuilding(game).plot)} />
         ) : (
           <>
             <button id="campus-overview" className="link-btn" onClick={() => (setSelected(null), setSite(null))}>
@@ -130,6 +135,7 @@ function Inspector({ plot, game, update }: { plot: number; game: GameState; upda
       <section className="side-card inspector">
         <p className="eyebrow">{title} · Empty</p>
         <h3>Build here</h3>
+        {hqBuilding(game).type !== "hq" && <p className="why small">Move into a real headquarters before you build a campus.</p>}
         <ul className="build-options">
           {BUILDING_ORDER.map((type) => {
             const def = BUILDINGS[type];
@@ -244,17 +250,37 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
   const room = freeSlotsAt(game, id);
   const chip = CHIP_GENS[chipGenAt(game.date)];
   const rackWhy = id > 0 ? whyNotBuyRack(game, id) : null;
-  const buys = [...new Set([8, RACK_SLOTS, room].filter((n) => n > 0 && n <= room))].sort((x, y) => x - y);
-  const isHq = game.buildings.some((b) => b.id === id && b.type === "hq");
+  const few = game.cash < 8 * chipPrice(game) ? [1, 2, 4] : []; // when money is tight, buy them a few at a time
+  const buys = [...new Set([...few, 8, RACK_SLOTS, room].filter((n) => n > 0 && n <= room))].sort((x, y) => x - y);
+  const atHq = hqBuilding(game).id === id;
+  const next = atHq ? nextHq(game) : null;
+  const moveWhy = whyNotMoveHq(game);
   return (
     <>
-      {isHq ? (
+      {next && (
+        <div className="move-hq">
+          <h4 className="sub-head">Move somewhere bigger</h4>
+          <p className="small">
+            <strong>{BUILDINGS[next].name}</strong> · {money(BUILDINGS[next].cost)} to move in
+            {BUILDINGS[next].upkeep ? ` · ${money(BUILDINGS[next].upkeep)}/mo rent` : " · no rent"}
+          </p>
+          <p className="muted small">
+            {BUILDINGS[next].description} Room for {BUILDINGS[next].maxRacks} server {BUILDINGS[next].maxRacks === 1 ? "rack" : "racks"}
+            {next === "hq" ? ", and you can buy land and build a campus around it" : ""}. Your racks and GPUs come with you.
+          </p>
+          <button id="move-hq" className="hq-btn" disabled={!!moveWhy} onClick={() => update(moveHq)}>
+            Move in · {money(BUILDINGS[next].cost)}
+          </button>
+          {moveWhy && <span className="why small">{moveWhy}</span>}
+        </div>
+      )}
+      {atHq ? (
         <>
           <dl className="rate-list">
             <div><dt>Desks in use</dt><dd>{game.elites.length} / {f.desks}</dd></div>
           </dl>
           <Executives game={game} update={update} />
-          <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>
+          {!next && <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>}
         </>
       ) : (
         <>
@@ -292,7 +318,7 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
           </dl>
           {id > 0 && f.racks < f.maxRacks && (
             <button id="buy-rack" className="hq-btn ghost small-btn" disabled={!!rackWhy} title={rackWhy ?? `Room for ${RACK_SLOTS} more GPUs`} onClick={() => update((g) => buyRack(g, id))}>
-              Buy a server rack · {money(RACK_COST)}
+              Buy a server rack · {money(rackCost(game, id))}
             </button>
           )}
           {f.racks > 0 && (
@@ -306,7 +332,7 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
                   const w = whyNotBuyGpus(game, n, id);
                   return (
                     <button key={n} id={n === room ? "buy-gpus-fill" : `buy-gpus-${n}`} className="hq-btn ghost small-btn" disabled={!!w} title={w ?? undefined} onClick={() => update((g) => buyGpus(g, n, id))}>
-                      {n === room ? "Fill: " : "+"}{n.toLocaleString()} GPUs · {money(n * chipPrice(game))}
+                      {n === room ? "Fill: " : "+"}{n.toLocaleString()} {n === 1 ? "GPU" : "GPUs"} · {money(n * chipPrice(game))}
                     </button>
                   );
                 })}

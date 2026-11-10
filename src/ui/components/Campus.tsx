@@ -22,6 +22,8 @@ const TH = 16; // half tile height
 const CELLS = 4; // each plot is 3 cells plus a 1-cell road
 
 const HEIGHT: Record<ArtType, number> = {
+  apartment: 40,
+  storage: 16,
   hq: 62,
   power_plant: 40,
   ml_lab: 54,
@@ -81,7 +83,7 @@ function Tree({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
 function Building({ type, gx, gy, progress }: { type: ArtType; gx: number; gy: number; progress: number }) {
   const color = ART_COLORS[type];
   const full = HEIGHT[type];
-  const inset = type === "datacenter" ? 0.25 : type === "office" ? 0.7 : 0.4;
+  const inset = type === "datacenter" ? 0.25 : type === "storage" ? 0.55 : type === "apartment" ? 0.75 : type === "office" ? 0.7 : 0.4;
   const x0 = gx + inset, y0 = gy + inset, x1 = gx + 3 - inset, y1 = gy + 3 - inset;
   if (progress < 1) {
     const h = Math.max(4, full * progress);
@@ -105,7 +107,7 @@ function Building({ type, gx, gy, progress }: { type: ArtType; gx: number; gy: n
     );
   }
   const [rx, ry] = p((x0 + x1) / 2, (y0 + y1) / 2, full);
-  const floors = type === "office" ? 6 : type === "datacenter" ? 0 : Math.round(full / 18);
+  const floors = type === "office" ? 6 : type === "datacenter" || type === "storage" ? 0 : Math.round(full / 18);
   return (
     <g>
       <polygon points={pts([p(x0 - 0.15, y0 - 0.15), p(x1 + 0.15, y0 - 0.15), p(x1 + 0.15, y1 + 0.15), p(x0 - 0.15, y1 + 0.15)])} fill="rgba(0,0,0,0.25)" />

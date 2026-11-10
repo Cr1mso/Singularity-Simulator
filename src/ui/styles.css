@@ -917,3 +917,13 @@ html[data-theme="contrast"] {
 .letter-btn:hover, .letter-btn:focus-visible { background: #4a443a; }
 
 .warn-note { margin: 0 0 10px; padding: 6px 10px; border-left: 2px solid var(--brass); color: var(--text); background: rgba(201, 164, 90, 0.08); }
+
+/* Operations: sections and the jump links between them */
+.ops-jump { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.ops-group { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 12px; }
+.panelview > .side-card { scroll-margin-top: 12px; max-width: 64rem; }
+.group-head { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--brass); }
+.found-co { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-left: 2px solid var(--brass); background: rgba(201, 164, 90, 0.08); }
+.found-co input { flex: 1; min-width: 10rem; font: inherit; padding: 6px 9px; background: var(--bg); color: var(--text); border: 1px solid var(--edge); }
+.move-hq { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-left: 2px solid var(--brass); background: rgba(201, 164, 90, 0.08); }
+.move-hq p { margin: 0; }

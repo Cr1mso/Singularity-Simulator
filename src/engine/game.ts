@@ -15,7 +15,7 @@ import {
   type Field,
 } from "../content/algorithms";
 import { ASPECT_NAME, aspectLevel, aspectXpFor, DEFAULT_SPECIALTY, PROMOTION_DAYS, SPECIALTIES, SPECIALTY_BY_ASPECT, TASK_ASPECTS, TIERS, tasksFor, type Aspect } from "../content/aspects";
-import { BUILDING_BONUS, BUILDING_ORDER, BUILDINGS, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
+import { BUILDING_BONUS, BUILDING_ORDER, BUILDINGS, HQ_TIERS, isHq, MAX_PLOTS, RACK_COST, RACK_SLOTS, type BuildingType } from "../content/buildings";
 import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
 import { ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk } from "../content/elites";
 import {
@@ -167,7 +167,48 @@ export function dismissPopup(state: GameState): GameState {
   if (!p) return state;
   const next = { ...state, popups: state.popups.slice(1) };
   if (!p.cash) return next;
-  return { ...next, cash: state.cash + p.cash, news: addNews(next, `${p.from ?? "Someone"} sent you $${p.cash.toLocaleString("en-US")}.`) };
+  const amount = `$${Math.abs(p.cash).toLocaleString("en-US")}`;
+  return { ...next, cash: state.cash + p.cash, news: addNews(next, p.cash > 0 ? `${p.from ?? "Someone"} sent you ${amount}.` : `You paid ${amount} to ${p.from ?? "someone"}.`) };
+}
+
+// ---------- Starting from nothing ----------
+
+export function whyNotIncorporate(state: GameState, name: string): string | null {
+  if (state.incorporated) return "You already have a company.";
+  if (!name.trim()) return "Give it a name.";
+  return null;
+}
+
+/** Found the company. Until now it was just you and whoever believed in you. */
+export function incorporate(state: GameState, name: string): GameState {
+  if (whyNotIncorporate(state, name)) return state;
+  const companyName = name.trim().slice(0, 40);
+  return { ...state, companyName, incorporated: true, news: addNews(state, `${state.founderName} founded ${companyName}.`) };
+}
+
+/** Without a real office, you gather data on home internet: this share of the usual rate. */
+export const HOME_DATA_RATE = 0.03;
+
+/** TB of data in your old university's research datasets. */
+export const UNI_DATA_TB = 2;
+/** What the university's lawyers want for it, once you have money worth suing for. */
+export const UNI_SETTLEMENT = 60_000;
+
+export function whyNotTakeUniData(state: GameState): string | null {
+  if (!state.bootstrap) return "You have no old university login.";
+  if (state.tookUniData) return "You've already copied everything worth having.";
+  return null;
+}
+
+/** Your student login still works. Copy the department's datasets before someone turns it off. */
+export function takeUniData(state: GameState): GameState {
+  if (whyNotTakeUniData(state)) return state;
+  return {
+    ...state,
+    tookUniData: true,
+    data: state.data + UNI_DATA_TB,
+    news: addNews(state, `You copied ${UNI_DATA_TB} TB of research datasets off the university's servers with your old login. Nobody noticed. Yet.`),
+  };
 }
 
 /** An executive's name. You are one of them in some starts. */
@@ -214,12 +255,15 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 24;
+export const SAVE_VERSION = 25;
 
 export type AiField = "ml" | "alignment" | "security";
 
 export interface GameState {
   startId: string;
+  bootstrap: boolean; // started with nothing: extra first objectives, and the later ones wait for the seed round
+  incorporated: boolean; // false until you found a company (only starts from nothing begin without one)
+  tookUniData: boolean; // you copied your old university's datasets
   founderName: string;
   companyName: string;
   date: string; // ISO date, YYYY-MM-DD
@@ -452,8 +496,8 @@ export function createGame(
   let leadRoll: number;
   [leadRoll, seed] = rand(seed);
   const lead = BIG_THREE[Math.floor(leadRoll * BIG_THREE.length)];
-  const hqRacks = Math.min(BUILDINGS.hq.maxRacks, Math.max(1, Math.ceil(start.gpus / RACK_SLOTS)));
-  const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0, racks: type === "hq" ? hqRacks : 0 }));
+  const hqRacks = Math.min(BUILDINGS[start.buildings[0]].maxRacks, Math.max(1, Math.ceil(start.gpus / RACK_SLOTS)));
+  const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0, racks: i === 0 ? hqRacks : 0 }));
   const staff: Employee[] = [];
   for (const t of TASKS.map((x) => x.id)) {
     (start.team[t] ?? []).forEach((n, i) => {
@@ -475,8 +519,11 @@ export function createGame(
   }
   return {
     startId: start.id,
+    bootstrap: start.bootstrap ?? false,
+    incorporated: !start.placeholderCompany,
+    tookUniData: false,
     founderName,
-    companyName,
+    companyName: start.placeholderCompany ? start.placeholderCompany.replace(/{founder}/g, founderName.split(/\s+/)[0] || "You") : companyName,
     date: start.startDate,
     seed,
     cash: start.cash,
@@ -484,10 +531,10 @@ export function createGame(
     gpus: start.gpus * CHIP_GENS[chipGenAt(start.startDate)].power,
     publicTrust: start.publicTrust,
     scrutiny: start.scrutiny,
-    hype: 10,
+    hype: start.hype ?? 10,
     aiUsers: aiUsersOn(start.startDate),
     revenueToday: 0,
-    data: 5,
+    data: start.data ?? 5,
     xp: mapTasks(() => 0),
     points: { ml: 0, alignment: 0, data: 0, security: 0 },
     land,
@@ -553,7 +600,7 @@ const FOUNDING_TEAM_STAKE = 0.08;
  * Bring a save from an older version of the game up to date: anything the old save doesn't have
  * is taken from a fresh game with the same start, founder and company. Returns null if it can't be played.
  */
-export function upgradeSave(start: StartCondition, saved: Partial<GameState>): GameState | null {
+export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fromVersion = 0): GameState | null {
   try {
     if (!saved.date || !saved.founderName || !saved.companyName) return null;
     const fresh = createGame(start, saved.founderName, saved.companyName, saved.race?.difficulty ?? "medium");
@@ -564,6 +611,9 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
       merged[k] = isRecord(base) && isRecord(v) ? { ...(base as object), ...(v as object) } : v;
     }
     const game = merged as unknown as GameState;
+    // version 25 added a 2015 chip ahead of the others, so every chip generation moved up one
+    if (fromVersion < 25) game.chips = game.chips.map((c) => ({ ...c, gen: c.gen + 1 }));
+    if (saved.incorporated === undefined) game.incorporated = true; // older saves always had a company
     for (const id of fresh.algorithms) if (!game.algorithms.includes(id)) game.algorithms = [id, ...game.algorithms];
     game.algorithms = game.algorithms.filter((id) => ALGORITHM_BY_ID[id]);
     game.staff = game.staff.map((p) => {
@@ -621,7 +671,7 @@ function startFarms(gpus: number): Farm[] {
 }
 
 function startingOwners(start: StartCondition, founderName: string): Owner[] {
-  const elites: Owner[] = start.elites.filter((id) => id !== "you").map((id) => ({ id: `elite:${id}`, name: ELITE_BY_ID[id]?.name ?? id, kind: "elite", share: Math.max(eliteEquity(id), FOUNDING_TEAM_STAKE) }));
+  const elites: Owner[] = start.elites.filter((id) => id !== "you").map((id) => ({ id: `elite:${id}`, name: ELITE_BY_ID[id]?.name ?? id, kind: "elite", share: start.stakes?.[id] ?? Math.max(eliteEquity(id), FOUNDING_TEAM_STAKE) }));
   const taken = STARTING_POOL + elites.reduce((n, o) => n + o.share, 0);
   return [{ id: "founder", name: founderName || "You", kind: "founder", share: 1 - taken }, ...elites, { id: "pool", name: "Stock pool for executive hires", kind: "pool", share: STARTING_POOL }];
 }
@@ -816,8 +866,47 @@ export function whyNotBuyRack(state: GameState, buildingId: number): string | nu
   if (!b) return "No such building.";
   if (b.daysLeft > 0) return "It isn't finished yet.";
   if (b.racks >= BUILDINGS[b.type].maxRacks) return BUILDINGS[b.type].maxRacks ? "No room for another rack here." : "This building can't hold server racks.";
-  if (state.cash < RACK_COST) return "Not enough cash.";
+  if (state.cash < rackCost(state, buildingId)) return "Not enough cash.";
   return null;
+}
+
+/** What an empty rack costs in a building. */
+export function rackCost(state: GameState, buildingId: number): number {
+  const b = state.buildings.find((x) => x.id === buildingId);
+  return (b && BUILDINGS[b.type].rackCost) ?? RACK_COST;
+}
+
+// ---------- Headquarters ----------
+
+/** Where the company is run from: an apartment, a storage unit or a real headquarters. */
+export function hqBuilding(state: Pick<GameState, "buildings">): Building {
+  return state.buildings.find((b) => isHq(b.type)) ?? state.buildings[0];
+}
+
+/** The next place up from where you are, or null once you have a real headquarters. */
+export function nextHq(state: GameState): BuildingType | null {
+  return HQ_TIERS[HQ_TIERS.indexOf(hqBuilding(state).type) + 1] ?? null;
+}
+
+export function whyNotMoveHq(state: GameState): string | null {
+  const to = nextHq(state);
+  if (!to) return "You already have a headquarters.";
+  if (state.cash < BUILDINGS[to].cost) return "Not enough cash.";
+  return null;
+}
+
+/** Move the company somewhere bigger. Racks and GPUs come along; rent, if any, starts on the 1st. */
+export function moveHq(state: GameState): GameState {
+  const to = nextHq(state);
+  if (!to || whyNotMoveHq(state)) return state;
+  const def = BUILDINGS[to];
+  const from = hqBuilding(state);
+  return {
+    ...state,
+    cash: state.cash - def.cost,
+    buildings: state.buildings.map((b) => (b.id === from.id ? { ...b, type: to } : b)),
+    news: addNews(state, `${state.companyName} moved into ${to === "hq" ? "a real headquarters" : `a ${def.name.toLowerCase()}`}.${def.upkeep ? ` Rent is $${def.upkeep.toLocaleString("en-US")} a month.` : ""}`),
+  };
 }
 
 /** Add an empty server rack to a building. */
@@ -825,7 +914,7 @@ export function buyRack(state: GameState, buildingId: number): GameState {
   if (whyNotBuyRack(state, buildingId)) return state;
   return {
     ...state,
-    cash: state.cash - RACK_COST,
+    cash: state.cash - rackCost(state, buildingId),
     buildings: state.buildings.map((b) => (b.id === buildingId ? { ...b, racks: b.racks + 1 } : b)),
     news: addNews(state, `Installed a server rack: room for ${RACK_SLOTS} more GPUs.`),
   };
@@ -1241,7 +1330,7 @@ export function recruitAppeal(state: GameState): number {
 export function rates(state: GameState) {
   const e = effort(state);
   return {
-    data: e.data * 0.1 * levelPerks(state).data, // TB per day
+    data: e.data * 0.1 * levelPerks(state).data * (hqBuilding(state).type === "hq" ? 1 : HOME_DATA_RATE), // TB per day
     xp: e, // experience per day on each task
     hype: e.pr * 0.04 * levelPerks(state).hype - 0.02,
     recruit: Math.min(0.08, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state)), // chance per week of finding an executive
@@ -1257,6 +1346,7 @@ export function landPrice(state: GameState): number {
 /** Returns why the player can't buy land, or null if they can. */
 export function whyNotBuyLand(state: GameState): string | null {
   if (state.land >= MAX_PLOTS) return "You own every plot available.";
+  if (hqBuilding(state).type !== "hq") return "Move into a real headquarters before you buy land.";
   if (state.cash < landPrice(state)) return "Not enough cash.";
   return null;
 }
@@ -1267,7 +1357,8 @@ export function buyLand(state: GameState): GameState {
 }
 
 export function whyNotBuild(state: GameState, type: BuildingType, plot: number): string | null {
-  if (type === "hq") return "You already have a headquarters.";
+  if (isHq(type)) return "You already have a headquarters.";
+  if (hqBuilding(state).type !== "hq") return "Move into a real headquarters before you build a campus.";
   if (plot >= state.land) return "You don't own this plot.";
   if (state.buildings.some((b) => b.plot === plot)) return "This plot is taken.";
   if (state.cash < BUILDINGS[type].cost) return "Not enough cash.";
@@ -1296,7 +1387,7 @@ export function whyNotHireElite(state: GameState, eliteId: string, free = false)
   if (totalStaff(state) >= desks(state)) return "No free desk. Build more buildings or let someone go.";
   if (!free && state.cash < e.signingBonus) return "Not enough cash for the signing bonus.";
   if (poolLeft(state) + 1e-9 < eliteEquity(eliteId))
-    return `Not enough stock in the pool: needs ${pctText(eliteEquity(eliteId))}, ${pctText(poolLeft(state))} left. Grow the pool in Investors.`;
+    return `Not enough stock in the pool: needs ${pctText(eliteEquity(eliteId))}, ${pctText(poolLeft(state))} left. Grow the pool under Investors in Operations.`;
   return null;
 }
 
@@ -2177,6 +2268,16 @@ export function bestModel(state: GameState, releasedOnly = false): Model | null 
   return state.models.reduce<Model | null>((best, m) => ((!releasedOnly || m.released) && (!best || m.score > best.score) ? m : best), null);
 }
 
+/** The smartest model any rival has out, if any. */
+export function smartestRival(state: GameState): { owner: string; name: string; score: number } | null {
+  let top: { owner: string; name: string; score: number } | null = null;
+  for (const r of visibleRivals(state)) {
+    const m = rivalModel(state, r);
+    if (m.score > 0 && (!top || m.score > top.score)) top = { owner: r.name, name: m.name, score: m.score };
+  }
+  return top;
+}
+
 export function bestRivalScore(state: GameState): number {
   return visibleRivals(state).reduce((m, r) => Math.max(m, rivalModel(state, r).score), 1);
 }
@@ -2368,7 +2469,14 @@ export function currentOffer(state: GameState): Offer {
   if (state.raising) return { blocked: `${ROUNDS[state.raising.round].name} is closing.` };
   const best = bestModel(state, true);
   const need = fromIq(round.minIq);
-  if (!best || best.score < need)
+  const top = state.fundingStage === 0 ? smartestRival(state) : null;
+  if (top && top.score < need) {
+    // a seed round, while nobody has anything good: beat the smartest model there is
+    if (!best || best.score <= top.score)
+      return {
+        blocked: `Seed investors want a released model smarter than anything out there. The smartest right now is ${top.owner}'s ${top.name}, at intelligence ${iqText(top.score)}. Your best released model is ${best ? iqText(best.score) : "nothing yet"}.`,
+      };
+  } else if (!best || best.score < need)
     return {
       blocked: `Investors want to see a released model with intelligence ${round.minIq} or more. Your best released model is ${best ? iqText(best.score) : "nothing yet"}.`,
     };
@@ -2377,9 +2485,17 @@ export function currentOffer(state: GameState): Offer {
   return { round: state.fundingStage, amount: valuation * round.stake, valuation, stake: round.stake };
 }
 
+/** What a round's investors need to see, in a few words. */
+export function roundNeed(state: GameState, round: number): string {
+  const top = round === 0 && state.fundingStage === 0 ? smartestRival(state) : null;
+  if (top && top.score < fromIq(ROUNDS[round].minIq)) return `Needs a released model smarter than the best one out there (${top.name}, ${iqText(top.score)})`;
+  return `Needs a released model with intelligence ${ROUNDS[round].minIq}+`;
+}
+
 export function whyNotAcceptOffer(state: GameState): string | null {
   const offer = currentOffer(state);
   if ("blocked" in offer) return offer.blocked;
+  if (!state.incorporated) return "Found your company first. Investors need something to invest in.";
   if (effort(state).fundraising <= 0) return "Put someone on fundraising to pitch and sign.";
   return null;
 }
@@ -2739,6 +2855,16 @@ export function tick(state: GameState): GameState {
       next.raising = null;
       next.hype = Math.min(100, next.hype + 5);
       next.news = addNews(next, `${round.name} closed: ${fmtMoney(rz.amount)} at a ${fmtMoney(rz.valuation)} valuation.`);
+      if (rz.round === 0 && state.tookUniData) {
+        // the university reads the funding news too
+        const paragraphs = [
+          `Dear ${state.founderName},`,
+          `We read with interest that ${state.companyName} has closed a round of financing. Our congratulations.`,
+          `We have also read our server logs. On a date shortly after your dismissal, your student account copied ${UNI_DATA_TB} terabytes of research datasets belonging to this university.`,
+          `The university is prepared to treat this as a licensing matter rather than a criminal one. Our fee for the license is $${UNI_SETTLEMENT.toLocaleString("en-US")}, payable on receipt.`,
+        ];
+        next.popups = [...next.popups, { kind: "letter", title: "Regarding certain datasets", from: "Office of General Counsel, Halverford University", paragraphs, signoff: "Dean Harold P. Whitcombe sends his regards.", cash: -UNI_SETTLEMENT, text: paragraphs.join(" ") }];
+      }
     }
   }
 
@@ -2937,8 +3063,8 @@ export function tick(state: GameState): GameState {
   }
 
   // objectives pay out once
-  for (const o of OBJECTIVES) {
-    if (next.objectivesDone.includes(o.id) || !o.done(next)) continue;
+  for (const o of objectivesFor(next)) {
+    if (next.objectivesDone.includes(o.id) || !objectiveOpen(next, o.id) || !o.done(next)) continue;
     next.objectivesDone = [...next.objectivesDone, o.id];
     const r = o.reward;
     next.cash += r.cash ?? 0;
@@ -2957,7 +3083,7 @@ export function tick(state: GameState): GameState {
       [pick, next.seed] = rand(next.seed);
       if (pool.length) next.candidates = [...next.candidates, { kind: "elite", id: next.nextPersonId++, eliteId: pool[Math.floor(pick * pool.length)], expires: addDays(date, 90), free: true }];
     }
-    next.news = addNews(next, `Objective complete: ${o.text}. Reward: ${rewardText(r)}.`);
+    next.news = addNews(next, `Objective complete: ${o.text}.${rewardText(r) ? ` Reward: ${rewardText(r)}.` : ""}`);
   }
 
   // monthly bills on the 1st
@@ -3002,21 +3128,24 @@ export function rewardText(r: Reward): string {
   return parts.join(", ");
 }
 
-const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
-  { id: "train", text: "Train your first model", hint: "Set up a training run in AI Models.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
-  { id: "release", text: "Release a model", hint: "Release it from AI Models. Investors only look at released models.", reward: { hype: 5 }, done: (s) => s.models.some((m) => m.released) },
-  { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet in Investors. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 },
+const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: boolean })[] = [
+  { id: "place", bootstrap: true, text: "Rent a place for your servers", hint: "Your apartment can't hold a server rack. In Campus, click your apartment and move into a storage unit. Rent starts on the 1st.", reward: {}, done: (s) => hqBuilding(s).type !== "apartment" },
+  { id: "rig", bootstrap: true, text: "Install a rack and some GPUs", hint: "In Campus, click your storage unit, buy a server rack, then buy GPUs. Two is enough to train a small model.", reward: {}, done: (s) => chipCount(s) > 0 },
+  { id: "data", bootstrap: true, text: "Get 1 TB of training data", hint: "Put yourself or Wes on data collection (Campus), or copy your old university's datasets from AI models in Operations.", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
+  { id: "train", text: "Train your first model", hint: "Set up a training run from AI models in Operations.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
+  { id: "release", text: "Release a model", hint: "Release it from AI models in Operations. Investors only look at released models.", reward: { hype: 5 }, done: (s) => s.models.some((m) => m.released) },
+  { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet under Investors in Operations. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 },
   { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Campus. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
-  { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => b.type !== "hq" && b.daysLeft === 0) },
+  { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => !isHq(b.type) && b.daysLeft === 0) },
   { id: "discovery", text: "Research an upgrade", hint: "Research earns points. Spend them on upgrades in the Research tab.", reward: { cash: 200_000 }, done: (s) => s.algorithms.some((id) => !ALGORITHM_BY_ID[id]?.starting) },
-  { id: "elite", text: "Hire executive staff", hint: "Some objectives reward an executive, recruiting very rarely finds one, and you can poach from rival labs.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel"].includes(id)) || s.elites.length > 2 },
+  { id: "elite", text: "Hire executive staff", hint: "Some objectives reward an executive, recruiting very rarely finds one, and you can poach from rival labs.", reward: { trust: 5 }, done: (s) => s.elites.some((id) => !["ivan", "daniel", "you", "wes"].includes(id)) || s.elites.length > 2 },
   { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
-  { id: "seriesA", text: "Raise a Series A", hint: "Investors want a released model with intelligence 80 or more.", reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 },
+  { id: "seriesA", text: "Raise a Series A", hint: `Investors want a released model with intelligence ${ROUNDS[1].minIq} or more.`, reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 },
   { id: "align5", text: "Research 3 alignment upgrades", hint: "Put people on alignment research and spend the points in Research.", reward: { trust: 5 }, done: (s) => s.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === "alignment").length >= 3 },
   { id: "intel100", text: "Train a model with intelligence 20", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(20)) },
   { id: "deploy", text: "Use a model in your own research", hint: "Models start to really help researchers at around 100 to 150 intelligence.", reward: { data: 50 }, done: (s) => s.deployedModelId !== null },
-  { id: "seriesB", text: "Raise a Series B", hint: "Investors want a released model with intelligence 250 or more.", reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 },
-  { id: "ipo", text: "Go public", hint: "IPO from Investors once you've ticked every box there.", reward: { hype: 10, trust: 5 }, done: (s) => s.isPublic },
+  { id: "seriesB", text: "Raise a Series B", hint: `Investors want a released model with intelligence ${ROUNDS[2].minIq} or more.`, reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 },
+  { id: "ipo", text: "Go public", hint: "IPO from Investors in Operations once you've ticked every box there.", reward: { hype: 10, trust: 5 }, done: (s) => s.isPublic },
   { id: "intel500", text: "Train a model as smart as an average person", hint: "Intelligence 100. You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(100)) },
   { id: "si", text: "Build a superintelligence", hint: "Train a model with intelligence 150. Then put it to work on ML research and it will improve itself.", reward: { cash: 100_000_000 }, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE) },
   { id: "win", text: "Ascend", hint: "Get an aligned superintelligence to improve itself to intelligence 1,000,000, before a rival lab's AI does.", reward: {}, done: (s) => s.models.some((m) => m.score >= ASCENSION && !m.misaligned) },
@@ -3024,7 +3153,19 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean })[] = [
 
 /** Every objective, in order, with whether it's done. */
 export function objectives(state: GameState): (Objective & { complete: boolean })[] {
-  return OBJECTIVES.map(({ id, text, hint, reward }) => ({ id, text, hint, reward, complete: state.objectivesDone.includes(id) }));
+  return objectivesFor(state).map(({ id, text, hint, reward, done }) => ({ id, text, hint, reward, complete: state.objectivesDone.includes(id) || (objectiveOpen(state, id) && done(state)) }));
+}
+
+/** The objectives this run has. A start from nothing gets a few extra first steps. */
+function objectivesFor(state: Pick<GameState, "bootstrap">) {
+  return OBJECTIVES.filter((o) => !o.bootstrap || state.bootstrap);
+}
+
+/** From nothing, the objectives after the seed round wait until you've raised it. */
+function objectiveOpen(state: GameState, id: string): boolean {
+  if (!state.bootstrap || state.fundingStage >= 1) return true;
+  const list = objectivesFor(state);
+  return list.findIndex((o) => o.id === id) <= list.findIndex((o) => o.id === "seed");
 }
 
 /** The first objective not yet done, or null when all are. */

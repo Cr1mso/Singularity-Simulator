@@ -2,7 +2,7 @@
 // Other buildings add desks: room to employ more people for one kind of work. Money values are in dollars.
 import type { TaskId } from "./tasks";
 
-export type BuildingType = "hq" | "ml_lab" | "datacenter" | "alignment_center" | "marketing_pod" | "recruiting_office" | "power_plant";
+export type BuildingType = "apartment" | "storage" | "hq" | "ml_lab" | "datacenter" | "alignment_center" | "marketing_pod" | "recruiting_office" | "power_plant";
 
 export interface BuildingDef {
   type: BuildingType;
@@ -15,11 +15,39 @@ export interface BuildingDef {
   cost: number; // construction cost
   buildDays: number; // construction time in game days
   desks: number; // people it can hold
-  upkeep: number; // per month (no longer charged: you pay wages and power instead)
+  upkeep: number; // rent per month (most buildings are owned outright: you pay wages and power instead)
+  rackCost?: number; // what an empty rack costs here, if not the usual
   effect?: string; // anything special it does, for display
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
+  apartment: {
+    type: "apartment",
+    maxRacks: 0,
+    roles: [],
+    posts: 0,
+    name: "Your apartment",
+    description: "A cold one-bedroom with a desk made from a door. The landlord won't have servers in it, and the rent is due on the 1st either way.",
+    task: null,
+    cost: 0,
+    buildDays: 0,
+    desks: 4,
+    upkeep: 1_000,
+  },
+  storage: {
+    type: "storage",
+    maxRacks: 1,
+    roles: [],
+    posts: 0,
+    name: "Storage unit",
+    description: "A rented storage unit with a roll-up door, a folding table and one outlet you're not supposed to use like this. The rent covers the unit and the apartment you still sleep in.",
+    task: null,
+    cost: 1_000,
+    buildDays: 0,
+    desks: 4,
+    upkeep: 1_500,
+    rackCost: 2_000,
+  },
   hq: {
     type: "hq",
     maxRacks: 4,
@@ -28,7 +56,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     name: "Headquarters",
     description: "Your main office, where you and your executives work. Regular employees work in the other buildings.",
     task: null,
-    cost: 0,
+    cost: 100_000, // to move in from somewhere smaller; most starts already have it
     buildDays: 0,
     desks: 8,
     upkeep: 0,
@@ -113,6 +141,13 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     effect: "Training power costs 60% less",
   },
 };
+
+/** Where the company is run from, smallest first. You move up one at a time; only the last can grow into a campus. */
+export const HQ_TIERS: BuildingType[] = ["apartment", "storage", "hq"];
+
+export function isHq(type: BuildingType): boolean {
+  return HQ_TIERS.includes(type);
+}
 
 /** Buildings the player can build (Headquarters comes with the company). */
 export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "power_plant"];

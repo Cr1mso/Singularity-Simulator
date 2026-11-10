@@ -17,7 +17,6 @@ import { DebugMenu } from "../components/DebugMenu";
 import { fill, longDate, money } from "../format";
 import { HqView } from "./HqView";
 import { RivalView } from "./RivalView";
-import { FundingView } from "./FundingView";
 import { ResearchView } from "./ResearchView";
 import { OperationsView } from "./OperationsView";
 import { PlaceView, type PlaceId } from "./PlaceView";
@@ -28,7 +27,7 @@ import { GOVERNMENTS } from "../../content/governments";
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq" } | { kind: "research" } | { kind: "ops" } | { kind: "funding" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
+type View = { kind: "map" } | { kind: "hq" } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
 
 interface Props {
   start: StartCondition;
@@ -54,8 +53,6 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
   const [debugOpen, setDebugOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const popup = game.popups[0] ?? null;
-  const leader = raceLeader(game);
-  const leaderScore = rivalModel(game, leader).score;
   const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || debugOpen || !!popup || !!game.gameOver;
   const running = !paused && !blocked;
 
@@ -213,9 +210,6 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
         <button id="tab-ops" className={`viewtab ${view.kind === "ops" ? "is-active" : ""}`} onClick={() => setView({ kind: "ops" })}>
           Operations{game.campaign || game.training ? " ●" : ""}
         </button>
-        <button id="tab-funding" className={`viewtab ${view.kind === "funding" ? "is-active" : ""}`} onClick={() => setView({ kind: "funding" })}>
-          Investors
-        </button>
         {rival && <span className="viewtab-crumb">Visiting {rival.name}</span>}
         <button id="objectives" className="objective" title={objective?.hint} aria-expanded={objectivesOpen} onClick={() => setObjectivesOpen((o) => !o)}>
           <strong>Objective</strong> {objective ? objective.text : "All done"} <span aria-hidden="true">▾</span>
@@ -226,8 +220,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
         {view.kind === "map" && <WorldMap markers={markers} />}
         {view.kind === "hq" && <HqView game={game} update={act} />}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
-        {view.kind === "ops" && <OperationsView game={game} update={act} />}
-        {view.kind === "funding" && <FundingView game={game} update={act} />}
+        {view.kind === "ops" && <OperationsView game={game} update={act} onOpenModels={() => setModelsOpen(true)} />}
         {view.kind === "place" && <PlaceView id={view.id} game={game} onBack={() => setView({ kind: "map" })} />}
         {rival && <RivalView rival={rival} game={game} update={act} onBack={() => setView({ kind: "map" })} />}
         {objectivesOpen && (
@@ -264,42 +257,19 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
           <span className="tb-founder">{game.founderName}</span>
         </div>
         <dl className="tb-stats">
-          <div title="Cash on hand">
+          <div title={runway === Infinity ? "Cash on hand. You aren't losing money." : `Cash on hand. At this rate it lasts about ${Math.max(0, runway).toFixed(0)} more months.`}>
             <dt>Cash</dt>
-            <dd className={game.cash < 0 ? "bad" : ""}>{money(game.cash)}</dd>
+            <dd className={game.cash < 0 || runway < 3 ? "bad" : runway < 6 ? "warn" : ""}>{money(game.cash)}</dd>
           </div>
-          <div title={`Months until cash runs out. Monthly costs: ${money(monthlyCosts(game).total)}`}>
-            <dt>Runway</dt>
-            <dd className={runway < 6 ? "bad" : runway < 12 ? "warn" : ""}>
-              {runway === Infinity ? "∞" : `${Math.max(0, runway).toFixed(0)} mo`}
-            </dd>
-          </div>
-          <div title="Employees, including executive staff"><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-          <div title="Your best model's intelligence. The average person is 100.">
+          <div title={`What your models earn in a month at today's rate. Monthly costs: ${money(monthlyCosts(game).total)}. After costs: ${money(monthlyNet(game))} a month.`}>
             <dt>
-              Best model
-              <button id="models-info" className="info-btn" aria-label="All public models" onClick={() => setModelsOpen(true)}>i</button>
-            </dt>
-            <dd>{best ? iqText(best.score) : "None"}</dd>
-          </div>
-          <div title="Profit per month at today's rate: model income minus power, salaries, upkeep and overhead">
-            <dt>
-              Profit
+              Revenue
               <button id="money-info" className="info-btn" aria-label="Where the money comes from and goes" onClick={() => setMoneyOpen(true)}>i</button>
             </dt>
-            <dd className={monthlyNet(game) < 0 ? "bad" : "good"}>{money(monthlyNet(game))}/mo</dd>
+            <dd>{money(game.revenueToday * 30)}/mo</dd>
           </div>
-          <div title="Training data, terabytes"><dt>Data</dt><dd>{game.data.toFixed(0)} TB</dd></div>
-          <div title="Hype, 0–100"><dt>Hype</dt><dd>{Math.round(game.hype)}</dd></div>
-          <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
-          <div title="Government scrutiny, 0–100"><dt>Scrutiny</dt><dd>{game.scrutiny}</dd></div>
-          <div title="How much of the company you own"><dt>You own</dt><dd className={founderStake(game) < 0.5 ? "warn" : ""}>{pctText(founderStake(game))}</dd></div>
-          <div title={`Smartest model at ${leader.name}, the lab leading the race. Superintelligence is 150; ascension is 1,000,000.`}>
-            <dt>{leader.name}</dt>
-            <dd className={toIq(leaderScore) > 120 ? "bad" : toIq(leaderScore) > 80 ? "warn" : ""}>{leaderScore > 0 ? iqText(leaderScore) : "None yet"}</dd>
-          </div>
-          <div title={`People who use AI: about ${Math.round(game.aiUsers).toLocaleString("en-US")} million`}>
-            <dt>Use AI</dt>
+          <div title={`About ${Math.round(game.aiUsers * 1e6).toLocaleString("en-US")} people use AI.`}>
+            <dt>% of population using AI</dt>
             <dd>{aiShareText(aiUseShare(game))}</dd>
           </div>
         </dl>
@@ -403,7 +373,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
             </dl>
             <p className="briefing-goal">
               <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't
-              get seized, and don't build the misaligned kind. Your first job: train a model in AI Models and release it. Then pitch it to investors.
+              get seized, and don't build the misaligned kind. Your first job: {start.firstJob ?? "train a model in AI Models and release it. Then pitch it to investors."}
             </p>
             <button id="briefing-begin" className="primary-btn" autoFocus onClick={() => setBriefingOpen(false)}>
               Take charge

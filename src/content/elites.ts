@@ -71,7 +71,7 @@ export const ELITES: Elite[] = [
     tags: ["Prodigy", "Roommate", "Sleeps under the desk"],
     stats: { intelligence: 9, loyalty: 8, charisma: 2, creativity: 9, morality: 6 },
     bio: "Finished a math degree in two years, then turned down every big tech offer to sleep on your couch. Works for ramen, a share of the company and the chance to prove everyone wrong.",
-    salary: 1_000,
+    salary: 0,
     signingBonus: 0,
     availableFrom: "9999-12-31",
   },

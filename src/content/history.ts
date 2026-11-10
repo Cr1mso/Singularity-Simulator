@@ -125,7 +125,8 @@ export function worldPopulation(date: string): number {
  * history it keeps growing towards most of the world.
  */
 const AI_USERS: [string, number][] = [
-  ["2016-01-01", 0.5],
+  ["2016-01-01", 0.05],
+  ["2017-06-01", 1],
   ["2018-01-01", 1.5],
   ["2020-06-01", 5],
   ["2022-11-29", 15],

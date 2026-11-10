@@ -1,7 +1,8 @@
 import type React from "react";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
-import { effort, iqText } from "../../engine/game";
+import { InvestorsSection } from "./FundingView";
+import { bestModel, effort, iqText, rates, takeUniData, UNI_DATA_TB, whyNotTakeUniData } from "../../engine/game";
 import {
   AGENT_COST,
   campaignCost,
@@ -34,10 +35,21 @@ import { longDate, money } from "../format";
 interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
+  onOpenModels: () => void; // every public model, yours and your rivals'
 }
 
-/** Things you can do that aren't someone's daily job: campaigns, events and spying. */
-export function OperationsView({ game, update }: Props) {
+const SECTIONS: [string, string][] = [
+  ["ai-models", "AI models"],
+  ["investors", "Investors"],
+  ["public-relations", "Public relations"],
+  ["events", "Events"],
+  ["spies", "Spies"],
+];
+
+/** Things you can do that aren't someone's daily job: models, investors, campaigns, events and spying. */
+export function OperationsView({ game, update, onOpenModels }: Props) {
+  const best = bestModel(game);
+  const dataRate = rates(game).data;
   const c = game.campaign;
   const [open, setOpen] = useState<"train" | "deploy" | null>(null);
   const run = game.training;
@@ -47,15 +59,46 @@ export function OperationsView({ game, update }: Props) {
     <div className="panelview">
       <header className="hq-head">
         <div>
-          <p className="eyebrow">Campaigns, events and spies</p>
+          <p className="eyebrow">Models, investors, public relations and spies</p>
           <h2>Operations</h2>
         </div>
+        <nav className="ops-jump" aria-label="Sections">
+          {SECTIONS.map(([id, label]) => (
+            <button key={id} id={`jump-${id}`} className="link-btn small" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
       {open === "train" && <TrainWindow game={game} update={update} onClose={() => setOpen(null)} />}
       {open === "deploy" && <DeployWindow game={game} update={update} onClose={() => setOpen(null)} />}
 
       <section className="side-card" id="ai-models">
         <h3>AI models</h3>
+        <dl className="stat-grid">
+          <div title="Training data you can use in a run. People on data collection gather more every day.">
+            <dt>Training data</dt>
+            <dd>{game.data < 10 ? game.data.toFixed(1) : Math.round(game.data).toLocaleString("en-US")} TB</dd>
+          </div>
+          <div><dt>Gathered a day</dt><dd>{dataRate > 0 ? `+${dataRate.toFixed(2)} TB` : "None"}</dd></div>
+          <div title="Your smartest model. The average person is 100.">
+            <dt>Your best model</dt>
+            <dd>{best ? iqText(best.score) : "None"}</dd>
+          </div>
+        </dl>
+        <div className="btn-row">
+          <button id="models-info" className="hq-btn ghost small-btn" onClick={onOpenModels}>Every public model</button>
+        </div>
+        {game.bootstrap && !game.tookUniData && (
+          <div className="op-action" id="uni-data">
+            <button id="take-uni-data" className="hq-btn ghost" disabled={!!whyNotTakeUniData(game)} onClick={() => update(takeUniData)}>
+              Copy the university's datasets · +{UNI_DATA_TB} TB
+            </button>
+            <span className="muted small">
+              Your student login still works. The department's research datasets are sitting right there. It's free today, and nobody is watching you. They might look once you're worth suing.
+            </span>
+          </div>
+        )}
         <div className="op-row">
           <div className="op-action">
             <button id="open-train" className="hq-btn" onClick={() => setOpen("train")}>Train a model</button>
@@ -76,8 +119,25 @@ export function OperationsView({ game, update }: Props) {
         </div>
       </section>
 
-      <section className="side-card">
-        <h3>Public relations campaigns</h3>
+      <InvestorsSection game={game} update={update} />
+
+      <section className="side-card" id="public-relations">
+        <h3>Public relations</h3>
+        <dl className="stat-grid">
+          <div title="How much buzz there is about you, 0 to 100. It raises what investors pay and how many people try your models.">
+            <dt>Hype</dt>
+            <dd>{Math.round(game.hype)}</dd>
+          </div>
+          <div title="How much the public trusts you, 0 to 100.">
+            <dt>Public trust</dt>
+            <dd>{Math.round(game.publicTrust)}</dd>
+          </div>
+          <div title="How closely the government is watching you, 0 to 100.">
+            <dt>Government scrutiny</dt>
+            <dd>{Math.round(game.scrutiny)}</dd>
+          </div>
+        </dl>
+        <h4 className="sub-head">Campaigns</h4>
         <p className="muted small">A month-long push. More people on public relations make it work harder.</p>
         {c ? (
           <p>
@@ -95,7 +155,7 @@ export function OperationsView({ game, update }: Props) {
         )}
       </section>
 
-      <section className="side-card">
+      <section className="side-card" id="events">
         <h3>Events</h3>
         <div className="op-row">
           <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
@@ -108,7 +168,7 @@ export function OperationsView({ game, update }: Props) {
         </div>
       </section>
 
-      <section className="side-card">
+      <section className="side-card" id="spies">
         <h3>Spies</h3>
         <p className="muted small">
           Reconnaissance tells you what a lab is really working on, and whether it has a spy in your lab. An agent undercover may smuggle out research every month, until

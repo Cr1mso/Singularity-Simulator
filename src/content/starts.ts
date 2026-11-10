@@ -17,7 +17,7 @@ export interface StartCondition {
   cash: number; // dollars
   overhead: number; // fixed monthly costs (rent, legal, etc.) on top of salaries and upkeep
   land: number; // plots owned at HQ
-  buildings: BuildingType[]; // the first is always "hq"
+  buildings: BuildingType[]; // the first is always your headquarters (or the apartment or storage unit that stands in for one)
   team: Partial<Record<TaskId, number[]>>; // employees per kind of work: [basic, intermediate, advanced]
   elites: string[]; // executive employee ids you start with
   positions?: Record<string, string>; // executive id -> leadership title at the start
@@ -33,6 +33,12 @@ export interface StartCondition {
   weaknesses: string[];
   leadRival?: string; // unused: the lead lab is rolled at the start of each game
   letters?: Letter[]; // shown one after another when the game begins
+  stakes?: Record<string, number>; // executive id -> share of the company they start with
+  bootstrap?: boolean; // you start with nothing: extra first objectives, and the later ones wait for your seed round
+  firstJob?: string; // what the briefing tells you to do first
+  data?: number; // TB of training data you start with (default 5)
+  hype?: number; // 0-100 (default 10)
+  placeholderCompany?: string; // you have no company yet: what you're called until you found one ({founder} is your first name)
 }
 
 /** A letter you open at the start. Cash, if any, arrives when you finish reading it. */
@@ -54,24 +60,31 @@ export const STARTS: StartCondition[] = [
     hq: { city: "Pittsburgh", lon: -79.99, lat: 40.44 },
     cash: 5.13,
     unlocked: true,
-    overhead: 400,
+    overhead: 0,
     land: 1,
-    buildings: ["hq"],
+    buildings: ["apartment"],
     team: {},
     elites: ["you", "wes"],
     work: { you: "training", wes: "ml" },
-    gpus: 2,
-    publicTrust: 50,
+    stakes: { wes: 0.2 },
+    bootstrap: true,
+    placeholderCompany: "{founder} & Wes",
+    data: 0,
+    hype: 0,
+    firstJob: "rent somewhere to put a server rack (Campus, then click your apartment), buy a rack and a few GPUs, get hold of some training data, and train a model smarter than anything out there. Release it and take it to investors before the rent runs you dry.",
+    gpus: 0,
+    publicTrust: 0,
     scrutiny: 0,
     companyNameSuggestion: "Dropout Labs",
     briefingTitle: "January 2016",
     briefing: [
-      "{founder} has spent the last three semesters in a cold apartment in Pittsburgh with two gaming GPUs, building neural networks instead of going to class.",
+      "{founder} has spent the last three semesters in a cold apartment in Pittsburgh, building neural networks on borrowed university GPUs instead of going to class.",
       "Nobody outside a few labs takes AI seriously yet. Moodol's lab is about to beat the world at Go. A new nonprofit called OpenIntelligence opened its doors last month. The transformer hasn't been invented.",
+      "Wes Kaminski, your old roommate and the smartest person you know, has agreed to work for a fifth of a company that doesn't exist yet. You have no GPUs, no data, no office and $1,000 of rent due every month.",
       "Your bank balance is $5.13. There are two letters on the doormat.",
     ],
-    strengths: ["You are an executive yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for ramen", "Two years before the transformer"],
-    weaknesses: ["$10,000 to your name", "Two GPUs", "Nobody has heard of you"],
+    strengths: ["You are an executive yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for stock", "Nobody is watching you yet"],
+    weaknesses: ["$10,000 to your name", "No company, no GPUs, no data", "Rent is due on the 1st"],
     letters: [
       {
         from: "Office of the Dean, Halverford University School of Engineering",

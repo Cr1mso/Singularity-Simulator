@@ -5,8 +5,9 @@ export function money(n: number): string {
   const a = Math.abs(n);
   if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(1)}B`;
   if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(a >= 1e8 ? 0 : 1)}M`;
-  if (a >= 1e3) return `${sign}$${Math.round(a / 1e3)}K`;
-  return `${sign}$${Math.round(a)}`;
+  if (a >= 1e5) return `${sign}$${Math.round(a / 1e3)}K`;
+  if (a >= 100 || Number.isInteger(a)) return `${sign}$${Math.round(a).toLocaleString("en-US")}`;
+  return `${sign}$${a.toFixed(2)}`; // small change counts when you're broke
 }
 
 /** Compute as flops. One unit of compute is one 2017 GPU, 0.125 petaflops. */

@@ -14,7 +14,8 @@ export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
   const [founder, setFounder] = useState("");
   const [company, setCompany] = useState(start.companyNameSuggestion);
   const founderOk = founder.trim().length > 0;
-  const companyOk = company.trim().length > 0;
+  const noCompany = !!start.placeholderCompany; // you found one later, when investors want in
+  const companyOk = noCompany || company.trim().length > 0;
   const [touched, setTouched] = useState(false);
   const [difficulty, setDifficulty] = useState<DifficultyId>("easy");
 
@@ -30,7 +31,7 @@ export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
         <button className="link-btn" onClick={onBack}>
           ← Choose a different start
         </button>
-        <h2>Found your company</h2>
+        <h2>{noCompany ? "Who are you?" : "Found your company"}</h2>
       </header>
 
       <form className="setup-form" onSubmit={submit} noValidate>
@@ -49,16 +50,22 @@ export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
         />
         {touched && !founderOk && <p className="field-error">Enter a name for your founder.</p>}
 
-        <label htmlFor="company-name">Company name</label>
-        <input
-          id="company-name"
-          value={company}
-          maxLength={40}
-          autoComplete="off"
-          aria-invalid={touched && !companyOk}
-          onChange={(e) => setCompany(e.target.value)}
-        />
-        {touched && !companyOk && <p className="field-error">Enter a name for your company.</p>}
+        {noCompany ? (
+          <p className="muted small">You don't have a company yet. You'll name one when investors want to put money in.</p>
+        ) : (
+          <>
+            <label htmlFor="company-name">Company name</label>
+            <input
+              id="company-name"
+              value={company}
+              maxLength={40}
+              autoComplete="off"
+              aria-invalid={touched && !companyOk}
+              onChange={(e) => setCompany(e.target.value)}
+            />
+            {touched && !companyOk && <p className="field-error">Enter a name for your company.</p>}
+          </>
+        )}
 
         <fieldset className="difficulty">
           <legend>Difficulty</legend>
@@ -82,12 +89,14 @@ export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
           ))}
         </fieldset>
 
-        <div className="letterhead" aria-hidden="true">
-          <span className="letterhead-co">{company.trim() || "Your company"}</span>
-          <span className="letterhead-sub">
-            Founded by {founder.trim() || "you"} · {start.hq.city}
-          </span>
-        </div>
+        {!noCompany && (
+          <div className="letterhead" aria-hidden="true">
+            <span className="letterhead-co">{company.trim() || "Your company"}</span>
+            <span className="letterhead-sub">
+              Founded by {founder.trim() || "you"} · {start.hq.city}
+            </span>
+          </div>
+        )}
 
         {replacing && (
           <p className="why small">
