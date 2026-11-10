@@ -11,6 +11,7 @@ import {
   runwayMonths,
   servingPower,
   setServing,
+  eliteName,
   type GameState,
 } from "../../engine/game";
 import { flops, money } from "../format";
@@ -92,9 +93,9 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
               <span className="mono bad">−{money(t.n * t.salary)}</span>
             </li>
           ))}
-          {game.elites.map((id) => (
+          {game.elites.filter((id) => (ELITE_BY_ID[id]?.salary ?? 0) > 0).map((id) => (
             <li key={id} className="money-row">
-              <span>{ELITE_BY_ID[id]?.name ?? id} <span className="muted small">executive salary</span></span>
+              <span>{eliteName(game, id)} <span className="muted small">executive salary</span></span>
               <span className="mono bad">−{money(ELITE_BY_ID[id]?.salary ?? 0)}</span>
             </li>
           ))}

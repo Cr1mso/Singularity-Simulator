@@ -19,12 +19,13 @@ Don't check GitHub for updates before working. When the work is done:
 - `src/engine/`: game rules and state. Pure TypeScript, no UI code. Every action returns a new state.
 - `src/content/`: game data (starts, buildings, elite staff, rivals, quotes). Most content changes only touch these files.
 - `src/ui/`: React screens and components. `styles.css` holds all styling.
-- Staff: employees have one specialty and a rarity (common, uncommon, rare) and are assigned to tasks in Work. Elites are rare: objectives, poaching and very lucky recruiting, and each takes stock from the pool (`GameState.owners` is the cap table; IPO in Investors). You win with an aligned model of intelligence 100,000; you lose if Infini gets there first.
+- Staff: employees have one role per job and work in campus buildings. Executives (called elites in code) are rare: objectives, poaching and very lucky recruiting; each has five 0–10 stats and takes stock from the pool (`GameState.owners` is the cap table; IPO in Investors).
+- History: `src/content/history.ts` holds real AI news up to `REAL_END` (2026), with fictional names, plus real AI usage. `src/content/rivals.ts` holds each lab's real model releases; after `REAL_END` the engine extrapolates so one of OpenIntelligence, Moodol or Humane reaches superintelligence in 2027 (the date depends on difficulty). You win by ascending first; you lose if that lab's AI ascends.
 - `src/ui/components/OfficeScene.tsx`: the animated office on the home screen (canvas).
 
 ## Rules
 
 - Keep rules in the engine and display in the UI.
-- All company and people names are fictional (for example Infini, not Google).
+- All company and people names are fictional (for example Moodol, not Google).
 - The home screen is light; everything in-game is dark.
 - Games autosave to local storage (`src/ui/save.ts`). If you change the shape of `GameState`, bump `SAVE_VERSION` in `src/engine/game.ts`. Old saves are upgraded by `upgradeSave` (missing fields come from a fresh game), so a run in progress survives updates; if a change needs more than that, add it to `upgradeSave` rather than dropping saves.

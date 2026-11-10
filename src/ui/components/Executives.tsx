@@ -4,7 +4,7 @@ import { POSITION_BY_ID, POSITIONS } from "../../content/positions";
 import { roleFor } from "../../content/roles";
 import { tasksFor } from "../../content/aspects";
 import { TASK_BY_ID } from "../../content/tasks";
-import { hireCandidate, holder, passOnCandidate, pctText, rates, whyNotHireCandidate, type GameState } from "../../engine/game";
+import { eliteName, hireCandidate, holder, passOnCandidate, pctText, rates, whyNotHireCandidate, type GameState } from "../../engine/game";
 import { longDate, money } from "../format";
 import { ExecutiveCard, StatStar } from "./ExecutiveCard";
 
@@ -32,7 +32,7 @@ export function Executives({ game, update }: Props) {
             return (
               <li key={id}>
                 <button id={`exec-${id}`} className="exec-name" onClick={() => setCard(id)}>
-                  {el?.name ?? id}
+                  {eliteName(game, id)}
                 </button>
                 <span className="muted small">
                   {pos ? `${pos.name} · ` : ""}
@@ -55,7 +55,7 @@ export function Executives({ game, update }: Props) {
           return (
             <div key={p.id} title={p.description}>
               <dt>{p.name}</dt>
-              <dd className="plain">{who ? ELITE_BY_ID[who].name : <span className="muted">Vacant</span>}</dd>
+              <dd className="plain">{who ? eliteName(game, who) : <span className="muted">Vacant</span>}</dd>
             </div>
           );
         })}

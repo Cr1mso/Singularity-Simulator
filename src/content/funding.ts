@@ -51,8 +51,6 @@ export const MAX_PASSES = 4; // how many times a run can go over its data
 export const INCIDENT_RATE = 0.09; // per square root of millions of users served, per day, at zero alignment
 
 // Serving released models.
-export const AI_USERS_2017 = 2; // millions of people using AI chat in mid-2017
-export const AI_USERS_GROWTH = 0.45; // more people use AI every year, on top of each release
 export const REVENUE_PER_USER_DAY = 0.03; // dollars a typical user brings in per day (free and paid together)
 export const DEMAND_EXPONENT = 3; // how strongly users flock to the smartest model: most go to the best one
 

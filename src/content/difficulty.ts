@@ -1,21 +1,23 @@
-// Difficulty sets how fast the AI race runs: the window in which Infini builds superintelligence.
+// Difficulty sets when the leading lab reaches superintelligence (always in 2027, as real history
+// extrapolates) and how long its superintelligence takes to improve itself all the way to ascension.
 // The exact date is rolled at the start of a game and drifts with random breakthroughs and setbacks.
 export type DifficultyId = "easy" | "medium" | "hard" | "extreme";
 
 export interface DifficultyDef {
   id: DifficultyId;
   name: string;
-  from: number; // earliest year Infini can reach superintelligence
-  to: number; // latest year
+  from: string; // earliest date the leading lab can reach superintelligence
+  to: string; // latest date
+  ascendDays: number; // days from its superintelligence to ascension
   description: string;
   locked?: boolean;
 }
 
 export const DIFFICULTIES: DifficultyDef[] = [
-  { id: "easy", name: "Easy", from: 2035, to: 2040, description: "The leading rival lab reaches superintelligence some time between 2035 and 2040." },
-  { id: "medium", name: "Medium", from: 2030, to: 2035, description: "The leading rival lab reaches superintelligence some time between 2030 and 2035." },
-  { id: "hard", name: "Hard", from: 2025, to: 2030, description: "The leading rival lab reaches superintelligence some time between 2025 and 2030." },
-  { id: "extreme", name: "Extreme", from: 2020, to: 2025, description: "The leading rival lab reaches superintelligence some time between 2020 and 2025.", locked: true },
+  { id: "easy", name: "Easy", from: "2027-09-01", to: "2027-12-31", ascendDays: 900, description: "The leading lab reaches superintelligence late in 2027, and takes about two and a half years to ascend." },
+  { id: "medium", name: "Medium", from: "2027-05-01", to: "2027-08-31", ascendDays: 540, description: "The leading lab reaches superintelligence in mid-2027, and takes about eighteen months to ascend." },
+  { id: "hard", name: "Hard", from: "2027-01-01", to: "2027-04-30", ascendDays: 365, description: "The leading lab reaches superintelligence early in 2027, and ascends a year later." },
+  { id: "extreme", name: "Extreme", from: "2026-09-01", to: "2026-12-31", ascendDays: 240, description: "The leading lab reaches superintelligence in late 2026, and ascends eight months later.", locked: true },
 ];
 
 export const DIFFICULTY_BY_ID = Object.fromEntries(DIFFICULTIES.map((d) => [d.id, d])) as Record<DifficultyId, DifficultyDef>;
@@ -44,49 +46,16 @@ export function fromIq(iq: number): number {
 export const SUPERINTELLIGENCE = RAW_AT_SI;
 /** Raw capability needed to ascend (intelligence 1,000,000). */
 export const ASCENSION = fromIq(ASCEND_IQ);
-/** Days the leading rival's superintelligence takes to improve itself all the way to ascension. */
+/** Days your own superintelligence takes to improve itself to ascension, working on ML research. */
 export const ASCEND_DAYS = 540;
-/**
- * The frontier of AI over time, as intelligence, anchored to the real world: GPT-1 in 2018, GPT-2 in 2019,
- * GPT-3 (about 20) in 2020, ChatGPT (35) in late 2022, GPT-4 (50) in 2023, reasoning models after that.
- * `at` is the share of the way from mid-2017 to superintelligence, using a mid-2031 superintelligence as
- * the reference, so harder difficulties squeeze the same story into fewer years.
- */
-export const FRONTIER: { at: number; iq: number }[] = [
-  { at: 0, iq: 5 },
-  { at: 0.071, iq: 6 }, // mid 2018
-  { at: 0.119, iq: 9 }, // early 2019
-  { at: 0.214, iq: 20 }, // mid 2020
-  { at: 0.39, iq: 35 }, // late 2022
-  { at: 0.41, iq: 50 }, // early 2023
-  { at: 0.52, iq: 65 }, // late 2024
-  { at: 0.57, iq: 80 }, // mid 2025
-  { at: 0.64, iq: 90 }, // mid 2026
-  { at: 1, iq: 150 },
-];
 
-/** Frontier intelligence at a share of the way to superintelligence (0–1). */
-export function frontierIq(at: number): number {
-  const x = Math.max(0, Math.min(1, at));
-  for (let i = 1; i < FRONTIER.length; i++) {
-    const a = FRONTIER[i - 1];
-    const b = FRONTIER[i];
-    if (x <= b.at) return a.iq * (b.iq / a.iq) ** ((x - a.at) / (b.at - a.at));
-  }
-  return FRONTIER[FRONTIER.length - 1].iq;
-}
-
-/** Where every lab's best model starts in mid-2017 (raw). */
-export const RACE_START_SCORE = 40;
-export const RACE_START_DATE = "2017-06-12";
-
-/** Headlines as the leading lab gets closer, by share of the way to superintelligence. {lab} is its name. */
+/** Headlines as the leading lab gets closer, by share of the way from the end of real history to superintelligence. {lab} is its name. */
 export const RACE_MILESTONES: { at: number; text: string }[] = [
-  { at: 0.25, text: "{lab}'s newest model writes working software from plain English. Programmers are nervous." },
-  { at: 0.45, text: "{lab}'s newest model passes the bar exam and medical licensing exams on the first try." },
-  { at: 0.6, text: "{lab} says its model now does the work of a junior engineer, and is cutting hiring." },
+  { at: 0.15, text: "{lab}'s newest model does a full week of a software engineer's work without help. Tech hiring freezes." },
+  { at: 0.35, text: "{lab} says its model now matches an average person at almost any job done on a computer." },
+  { at: 0.55, text: "{lab}'s AI makes its first scientific discovery on its own, a new antibiotic." },
   { at: 0.75, text: "{lab} reveals that its AI now runs most of its own AI research. Progress is speeding up." },
-  { at: 0.9, text: "Leaked memo: {lab} expects superintelligence within the year." },
+  { at: 0.9, text: "Leaked memo: {lab} expects superintelligence within months." },
 ];
 
 /** Random news that moves the leading lab's timeline. Days are how far it moves (negative = sooner). */

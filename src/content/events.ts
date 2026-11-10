@@ -1,10 +1,12 @@
-// World events: things happening in the wider world that make the game harder. Each happens at most once,
-// in its stage of the game (by the smartest released model anywhere), and pops up when it does.
+// World events: things happening in the wider world that make the game harder. Each happens at most once and
+// pops up when it does. Ones with a date happened in real life and come on that day; the rest can happen
+// after real history ends, in their stage of the game (by the smartest released model anywhere).
 export type Stage = "early" | "mid" | "late" | "any";
 
 export interface WorldEvent {
   id: string;
   stage: Stage;
+  date?: string; // when it really happened
   title: string;
   text: string; // {company} is your company
   effect: {
@@ -28,6 +30,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
   {
     id: "crypto",
     stage: "early",
+    date: "2017-12-08",
     title: "Crypto mining boom",
     text: "Coin prices are soaring and miners are buying every GPU they can find. Envy's chips are sold out for months, and what's left costs far more.",
     effect: { chipShock: 1.8, chipSupply: 0.5 },
@@ -35,6 +38,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
   {
     id: "pandemic",
     stage: "early",
+    date: "2020-03-11",
     title: "Global pandemic",
     text: "A new virus shuts down offices around the world. Markets crash, and {company} loses money on its reserves. The upside: everyone is online, and more people try AI.",
     effect: { cashPct: 0.15, hype: -5, aiUsersPct: 0.2 },
@@ -42,23 +46,26 @@ export const WORLD_EVENTS: WorldEvent[] = [
   {
     id: "privacy",
     stage: "early",
+    date: "2018-05-25",
     title: "Data privacy crackdown",
-    text: "New privacy laws force AI labs to delete personal data they scraped. A quarter of your training data has to go, and regulators are paying attention.",
+    text: "Europe's new privacy law takes effect, and it forces AI labs to delete personal data they scraped. A quarter of your training data has to go, and regulators are paying attention.",
     effect: { dataPct: 0.25, scrutiny: 8 },
   },
   // ---------- Mid game ----------
   {
     id: "copyright",
     stage: "mid",
+    date: "2023-12-27",
     title: "Copyright lawsuits",
     text: "Publishers, authors and artists sue every major AI lab at once. {company} settles, pays out, and throws away data it can't prove it was allowed to use.",
-    effect: { cashPct: 0.05, cash: 2_000_000, dataPct: 0.15, trust: -5 },
+    effect: { cashPct: 0.1, dataPct: 0.15, trust: -5 },
   },
   {
     id: "export",
     stage: "mid",
+    date: "2022-10-07",
     title: "Chip export controls",
-    text: "Washington tightens the rules on who can buy advanced chips. Envy has to vet every order, supply shrinks, and prices climb.",
+    text: "Washington bans exports of advanced Envy AI chips to China and tightens the rules on who else can buy them. Envy has to vet every order, supply shrinks, and prices climb.",
     effect: { chipShock: 1.3, chipSupply: 0.5, scrutiny: 5 },
   },
   {

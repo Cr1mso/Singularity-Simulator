@@ -113,6 +113,9 @@ export function ResearchView({ game, update }: Props) {
         ) : (
           <p className="muted small node-hint">Click an upgrade to see what it does and buy it. Each one needs the upgrades connected to it from the left. Green ones you can buy now.</p>
         )}
+        {field === "ml" && !game.algorithms.includes("transformer") && (
+          <p className="small warn-note">The transformer hasn't been invented yet, so Architecture is closed. It opens for everyone the day the paper is published.</p>
+        )}
         <div className="tree-scroll">
           <div className="tree" style={{ width, height }}>
             <svg className="tree-lines" width={width} height={height} aria-hidden="true">

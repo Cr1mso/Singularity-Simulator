@@ -32,7 +32,13 @@ export function RivalView({ rival, game, update, onBack }: { rival: Rival; game:
         <p className="rival-tag">{rival.tagline}</p>
         <p className="rival-desc">{rival.description}</p>
         <p className="rival-model">
-          Best model: <strong>{model.name}</strong> · intelligence <span className="mono">{iqText(model.score)}</span>
+          {model.score > 0 ? (
+            <>
+              Best model: <strong>{model.name}</strong> · intelligence <span className="mono">{iqText(model.score)}</span>
+            </>
+          ) : (
+            "Nothing released yet."
+          )}
         </p>
         {rival.founder && <p className="rival-model">Led by <strong>{rival.founder}</strong></p>}
         {rival.id === game.race.lead && (

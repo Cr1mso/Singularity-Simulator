@@ -900,3 +900,20 @@ html[data-theme="contrast"] {
 .star-value { fill: var(--text); font-weight: 700; font-family: var(--f-mono); }
 .stat-help dd { text-align: right; max-width: 70%; }
 .elite.is-lead .stat-star { align-self: center; }
+
+/* Letters at the start of a run */
+.modal.letter {
+  gap: 0; border: none; border-radius: 1px; max-width: 540px; max-height: 88vh; overflow-y: auto;
+  padding: 26px 30px 22px; background: #fbf8ef; color: #23201b;
+  background-image: radial-gradient(ellipse at 25% 15%, rgba(255, 255, 255, 0.6), transparent 60%), radial-gradient(ellipse at 85% 95%, rgba(120, 90, 40, 0.1), transparent 60%);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55); transform: rotate(0.4deg);
+}
+.letter-from { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: #5a5246; }
+.letter-date { margin: 4px 0 14px; font-family: Georgia, "Times New Roman", serif; font-size: 13px; color: #5a5246; }
+.modal .letter-title { margin: 0 0 10px; font-family: Georgia, "Times New Roman", serif; font-size: 20px; font-weight: 700; text-transform: none; letter-spacing: 0; color: #1c1a16; }
+.modal .letter-body { margin: 0 0 12px; font-family: Georgia, "Times New Roman", serif; font-size: 15px; line-height: 1.55; }
+.letter-signoff { margin: 6px 0 18px; font-family: "Segoe Script", "Bradley Hand", "Brush Script MT", cursive; font-size: 20px; white-space: pre-line; }
+.letter-btn { align-self: flex-end; font: inherit; font-size: 13px; padding: 7px 14px; background: #23201b; color: #fbf8ef; border: none; cursor: pointer; }
+.letter-btn:hover, .letter-btn:focus-visible { background: #4a443a; }
+
+.warn-note { margin: 0 0 10px; padding: 6px 10px; border-left: 2px solid var(--brass); color: var(--text); background: rgba(201, 164, 90, 0.08); }

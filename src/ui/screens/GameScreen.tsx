@@ -9,7 +9,7 @@ import { playSfx } from "../audio";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { raceLeader, rivalModel, iqText, bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { dismissPopup, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
@@ -54,6 +54,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
   const [debugOpen, setDebugOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const popup = game.popups[0] ?? null;
+  const leader = raceLeader(game);
+  const leaderScore = rivalModel(game, leader).score;
   const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || debugOpen || !!popup || !!game.gameOver;
   const running = !paused && !blocked;
 
@@ -292,9 +294,13 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
           <div title="Public trust, 0–100"><dt>Trust</dt><dd>{game.publicTrust}</dd></div>
           <div title="Government scrutiny, 0–100"><dt>Scrutiny</dt><dd>{game.scrutiny}</dd></div>
           <div title="How much of the company you own"><dt>You own</dt><dd className={founderStake(game) < 0.5 ? "warn" : ""}>{pctText(founderStake(game))}</dd></div>
-          <div title={`Smartest model at ${raceLeader(game).name}, the lab leading the race. Superintelligence is 150; ascension is 1,000,000.`}>
-            <dt>{raceLeader(game).name}</dt>
-            <dd className={toIq(rivalModel(game, raceLeader(game)).score) > 120 ? "bad" : toIq(rivalModel(game, raceLeader(game)).score) > 80 ? "warn" : ""}>{iqText(rivalModel(game, raceLeader(game)).score)}</dd>
+          <div title={`Smartest model at ${leader.name}, the lab leading the race. Superintelligence is 150; ascension is 1,000,000.`}>
+            <dt>{leader.name}</dt>
+            <dd className={toIq(leaderScore) > 120 ? "bad" : toIq(leaderScore) > 80 ? "warn" : ""}>{leaderScore > 0 ? iqText(leaderScore) : "None yet"}</dd>
+          </div>
+          <div title={`People who use AI: about ${Math.round(game.aiUsers).toLocaleString("en-US")} million`}>
+            <dt>Use AI</dt>
+            <dd>{aiShareText(aiUseShare(game))}</dd>
           </div>
         </dl>
         <div className="clock">
@@ -324,7 +330,20 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
 
       {popup && !game.gameOver && !briefingOpen && (
         <div className="modal-scrim">
-          {popup.kind === "paper" ? (
+          {popup.kind === "letter" ? (
+            <section className="modal letter" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+              <p className="letter-from">{popup.from}</p>
+              <p className="letter-date">{longDate(game.date)}</p>
+              <h2 id="popup-title" className="letter-title">{popup.title}</h2>
+              {(popup.paragraphs ?? [popup.text]).map((t, i) => (
+                <p key={i} className="letter-body">{t}</p>
+              ))}
+              {popup.signoff && <p className="letter-signoff">{popup.signoff}</p>}
+              <button id="popup-ok" className="letter-btn" autoFocus onClick={() => setGame(dismissPopup)}>
+                {popup.cash ? `Cash the check (${money(popup.cash)})` : "Fold it up"}
+              </button>
+            </section>
+          ) : popup.kind === "paper" ? (
             <section className="modal paper" role="dialog" aria-modal="true" aria-labelledby="popup-title">
               <p className="paper-mast">{popup.paper}</p>
               <p className="paper-dateline">
@@ -334,7 +353,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               <h2 id="popup-title" className="paper-headline">{popup.title}</h2>
               {popup.deck && <p className="paper-deck">{popup.deck}</p>}
               <p className="paper-body">{popup.text}</p>
-              <button id="popup-ok" className="paper-btn" autoFocus onClick={() => setGame((g) => ({ ...g, popups: g.popups.slice(1) }))}>
+              <button id="popup-ok" className="paper-btn" autoFocus onClick={() => setGame(dismissPopup)}>
                 Put down the paper
               </button>
             </section>
@@ -343,7 +362,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               <p className="eyebrow">{popup.kind === "chip" ? "Envy" : "World news"} · {longDate(game.date)}</p>
               <h2 id="popup-title">{popup.title}</h2>
               <p>{popup.text}</p>
-              <button id="popup-ok" className="primary-btn" autoFocus onClick={() => setGame((g) => ({ ...g, popups: g.popups.slice(1) }))}>
+              <button id="popup-ok" className="primary-btn" autoFocus onClick={() => setGame(dismissPopup)}>
                 {popup.kind === "chip" ? "Noted" : "Understood"}
               </button>
             </section>
@@ -380,7 +399,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               <div><dt>Cash</dt><dd>{money(game.cash)}</dd></div>
               <div><dt>Monthly costs</dt><dd>{money(monthlyCosts(game).total)}</dd></div>
               <div><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-              <div><dt>Executives</dt><dd>{game.elites.map((id) => ELITE_BY_ID[id]?.name.split(" ")[0]).join(", ") || "None"}</dd></div>
+              <div><dt>Executives</dt><dd>{game.elites.map((id) => eliteName(game, id).split(" ")[0]).join(", ") || "None"}</dd></div>
             </dl>
             <p className="briefing-goal">
               <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't
@@ -436,4 +455,10 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
       {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onClose={() => setMoneyOpen(false)} />}
     </main>
   );
+}
+
+/** A share of the world's people, readable even when it's tiny. */
+function aiShareText(x: number): string {
+  const pct = x * 100;
+  return `${pct < 0.1 ? pct.toFixed(3) : pct < 10 ? pct.toFixed(1) : pct.toFixed(0)}%`;
 }

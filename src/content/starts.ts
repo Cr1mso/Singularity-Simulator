@@ -31,10 +31,73 @@ export interface StartCondition {
   briefing: string[];
   strengths: string[];
   weaknesses: string[];
-  leadRival?: string; // the rival lab whose timeline you race against (default Infini)
+  leadRival?: string; // unused: the lead lab is rolled at the start of each game
+  letters?: Letter[]; // shown one after another when the game begins
+}
+
+/** A letter you open at the start. Cash, if any, arrives when you finish reading it. */
+export interface Letter {
+  from: string;
+  title: string;
+  text: string[]; // paragraphs; {founder} and {company} are filled in
+  signoff: string;
+  cash?: number;
 }
 
 export const STARTS: StartCondition[] = [
+  {
+    id: "dream",
+    name: "$10,000 and a Dream",
+    tagline: "Expelled from your PhD, $5.13 in the bank, and sure you're right.",
+    difficulty: "Very hard",
+    startDate: "2016-01-04",
+    hq: { city: "Pittsburgh", lon: -79.99, lat: 40.44 },
+    cash: 5.13,
+    unlocked: true,
+    overhead: 400,
+    land: 1,
+    buildings: ["hq"],
+    team: {},
+    elites: ["you", "wes"],
+    work: { you: "training", wes: "ml" },
+    gpus: 2,
+    publicTrust: 50,
+    scrutiny: 0,
+    companyNameSuggestion: "Dropout Labs",
+    briefingTitle: "January 2016",
+    briefing: [
+      "{founder} has spent the last three semesters in a cold apartment in Pittsburgh with two gaming GPUs, building neural networks instead of going to class.",
+      "Nobody outside a few labs takes AI seriously yet. Moodol's lab is about to beat the world at Go. A new nonprofit called OpenIntelligence opened its doors last month. The transformer hasn't been invented.",
+      "Your bank balance is $5.13. There are two letters on the doormat.",
+    ],
+    strengths: ["You are an executive yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for ramen", "Two years before the transformer"],
+    weaknesses: ["$10,000 to your name", "Two GPUs", "Nobody has heard of you"],
+    letters: [
+      {
+        from: "Office of the Dean, Halverford University School of Engineering",
+        title: "Notice of dismissal",
+        text: [
+          "Dear {founder},",
+          "It is my duty to inform you that, effective immediately, you are dismissed from the doctoral program in Machine Learning.",
+          "Over the past three semesters you have attended none of your required courses, missed two qualifying examinations and submitted no papers. Your advisor reports that he has not seen you since March, except once, at three in the morning, in the GPU lab, which you are not authorized to use.",
+          "Your stipend ends today. Please return your keycard to the front office. The department wishes you well in whatever it is you think you are doing.",
+        ],
+        signoff: "Dean Harold P. Whitcombe",
+      },
+      {
+        from: "Grampa",
+        title: "A letter from home",
+        text: [
+          "Dear {founder},",
+          "Your mother told me about the university. I won't pretend I understand artificial intelligence. I still don't know how to work the remote she bought me.",
+          "But I remember you at nine years old, taking apart my radio on the kitchen table and putting it back together so it picked up stations from three states away. You were right then, and I have a feeling you're right now.",
+          "Enclosed is a check for $10,000. Use this money to pursue your dreams.",
+        ],
+        signoff: "Love, Grampa",
+        cash: 10_000,
+      },
+    ],
+  },
   {
     id: "garage",
     name: "Silicon Startup",
@@ -58,7 +121,7 @@ export const STARTS: StartCondition[] = [
     companyNameSuggestion: "Lantern Labs",
     briefingTitle: "A paper nobody is talking about",
     briefing: [
-      "This morning Infini, the search giant, quietly published a paper describing a new neural network design it calls the transformer. Most of the industry has filed it under 'interesting'. {founder} read it three times before breakfast.",
+      "This morning Moodol, the search giant, quietly published a paper describing a new neural network design it calls the transformer. Most of the industry has filed it under 'interesting'. {founder} read it three times before breakfast.",
       "{company} is a six-person lab working out of a cramped startup office in San Francisco. You have a small seed round, sixteen GPUs and roughly two years of runway if nothing goes wrong.",
       "Your secret weapon is Ivan Sevinchi, your chief scientist and the most gifted ML researcher {founder} has ever met. He has been sketching on the whiteboard since dawn and won't say what he's seen.",
       "Daniel Markovich, your president, runs everything else: the pitch decks, the press and the hiring. Your first job together is simple. Train a model, release it, and show the world what this paper can do.",
@@ -89,15 +152,15 @@ export const STARTS: StartCondition[] = [
     briefing: [
       "{company} was founded in London by {founder} and a circle of philanthropists who believe advanced AI is coming, and that it must be built carefully and shared widely.",
       "Your donors have pledged enough for a few years of research. Your charter forbids you from taking venture money or selling shares, so if you want the billions that frontier AI will cost, you will eventually have to rewrite who you are.",
-      "Infini's new transformer paper landed this morning. Your researchers are already arguing about whether it is a breakthrough or a dead end.",
+      "Moodol's new transformer paper landed this morning. Your researchers are already arguing about whether it is a breakthrough or a dead end.",
     ],
     strengths: ["High public trust", "Alignment researchers want to work here"],
     weaknesses: ["Cannot raise investment or IPO until restructured", "Donations are slow"],
   },
   {
     id: "defectors",
-    name: "Infini Defectors",
-    tagline: "The people who wrote the paper, now working for you. Infini is not happy.",
+    name: "Moodol Defectors",
+    tagline: "The people who wrote the paper, now working for you. Moodol is not happy.",
     difficulty: "Hard",
     startDate: "2017-06-12",
     hq: { city: "Toronto", lon: -79.38, lat: 43.65 },
@@ -114,12 +177,12 @@ export const STARTS: StartCondition[] = [
     companyNameSuggestion: "Attention Works",
     briefingTitle: "You left the giant",
     briefing: [
-      "Two weeks ago {founder} and four colleagues walked out of Infini's research division, the team behind the transformer paper published this morning. You know more about this architecture than anyone alive.",
-      "{company} is a five-person lab in Toronto with almost no money and almost no hardware. Infini's lawyers have already sent a letter reminding you of your old employment contracts.",
-      "Investors will take your calls. Infini will be watching every move you make.",
+      "Two weeks ago {founder} and four colleagues walked out of Moodol's research division, the team behind the transformer paper published this morning. You know more about this architecture than anyone alive.",
+      "{company} is a five-person lab in Toronto with almost no money and almost no hardware. Moodol's lawyers have already sent a letter reminding you of your old employment contracts.",
+      "Investors will take your calls. Moodol will be watching every move you make.",
     ],
     strengths: ["Executive research team", "Investors are interested"],
-    weaknesses: ["Very little cash and compute", "Infini is hostile from day one"],
+    weaknesses: ["Very little cash and compute", "Moodol is hostile from day one"],
   },
   {
     id: "pivot",
@@ -143,7 +206,7 @@ export const STARTS: StartCondition[] = [
     briefing: [
       "{company} has sold database software to banks and hospitals since 1997. It is profitable, publicly traded and slowly shrinking. The board has given its new CEO, {founder}, one job: find the next thing.",
       "You have real money, a data center and hundreds of engineers who have never trained a neural network. Shareholders expect results every quarter, and regulators already know your name.",
-      "When Infini published its transformer paper this morning, you were one of the few executives who read past the abstract.",
+      "When Moodol published its transformer paper this morning, you were one of the few executives who read past the abstract.",
     ],
     strengths: ["Huge cash reserves", "Existing data center and customers"],
     weaknesses: ["Few ML researchers", "Shareholders punish slow quarters"],
@@ -168,7 +231,7 @@ export const STARTS: StartCondition[] = [
     companyNameSuggestion: "Rive Gauche AI",
     briefingTitle: "Five years late",
     briefing: [
-      "Today a public chatbot went viral and the whole world suddenly understands what the transformer can do. Five years after Infini's paper, the race is already well under way.",
+      "Today a public chatbot went viral and the whole world suddenly understands what the transformer can do. Five years after Moodol's paper, the race is already well under way.",
       "{company} was founded in Paris by {founder} with a large seed round and a team poached from the big labs. You have money and talent. What you do not have is time.",
       "Your rivals have bigger models, bigger customers and governments starting to pay attention. Every month you spend catching up is a month they spend pulling ahead.",
     ],

@@ -26,8 +26,6 @@ import {
   OWN_POWER_DISCOUNT,
   POWER_COST_PER_GPU_DAY,
   ROUNDS,
-  AI_USERS_2017,
-  AI_USERS_GROWTH,
   DEMAND_EXPONENT,
   REVENUE_PER_USER_DAY,
   INCIDENT_RATE,
@@ -38,7 +36,8 @@ import {
   IPO_DAYS,
 } from "../content/funding";
 import { POSITION_BY_ID, POSITIONS, type Position } from "../content/positions";
-import { RIVAL_BY_ID, RIVALS, type Rival } from "../content/rivals";
+import { BIG_THREE, RIVAL_BY_ID, RIVALS, type Rival } from "../content/rivals";
+import { aiUsersOn, HISTORY, REAL_END, worldPopulation } from "../content/history";
 import { FARM_BY_KIND, FARM_SITES, FARMS, OLD_FARM_KINDS, type FarmKind } from "../content/farms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
 import { WORLD_EVENTS, type WorldEvent } from "../content/events";
@@ -47,12 +46,9 @@ import {
   DIFFICULTY_BY_ID,
   RACE_EVENTS,
   RACE_MILESTONES,
-  RACE_START_DATE,
-  RACE_START_SCORE,
   SUPERINTELLIGENCE,
   ASCENSION,
   ASCEND_DAYS,
-  frontierIq,
   fromIq,
   toIq,
   type DifficultyId,
@@ -156,9 +152,27 @@ export interface ChipBatch {
 export interface Popup {
   title: string;
   text: string;
-  kind: "chip" | "event" | "paper";
+  kind: "chip" | "event" | "paper" | "letter";
   paper?: string; // newspaper name, for kind "paper"
   deck?: string; // line under the headline, for kind "paper"
+  from?: string; // sender, for kind "letter"
+  paragraphs?: string[]; // body, for kind "letter"
+  signoff?: string; // for kind "letter"
+  cash?: number; // money that arrives when you close it
+}
+
+/** Close the oldest popup. A letter with a check in it pays out now. */
+export function dismissPopup(state: GameState): GameState {
+  const p = state.popups[0];
+  if (!p) return state;
+  const next = { ...state, popups: state.popups.slice(1) };
+  if (!p.cash) return next;
+  return { ...next, cash: state.cash + p.cash, news: addNews(next, `${p.from ?? "Someone"} sent you $${p.cash.toLocaleString("en-US")}.`) };
+}
+
+/** An executive's name. You are one of them in some starts. */
+export function eliteName(state: Pick<GameState, "founderName">, id: string): string {
+  return id === "you" ? state.founderName || "You" : ELITE_BY_ID[id]?.name ?? id;
 }
 
 /** Your spy, undercover at a rival lab. */
@@ -200,7 +214,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 24;
 
 export type AiField = "ml" | "alignment" | "security";
 
@@ -266,7 +280,7 @@ export interface GameState {
   readyOn: Record<string, string>; // action key -> date it can be done again (events, reconnaissance)
 }
 
-/** The AI race: when Infini will reach superintelligence. */
+/** The AI race: when Moodol will reach superintelligence. */
 export interface Race {
   difficulty: DifficultyId;
   siDate: string; // when the leading rival lab gets there, as things stand; moves with random events
@@ -326,59 +340,84 @@ export function visibleRivals(state: GameState): Rival[] {
 }
 
 function rivalAppeared(state: GameState, r: Rival, date: string): boolean {
-  if (r.appearsAtIq !== undefined) return (state.rivalDates[r.id] ?? "9999") <= date;
+  void state;
   return r.appearsOn <= date;
 }
 
-/** The rival lab you're racing: Humane in Silicon Startup, Infini otherwise. */
+/** The lab that will reach superintelligence first unless you do: OpenIntelligence, Moodol or Humane, rolled at the start. */
 export function leadRival(state: GameState): Rival {
   return RIVAL_BY_ID[state.race.lead] ?? RIVALS[0];
 }
 
-/** The lab ahead in the race right now: the lead rival once it exists, before that Infini. */
+/** The lab ahead in the race right now: the one with the smartest model (the lead rival once real history ends). */
 export function raceLeader(state: GameState): Rival {
   const lead = leadRival(state);
-  return rivalAppeared(state, lead, state.date) ? lead : RIVALS[0];
+  if (state.date >= REAL_END && rivalAppeared(state, lead, state.date)) return lead;
+  return visibleRivals(state).reduce((best, r) => (rivalModel(state, r).score > rivalModel(state, best).score ? r : best), RIVALS[0]);
 }
 
 /** When the lead rival's superintelligence will have improved itself all the way to ascension. */
 export function ascendDate(state: GameState): string {
-  return addDays(state.race.siDate, ASCEND_DAYS);
+  return addDays(state.race.siDate, siDifficulty(state).ascendDays ?? ASCEND_DAYS);
 }
 
 // ---------- The AI race ----------
 
-/** Share of calendar time from mid-2017 to Infini's superintelligence date, 0–1. */
+/** Share of calendar time from the end of real history to the lead rival's superintelligence date, 0–1. */
 function raceTime(state: GameState, date = state.date): number {
-  const total = yearsBetween(RACE_START_DATE, state.race.siDate);
-  return Math.max(0, Math.min(1, yearsBetween(RACE_START_DATE, date) / total));
+  const total = yearsBetween(REAL_END, state.race.siDate);
+  return Math.max(0, Math.min(1, yearsBetween(REAL_END, date) / Math.max(0.1, total)));
 }
 
-/** How far Infini is toward superintelligence, 0–1 (in orders of magnitude of intelligence). Progress speeds up over time. */
+/** How far the lead rival is from the end of real history to superintelligence, 0–1. */
 export function raceProgress(state: GameState, date = state.date): number {
-  return raceTime(state, date) ** 1.3;
+  return raceTime(state, date);
 }
 
-function rivalStrength(state: GameState, r: Rival): number {
-  if (r.id === state.race.lead) return 1;
-  const base = r.id === "infini" ? 0.97 : r.model.strength;
-  if (!r.model.catchUp) return base;
-  const from = state.rivalDates[r.id] ?? r.appearsOn;
-  return Math.min(0.96, base + r.model.catchUp * Math.max(0, yearsBetween(from, state.date)));
-}
-
-// Raw capability grows this much per day once a superintelligence improves itself (about 18 months to ascension).
+// Raw capability grows this much per day once your own superintelligence improves itself (about 18 months to ascension).
 const SELF_IMPROVE_RATE = Math.log(ASCENSION / SUPERINTELLIGENCE) / ASCEND_DAYS;
 
-/** A rival lab's best model. Raw capability; the lead rival goes exponential after its superintelligence date. */
-export function rivalModel(state: GameState, rival: Rival): { name: string; score: number } {
-  const years = Math.max(0, yearsBetween(RACE_START_DATE, state.date));
-  let score = fromIq(frontierIq(raceTime(state)) * rivalStrength(state, rival) ** 1.5);
-  if (rival.id === state.race.lead && state.date > state.race.siDate) {
-    const days = yearsBetween(state.race.siDate, state.date) * 365.25;
-    score = SUPERINTELLIGENCE * Math.exp(SELF_IMPROVE_RATE * days);
+/** Days between a rival's releases after real history. */
+const RELEASE_GAP = 120;
+
+/** Each lab's own day for its first release after real history, so they don't all launch at once. */
+function releaseOffset(id: string): number {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  return 30 + (h % (RELEASE_GAP - 10));
+}
+
+/** A rival's best model on a date: its real releases, then extrapolated releases every few months
+ * (the lead rival reaches superintelligence on its date and then improves itself). Score 0 = nothing released yet. */
+export function rivalModel(state: GameState, rival: Rival, date = state.date): { name: string; score: number } {
+  const lead = rival.id === state.race.lead;
+  const si = state.race.siDate;
+  if (lead && date > si) {
+    const days = yearsBetween(si, date) * 365.25;
+    const rate = Math.log(ASCENSION / SUPERINTELLIGENCE) / (siDifficulty(state).ascendDays ?? ASCEND_DAYS);
+    return { name: rivalModel(state, rival, si).name, score: SUPERINTELLIGENCE * Math.exp(rate * days) };
   }
-  return { name: `${rival.model.name}-${1 + Math.floor(years)}`, score };
+  const real = rival.releases.filter((x) => x.date <= date && x.date <= REAL_END);
+  const last = real[real.length - 1];
+  if (date <= REAL_END || !rival.releases.length) return last ? { name: last.name, score: fromIq(last.iq) } : { name: "", score: 0 };
+  // after real history: a new model every RELEASE_GAP days, on a curve from its last real model to (its share of) superintelligence
+  const base = last ?? rival.releases[0];
+  const days = yearsBetween(REAL_END, date) * 365.25;
+  const offset = releaseOffset(rival.id);
+  if (days < offset || rival.appearsOn > date) return last ? { name: last.name, score: fromIq(last.iq) } : { name: "", score: 0 };
+  const k = Math.floor((days - offset) / RELEASE_GAP) + 1;
+  const relDate = addDays(REAL_END, Math.round(offset + (k - 1) * RELEASE_GAP));
+  const target = 150 * (lead ? 1 : rival.share);
+  const span = Math.max(0.1, yearsBetween(REAL_END, si));
+  let iq = base.iq * (target / base.iq) ** (yearsBetween(REAL_END, relDate) / span);
+  if (lead && relDate >= si) iq = 150;
+  if (!lead) iq = Math.min(iq, 145);
+  return { name: `${rival.next.prefix}${rival.next.start + k - 1}`, score: fromIq(iq) };
+}
+
+/** Share of the world's people who use AI, 0–1. */
+export function aiUseShare(state: GameState): number {
+  return Math.min(1, state.aiUsers / worldPopulation(state.date));
 }
 
 /** Smartest released model anywhere, yours or a rival's (raw). */
@@ -409,7 +448,10 @@ export function createGame(
   const d = DIFFICULTY_BY_ID[difficulty];
   let dateRoll: number;
   [dateRoll, seed] = rand(seed);
-  const siDate = addDays(`${d.from}-01-01`, Math.floor(dateRoll * yearsDays(d.from, d.to)));
+  const siDate = addDays(d.from, Math.floor(dateRoll * yearsBetween(d.from, d.to) * 365.25));
+  let leadRoll: number;
+  [leadRoll, seed] = rand(seed);
+  const lead = BIG_THREE[Math.floor(leadRoll * BIG_THREE.length)];
   const hqRacks = Math.min(BUILDINGS.hq.maxRacks, Math.max(1, Math.ceil(start.gpus / RACK_SLOTS)));
   const buildings: Building[] = start.buildings.map((type, i) => ({ id: i + 1, type, plot: i, daysLeft: 0, racks: type === "hq" ? hqRacks : 0 }));
   const staff: Employee[] = [];
@@ -443,7 +485,7 @@ export function createGame(
     publicTrust: start.publicTrust,
     scrutiny: start.scrutiny,
     hype: 10,
-    aiUsers: AI_USERS_2017,
+    aiUsers: aiUsersOn(start.startDate),
     revenueToday: 0,
     data: 5,
     xp: mapTasks(() => 0),
@@ -459,7 +501,12 @@ export function createGame(
     eliteXp,
     candidates: [],
     // everything discovered before the start year, and the transformer for the team that invented it
-    algorithms: ALGORITHMS.filter((a) => a.starting || a.year < Number(start.startDate.slice(0, 4)) || (start.id === "defectors" && a.id === "transformer")).map((a) => a.id),
+    // (ideas published later, like the transformer in mid-2017, unlock on the day they come out)
+    algorithms: ALGORITHMS.filter(
+      (a) =>
+        (start.id === "defectors" && a.id === "transformer") ||
+        (!HISTORY.some((h) => h.unlock === a.id && h.date > start.startDate) && (a.starting || a.year < Number(start.startDate.slice(0, 4)))),
+    ).map((a) => a.id),
     models: [],
     deployedModelId: null,
     researchGpus: 0,
@@ -480,12 +527,16 @@ export function createGame(
     chips: [{ gen: chipGenAt(start.startDate), count: start.gpus }],
     chipsLeft: marketShare(chipGenAt(start.startDate)),
     chipShock: 1,
-    popups: [],
+    popups: (start.letters ?? []).map((l): Popup => {
+      const fill = (t: string) => t.replace(/{founder}/g, founderName.split(/\s+/)[0] || "you").replace(/{company}/g, companyName);
+      const paragraphs = l.text.map(fill);
+      return { kind: "letter", title: l.title, from: l.from, paragraphs, signoff: l.signoff, cash: l.cash, text: paragraphs.join(" ") };
+    }),
     raised: [],
     news: [],
     hq: start.hq,
     objectivesDone: [],
-    race: { difficulty, siDate, milestones: 0, lead: start.leadRival ?? "infini" },
+    race: { difficulty, siDate, milestones: 0, lead },
     gameOver: null,
     poachReady: {},
     agents: [],
@@ -520,6 +571,9 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>): G
       return { ...p, task, building: p.building ?? 0, level: task && !GRADED_TASKS.includes(task) ? roleFor(task).level : p.level };
     });
     game.models = game.models.map((m) => ({ ...m, post: m.post ?? [] }));
+    // the race now follows real history, with superintelligence in 2027: older saves move to the new timeline
+    if (game.race.siDate > "2028-12-31") game.race = { ...game.race, siDate: game.date < fresh.race.siDate ? fresh.race.siDate : addDays(game.date, 365) };
+    game.aiUsers = Math.max(game.aiUsers, aiUsersOn(game.date));
     if (!saved.aiSplit) {
       const field: AiField = game.aiTask === "alignment" || game.aiTask === "security" ? game.aiTask : "ml";
       game.aiSplit = { ml: 0, alignment: 0, security: 0, [field]: game.researchGpus ?? 0 };
@@ -567,7 +621,7 @@ function startFarms(gpus: number): Farm[] {
 }
 
 function startingOwners(start: StartCondition, founderName: string): Owner[] {
-  const elites: Owner[] = start.elites.map((id) => ({ id: `elite:${id}`, name: ELITE_BY_ID[id]?.name ?? id, kind: "elite", share: Math.max(eliteEquity(id), FOUNDING_TEAM_STAKE) }));
+  const elites: Owner[] = start.elites.filter((id) => id !== "you").map((id) => ({ id: `elite:${id}`, name: ELITE_BY_ID[id]?.name ?? id, kind: "elite", share: Math.max(eliteEquity(id), FOUNDING_TEAM_STAKE) }));
   const taken = STARTING_POOL + elites.reduce((n, o) => n + o.share, 0);
   return [{ id: "founder", name: founderName || "You", kind: "founder", share: 1 - taken }, ...elites, { id: "pool", name: "Stock pool for executive hires", kind: "pool", share: STARTING_POOL }];
 }
@@ -1075,7 +1129,7 @@ export function rentPricePerCopy(raw: number): number {
 
 export function whyNotRent(state: GameState, rivalId: string): string | null {
   const r = RIVAL_BY_ID[rivalId];
-  if (!r || !rivalAppeared(state, r, state.date)) return "No such model on the market.";
+  if (!r || !rivalAppeared(state, r, state.date) || rivalModel(state, r).score <= 0) return "No such model on the market.";
   if (rivalModel(state, r).score >= SUPERINTELLIGENCE) return `${r.name} isn't renting out its superintelligence.`;
   return null;
 }
@@ -1420,6 +1474,8 @@ export function whyNotUnlock(state: GameState, id: string): string | null {
   const a = ALGORITHM_BY_ID[id];
   if (!a) return "No such upgrade.";
   if (state.algorithms.includes(id)) return "Already researched.";
+  const paper = HISTORY.find((h) => h.unlock === id);
+  if (paper && paper.date > state.date) return "Nobody has invented this yet. It arrives when the paper is published.";
   const missing = prerequisites(id).filter((p) => !state.algorithms.includes(p));
   if (missing.length) return `Needs ${missing.map((p) => ALGORITHM_BY_ID[p].name).join(" and ")} first.`;
   if (state.points[a.field] < unlockCost(id)) return `Needs ${unlockCost(id).toLocaleString("en-US")} points.`;
@@ -1869,10 +1925,10 @@ export function sendRecon(state: GameState, rivalId: string): GameState {
   const base: GameState = { ...state, seed, cash: state.cash - RECON_COST, readyOn: { ...state.readyOn, [`recon:${rivalId}`]: addDays(state.date, 30) } };
   if (roll >= spyChance(state)) return { ...base, ...spyCaught(base, rival.name) };
   const now = rivalModel(state, rival);
-  const soon = rivalModel({ ...state, date: addDays(state.date, 120) }, rival);
+  const soon = rivalModel(state, rival, addDays(state.date, 120));
   const lines = [
-    `Their best public model is ${now.name}, at intelligence ${iqText(now.score)}.`,
-    `Inside, they're testing something at about ${iqText(soon.score)}, likely out within a few months.`,
+    now.score > 0 ? `Their best public model is ${now.name}, at intelligence ${iqText(now.score)}.` : "They haven't released a model yet.",
+    soon.score > now.score ? `Inside, they're testing something at about ${iqText(soon.score)}, likely out within a few months.` : "Nothing new looks close to release.",
   ];
   if (rival.id === state.race.lead && state.date < state.race.siDate) lines.push(`Their plans aim for superintelligence around ${state.race.siDate.slice(0, 4)}.`);
   const moles = state.moles.filter((m) => m.rival === rivalId).length;
@@ -2184,7 +2240,7 @@ export function marketModels(state: GameState): MarketModel[] {
   const mine = state.models
     .filter((m) => m.released)
     .map((m) => ({ key: `me-${m.id}`, name: m.name, owner: state.companyName, score: m.score, users: modelServed(state, m), mine: true, color: "" }));
-  const rivals = visibleRivals(state).map((r) => {
+  const rivals = visibleRivals(state).filter((r) => rivalModel(state, r).score > 0).map((r) => {
     const m = rivalModel(state, r);
     return { key: r.id, name: m.name, owner: r.name, score: m.score, users: (state.aiUsers * 1e6 * rivalAppeal(state, r)) / total, mine: false, color: r.color };
   });
@@ -2426,8 +2482,8 @@ export function startIpo(state: GameState): GameState {
 /** Advances the game by one day. */
 const RIVAL_ARRIVALS: Record<string, string> = {
   humane:
-    "A group of Infini's top researchers, led by Dorian Amsel, have quit to found Humane. They say Infini is moving too fast, and investors are already lining up behind them.",
-  farseek: "Farseek, a Hangzhou quant fund's AI lab, has released a model that matches the best in the West at a fraction of the cost. Beijing takes notice.",
+    "A group of OpenIntelligence's top researchers, led by Dorian Amsel, have quit to found Humane. They say OpenIntelligence is moving too fast, and investors are already lining up behind them.",
+  farseek: "Farseek, a Hangzhou quant fund, has spun out an AI lab. It bought thousands of Envy chips before the export ban.",
 };
 
 /** Once anyone has a superintelligence, AI sabotage starts. */
@@ -2737,19 +2793,28 @@ export function tick(state: GameState): GameState {
   }
   next.candidates = next.candidates.filter((c) => c.expires > date);
 
-  // new rivals enter the race: some on a date, some once AI gets smart enough
-  const smartest = toIq(bestReleasedAnywhere(state));
-  for (const rival of RIVALS) {
-    if (rival.appearsAtIq !== undefined) {
-      if (next.rivalDates[rival.id] || smartest < rival.appearsAtIq) continue;
-      next.rivalDates = { ...next.rivalDates, [rival.id]: date };
-      next.news = addNews(next, RIVAL_ARRIVALS[rival.id] ?? `New competitor: ${rival.name} (${rival.hq.city}) has entered the AI race.`);
-    } else if (rivalAppeared(state, rival, date) && !rivalAppeared(state, rival, state.date))
-      next.news = addNews(next, `New competitor: ${rival.name} (${rival.hq.city}) has entered the AI race.`);
+  // what really happened in AI, on the day it happened
+  for (const h of HISTORY) {
+    if (h.date <= state.date || h.date > date) continue;
+    next.news = addNews(next, h.text);
+    if (h.paper) next.popups = [...next.popups, { kind: "paper", paper: PAPERS[next.popups.length % PAPERS.length], title: h.paper.headline, deck: h.paper.deck, text: h.text }];
+    if (h.unlock && !next.algorithms.includes(h.unlock)) next.algorithms = [...next.algorithms, h.unlock];
   }
 
-  // the race: random breakthroughs and setbacks move Infini's date, within the difficulty's window
-  if (date.endsWith("-01") && date < state.race.siDate) {
+  // new rivals enter the race, and release models when the real labs did (then extrapolated)
+  for (const rival of RIVALS) {
+    const told = (text: string) => HISTORY.some((h) => h.date === date && h.text.includes(text));
+    if (rivalAppeared(state, rival, date) && !rivalAppeared(state, rival, state.date) && !told(rival.name))
+      next.news = addNews(next, RIVAL_ARRIVALS[rival.id] ?? `New competitor: ${rival.name} (${rival.hq.city}) has entered the AI race.`);
+    if (!rivalAppeared(state, rival, date)) continue;
+    const before = rivalModel(state, rival, state.date);
+    const after = rivalModel(state, rival, date);
+    if (after.name && after.name !== before.name && !told(after.name))
+      next.news = addNews(next, `${rival.name} releases ${after.name}, with intelligence ${iqText(after.score)}.`);
+  }
+
+  // the race: random breakthroughs and setbacks move the lead lab's date, within the difficulty's window
+  if (date.endsWith("-01") && date >= REAL_END && date < state.race.siDate) {
     let evRoll: number;
     [evRoll, next.seed] = rand(next.seed);
     if (evRoll < 0.12) {
@@ -2760,8 +2825,8 @@ export function tick(state: GameState): GameState {
       const d = siDifficulty(state);
       const shift = Math.round(ev.days[0] + size * (ev.days[1] - ev.days[0]));
       let si = addDays(state.race.siDate, shift);
-      if (si < `${d.from}-01-01`) si = `${d.from}-01-01`;
-      if (si > `${d.to}-12-31`) si = `${d.to}-12-31`;
+      if (si < d.from) si = d.from;
+      if (si > d.to) si = d.to;
       if (si <= date) si = addDays(date, 30);
       next.race = { ...state.race, siDate: si };
       next.news = addNews(next, ev.text.replace("{lab}", raceLeader(state).name));
@@ -2817,14 +2882,17 @@ export function tick(state: GameState): GameState {
   // spies, every month
   if (date.endsWith("-01")) Object.assign(next, spyMonth(next));
 
-  // world events
+  // world events: the real ones on their day, made-up ones only after real history
+  for (const ev of WORLD_EVENTS) {
+    if (ev.date && ev.date > state.date && ev.date <= date && !next.eventsFired.includes(ev.id)) Object.assign(next, applyWorldEvent(next, ev));
+  }
   if (date.endsWith("-01")) {
     let roll: number, pick: number;
     [roll, next.seed] = rand(next.seed);
     [pick, next.seed] = rand(next.seed);
     const stage = gameStage(state);
-    const open = WORLD_EVENTS.filter((ev) => !next.eventsFired.includes(ev.id) && (ev.stage === stage || ev.stage === "any"));
-    if (roll < 0.06 && open.length) Object.assign(next, applyWorldEvent(next, open[Math.floor(pick * open.length)]));
+    const open = WORLD_EVENTS.filter((ev) => !ev.date && !next.eventsFired.includes(ev.id) && (ev.stage === stage || ev.stage === "any"));
+    if (date >= REAL_END && roll < 0.06 && open.length) Object.assign(next, applyWorldEvent(next, open[Math.floor(pick * open.length)]));
   }
 
   // rival models you rent: the money goes to them
@@ -2838,7 +2906,7 @@ export function tick(state: GameState): GameState {
   }
 
   // the AI economy grows, and your released models earn money and brand awareness
-  next.aiUsers = state.aiUsers * (1 + AI_USERS_GROWTH / 365);
+  next.aiUsers = state.aiUsers * (aiUsersOn(date) / aiUsersOn(state.date)); // follows real usage, plus whatever releases added
   let profit = 0;
   let served = 0;
   for (const m of state.models) {

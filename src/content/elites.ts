@@ -50,6 +50,32 @@ export interface Elite {
 }
 
 export const ELITES: Elite[] = [
+  // ---------- $10,000 and a Dream ----------
+  {
+    id: "you",
+    name: "You",
+    origin: "United States",
+    title: "Founder and CEO",
+    tags: ["Founder", "PhD dropout", "True believer"],
+    stats: { intelligence: 8, loyalty: 10, charisma: 7, creativity: 8, morality: 7 },
+    bio: "Expelled from a machine learning PhD for never showing up, because you were busy building the thing everyone else was writing papers about. Perfectly loyal to yourself.",
+    salary: 0,
+    signingBonus: 0,
+    availableFrom: "9999-12-31",
+  },
+  {
+    id: "wes",
+    name: "Wes Kaminski",
+    origin: "United States",
+    title: "Your old college roommate",
+    tags: ["Prodigy", "Roommate", "Sleeps under the desk"],
+    stats: { intelligence: 9, loyalty: 8, charisma: 2, creativity: 9, morality: 6 },
+    bio: "Finished a math degree in two years, then turned down every big tech offer to sleep on your couch. Works for ramen, a share of the company and the chance to prove everyone wrong.",
+    salary: 1_000,
+    signingBonus: 0,
+    availableFrom: "9999-12-31",
+  },
+
   // ---------- The Garage Lab founding team ----------
   {
     id: "daniel",
