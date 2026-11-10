@@ -27,6 +27,7 @@ import {
   desks,
   landPrice,
   monthlyCosts,
+  outputBreakdown,
   posts,
   pointsPerDay,
   rates,
@@ -67,6 +68,9 @@ import {
 import { Campus, type PlotState } from "../components/Campus";
 import { Executives, Leads } from "../components/Executives";
 import { ComputeCard } from "./ModelsView";
+import { SideCards } from "../components/SideCards";
+
+type OutputKey = Parameters<typeof outputBreakdown>[1];
 import { flops, money } from "../format";
 
 interface Props {
@@ -586,63 +590,107 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
   );
 }
 
-/** The whole campus at a glance: people, desks, compute, research and costs. */
+/** The whole campus at a glance: people, desks, compute, research and costs, in cards you can fold and reorder. */
 function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameState; costs: ReturnType<typeof monthlyCosts>; update: Props["update"]; onOpenSite: (id: number) => void; onOpenHq: () => void }) {
   const pts = pointsPerDay(game);
   const r = rates(game);
   const byTask = TASKS.map((t) => ({ t, n: game.staff.filter((p) => p.task === t.id).length + game.elites.filter((id) => game.eliteTask[id] === t.id).length })).filter((x) => x.n > 0);
   const idle = game.staff.filter((p) => p.task === null).length;
   const fmt = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
+  const [info, setInfo] = useState<OutputKey | null>(null);
+  const row = (key: OutputKey, label: string, value: string, unit: (n: number) => string) => {
+    const open = info === key;
+    const b = open ? outputBreakdown(game, key) : null;
+    return (
+      <div key={key} className={`output-row${open ? " is-open" : ""}`}>
+        <dt>
+          {label}
+          <button id={`output-info-${key}`} className="info-btn" aria-expanded={open} aria-label={`What adds up to ${label.toLowerCase()}`} onClick={() => setInfo(open ? null : key)}>
+            i
+          </button>
+        </dt>
+        <dd>{value}</dd>
+        {b && (
+          <ul className="output-parts">
+            {b.parts.length ? (
+              b.parts.map((p, i) => (
+                <li key={i}>
+                  <span>{p.label}</span>
+                  <span className="mono">{unit(p.value)}</span>
+                </li>
+              ))
+            ) : (
+              <li className="muted">Nothing yet.</li>
+            )}
+            {b.note && <li className="muted small">{b.note}</li>}
+          </ul>
+        )}
+      </div>
+    );
+  };
+  const perDay = (n: number) => `${fmt(n)} pts/day`;
+  const count = (n: number) => n.toLocaleString("en-US");
   return (
-    <>
-      <section className="side-card" id="campus-stats">
-        <h3>Campus overview</h3>
-        <dl className="rate-list">
-          <div><dt>Employees</dt><dd>{game.staff.length}</dd></div>
-          <div><dt>Talent</dt><dd>{game.elites.length}</dd></div>
-          <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
-          <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
-          <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
-        </dl>
-        <h4 className="sub-head">Who does what</h4>
-        <dl className="rate-list">
-          {byTask.map(({ t, n }) => (
-            <div key={t.id}><dt>{t.name}</dt><dd>{n}</dd></div>
-          ))}
-          {idle > 0 && <div><dt>Idle</dt><dd>{idle}</dd></div>}
-        </dl>
-        <p className="muted small">Click a building to hire people, buy server racks and fill them with GPUs.</p>
-        <button id="open-hq" className="link-btn" onClick={onOpenHq}>
-          Talent at Headquarters →
-        </button>
-      </section>
-
-      <ComputeCard game={game} update={update} onOpen={onOpenSite} />
-
-      <section className="side-card">
-        <h3>Output</h3>
-        <dl className="rate-list">
-          <div><dt>ML research</dt><dd>{fmt(pts.ml)} pts/day</dd></div>
-          <div><dt>Alignment research</dt><dd>{fmt(pts.alignment)} pts/day</dd></div>
-          <div><dt>Data research</dt><dd>{fmt(pts.data)} pts/day</dd></div>
-          <div><dt>Security research</dt><dd>{fmt(pts.security)} pts/day</dd></div>
-          <div><dt>Data gathered</dt><dd>{r.data.toFixed(1)} TB/day</dd></div>
-          <div><dt>Compute</dt><dd>{flops(game.gpus)} ({chipCount(game).toLocaleString("en-US")} GPUs)</dd></div>
-          <div><dt>GPU slots</dt><dd>{chipCount(game).toLocaleString("en-US")} / {gpuSlots(game).toLocaleString("en-US")}</dd></div>
-        </dl>
-      </section>
-
-      <section className="side-card">
-        <h3>Monthly costs</h3>
-        <dl className="rate-list">
-          <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
-          <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>
-          {costs.research > 0 && <div><dt>Power for your model doing research</dt><dd>{money(costs.research)}</dd></div>}
-          <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
-          {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
-          <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
-        </dl>
-      </section>
-    </>
+    <SideCards
+      storageKey="ss-campus-cards"
+      cards={[
+        {
+          id: "campus-stats",
+          title: "Campus overview",
+          body: (
+            <>
+              <dl className="rate-list">
+                <div><dt>Employees</dt><dd>{game.staff.length}</dd></div>
+                <div><dt>Talent</dt><dd>{game.elites.length}</dd></div>
+                <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
+                <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
+                <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
+              </dl>
+              <h4 className="sub-head">Who does what</h4>
+              <dl className="rate-list">
+                {byTask.map(({ t, n }) => (
+                  <div key={t.id}><dt>{t.name}</dt><dd>{n}</dd></div>
+                ))}
+                {idle > 0 && <div><dt>Idle</dt><dd>{idle}</dd></div>}
+              </dl>
+              <p className="muted small">Click a building to hire people, buy server racks and fill them with GPUs.</p>
+              <button id="open-hq" className="link-btn" onClick={onOpenHq}>
+                Talent at Headquarters →
+              </button>
+            </>
+          ),
+        },
+        { id: "compute-card", title: "Compute and power", body: <ComputeCard game={game} update={update} onOpen={onOpenSite} /> },
+        {
+          id: "output-card",
+          title: "Output",
+          body: (
+            <dl className="rate-list">
+              {row("ml", "ML research", perDay(pts.ml), perDay)}
+              {row("alignment", "Alignment research", perDay(pts.alignment), perDay)}
+              {row("data", "Data research", perDay(pts.data), perDay)}
+              {row("security", "Security research", perDay(pts.security), perDay)}
+              {row("dataTb", "Data gathered", `${r.data.toFixed(1)} TB/day`, (n) => `${n.toFixed(2)} TB/day`)}
+              {row("compute", "Compute", `${flops(game.gpus)} (${count(chipCount(game))} GPUs)`, flops)}
+              {row("slots", "GPU slots", `${count(chipCount(game))} / ${count(gpuSlots(game))}`, (n) => `${count(n)} slots`)}
+            </dl>
+          ),
+        },
+        {
+          id: "costs-card",
+          title: "Monthly costs",
+          body: (
+            <dl className="rate-list">
+              <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
+              <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>
+              {costs.research > 0 && <div><dt>Power for your model doing research</dt><dd>{money(costs.research)}</dd></div>}
+              <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
+              {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
+              <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
+            </dl>
+          ),
+        },
+      ]}
+    />
   );
 }

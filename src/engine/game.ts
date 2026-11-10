@@ -2201,6 +2201,50 @@ export function pointsPerDay(state: GameState, e = effort(state, false)): Record
   return out;
 }
 
+const taskLower = (t: TaskId) => { const n = TASK_BY_ID[t].name; return /^[A-Z][A-Z]/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1); };
+
+/** One line of where an output comes from. */
+export interface OutputPart {
+  label: string;
+  value: number;
+}
+
+/** What adds up to one line of the campus Output card: a skill's points a day, data a day, compute or GPU slots. */
+export function outputBreakdown(state: GameState, key: Field | "dataTb" | "compute" | "slots"): { parts: OutputPart[]; note?: string } {
+  const bonus = (t: TaskId) => buildingBonus(state, t);
+  const people = (t: TaskId, scale: number): OutputPart[] => {
+    const out: OutputPart[] = [];
+    const staff = state.staff.filter((p) => p.task === t);
+    if (staff.length) out.push({ label: `${staff.length} ${staff.length === 1 ? "employee" : "employees"} on ${taskLower(t)}`, value: staff.reduce((n, p) => n + p.level, 0) * bonus(t) * scale });
+    for (const id of state.elites) {
+      const c = eliteContribution(state, id, t);
+      if (c > 0) out.push({ label: `${eliteName(state, id)} (${taskLower(t)})`, value: c * bonus(t) * scale });
+    }
+    return out;
+  };
+  const model = state.models.find((x) => x.id === state.deployedModelId);
+  if (key === "compute") {
+    return { parts: [...state.chips].sort((x, y) => y.gen - x.gen).map((c) => ({ label: `${c.count.toLocaleString("en-US")} × ${CHIP_GENS[c.gen].name}`, value: c.count * CHIP_GENS[c.gen].power })) };
+  }
+  if (key === "slots") {
+    return { parts: facilities(state).filter((f) => f.ready && f.racks > 0).map((f) => ({ label: `${f.name}: ${f.racks} ${f.racks === 1 ? "rack" : "racks"}`, value: f.racks * RACK_SLOTS })), note: `Each server rack holds ${RACK_SLOTS} GPUs.` };
+  }
+  if (key === "dataTb") {
+    const scale = 0.1 * levelPerks(state).data * (hqBuilding(state).type === "hq" ? 1 : HOME_DATA_RATE);
+    const parts = people("data", scale);
+    const ai = aiEffort(state, "data");
+    if (ai > 0 && model) parts.push({ label: `${model.name} (your AI)`, value: ai * bonus("data") * scale });
+    if (state.aiTask === "data" && rentalEffort(state) > 0) parts.push({ label: "Rented model", value: rentalEffort(state) * bonus("data") * scale });
+    return { parts, note: hqBuilding(state).type === "hq" ? undefined : "Working from home gathers data slowly. A real headquarters speeds it up." };
+  }
+  const mult = activeAlgorithms(state).reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.field === key ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
+  const scale = POINTS_PER_EFFORT * mult;
+  const parts = Object.entries(FIELD_SOURCES[key]).flatMap(([t, w]) => people(t as TaskId, scale * (w ?? 0)));
+  const ai = aiEffort(state, key);
+  if (ai > 0 && model) parts.push({ label: `${model.name} (your AI)`, value: ai * scale });
+  return { parts, note: mult > 1.001 ? `Includes ×${mult.toFixed(2)} from upgrades.` : undefined };
+}
+
 /** What an upgrade needs first: the one before it in its track, plus any it names. */
 export function prerequisites(id: string): string[] {
   const a = ALGORITHM_BY_ID[id];

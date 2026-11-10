@@ -30,7 +30,7 @@ Don't check GitHub for updates before working. When the work is done:
 - Talent abilities: each talent can only work at the tasks in `ABILITIES` (`abilitiesOf`, in `elites.ts`); covert jobs need the `recon` ability. Windows that need people (training, post-training, investors, campaigns, events, rival operations, alignment tests) have a `TalentSlot` to put talent on that task.
 - The university investigation is switched off (`INVESTIGATION_ON` in the engine); its code is kept for later.
 - Bankruptcy: below zero, a 30-day clock (`bankruptDays`, `BANKRUPT_DAYS`) runs; above zero it stops where it is, and resumes if you fall below again.
-- Campus zooms and pans like the map (d3-zoom in `Campus.tsx`). Leads from recruiting sit under the campus picture (`Leads` in `Executives.tsx`); there are no leadership titles in the UI for now.
+- Campus zooms and pans like the map (d3-zoom in `Campus.tsx`). The overview cards beside it fold and drag into any order (`SideCards`, layout kept in local storage); each Output line has an info button listing what adds up to it (`outputBreakdown`). Leads from recruiting sit under the campus picture (`Leads` in `Executives.tsx`); there are no leadership titles in the UI for now.
 - `src/ui/components/OfficeScene.tsx`: the animated office on the home screen (canvas).
 
 ## Rules

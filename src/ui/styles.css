@@ -1005,3 +1005,18 @@ html[data-theme="contrast"] {
 .campus-zoom { position: relative; overflow: hidden; }
 .campus-zoom .campus-svg { cursor: grab; touch-action: none; }
 .campus-zoom .campus-svg:active { cursor: grabbing; }
+
+/* Campus side cards: fold and drag into any order */
+.fold-card.is-closed { gap: 0; }
+.fold-card.is-dragging { opacity: 0.5; }
+.fold-card.is-over { outline: 1px dashed var(--brass); outline-offset: 2px; }
+.fold-head { display: flex; align-items: center; gap: 8px; }
+.fold-grip { cursor: grab; color: var(--muted); font-size: 12px; letter-spacing: -2px; user-select: none; padding: 2px 2px 2px 0; }
+.fold-grip:hover, .fold-grip:focus-visible { color: var(--text); }
+.fold-grip:active { cursor: grabbing; }
+.fold-toggle { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-align: left; }
+.fold-chevron { color: var(--muted); font-size: 13px; }
+.fold-toggle:hover .fold-chevron { color: var(--text); }
+.rate-list > .output-row { flex-wrap: wrap; }
+.output-parts { flex-basis: 100%; list-style: none; margin: 2px 0 4px; padding: 6px 8px; border-left: 2px solid var(--edge); background: rgba(255, 255, 255, 0.03); display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.output-parts li { display: flex; justify-content: space-between; gap: 12px; }

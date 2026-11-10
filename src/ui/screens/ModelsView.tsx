@@ -424,14 +424,13 @@ function ResearchUse({ game, update }: Props) {
   );
 }
 
-/** Your compute, GPUs and data centers, for the Campus overview. */
+/** Your compute, GPUs and data centers, for the Campus overview (the body of its card). */
 export function ComputeCard({ game, update, onOpen }: Props & { onOpen: (facilityId: number) => void }) {
   const chip = CHIP_GENS[chipGenAt(game.date)];
   const swapN = Math.min(oldChips(game), Math.max(8, Math.round(chipCount(game) / 4)), Math.floor(game.chipsLeft));
   const free = Math.max(0, freeGpus(game));
   return (
-    <section className="side-card" id="compute-card">
-      <h3>Compute and power</h3>
+    <>
       <dl className="rate-list">
         <div><dt>Your compute</dt><dd>{flops(game.gpus)}</dd></div>
         <div><dt>Free compute</dt><dd>{flops(free)}</dd></div>
@@ -488,7 +487,7 @@ export function ComputeCard({ game, update, onOpen }: Props & { onOpen: (facilit
         Envy launches a faster chip about once a year, and each GPU keeps the speed it was made with, so swapping old ones out is how you grow once your racks are full. You pay
         the power bill when a run starts; a Power Plant on your campus cuts it.
       </p>
-    </section>
+    </>
   );
 }
 
