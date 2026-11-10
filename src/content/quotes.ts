@@ -5,24 +5,30 @@ export interface Quote {
   source?: string;
 }
 
-/** How a speaker's silhouette is drawn on the loading screen (`Silhouette.tsx`). */
+/** How a speaker's poster is drawn on the loading screen (`QuotePoster.tsx`). */
 export interface SpeakerLook {
-  hair: "short" | "receding" | "dome" | "fedora" | "curly" | "wild" | "long";
+  hair: "short" | "receding" | "dome" | "curly" | "wild" | "long";
   build: "slim" | "medium" | "heavy";
-  wear: "suit" | "crew" | "hoodie" | "zip";
+  pose?: "arms" | "chin" | "chalk" | "book";
+  suit?: boolean;
   glasses?: boolean;
   beard?: boolean;
+  emblem: "rings" | "spark" | "math" | "snap" | "eye" | "star" | "orb";
+  /** Poster background, figure and rim-light colours. */
+  bg: string;
+  figure: string;
+  rim: string;
 }
 
-/** Silhouettes by author. Anyone missing gets a plain one. */
+/** Posters by author. Anyone missing gets a plain one. */
 export const SPEAKERS: Record<string, SpeakerLook> = {
-  "John von Neumann": { hair: "receding", build: "heavy", wear: "suit" },
-  "Eliezer Yudkowsky": { hair: "fedora", build: "heavy", wear: "crew", beard: true },
-  "Sam Altman": { hair: "short", build: "slim", wear: "hoodie" },
-  "Lev Lee": { hair: "long", build: "slim", wear: "zip" },
-  "Ilya Sutskever": { hair: "dome", build: "medium", wear: "crew" },
-  "Dario Amodei": { hair: "curly", build: "medium", wear: "crew", glasses: true },
-  "Alex Karp": { hair: "wild", build: "slim", wear: "crew", glasses: true },
+  "Sam Altman": { hair: "short", build: "medium", pose: "arms", emblem: "rings", bg: "#b0101c", figure: "#0a0a0a", rim: "#ffd6cc" },
+  "Dario Amodei": { hair: "curly", build: "medium", pose: "chin", glasses: true, emblem: "spark", bg: "#143c8c", figure: "#070b14", rim: "#cfe0ff" },
+  "John von Neumann": { hair: "receding", build: "heavy", pose: "chalk", suit: true, emblem: "math", bg: "#4a1d6b", figure: "#0b0710", rim: "#e7d4ff" },
+  "Eliezer Yudkowsky": { hair: "receding", build: "heavy", pose: "book", glasses: true, beard: true, emblem: "snap", bg: "#1d6a45", figure: "#06100b", rim: "#d4f5df" },
+  "Lev Lee": { hair: "long", build: "slim", emblem: "eye", bg: "#0b0b0d", figure: "#f2efe8", rim: "none" },
+  "Ilya Sutskever": { hair: "dome", build: "medium", emblem: "star", bg: "#0f5f66", figure: "#041214", rim: "#cdf3f0" },
+  "Alex Karp": { hair: "wild", build: "slim", glasses: true, emblem: "orb", bg: "#c2541a", figure: "#120804", rim: "#ffe0c7" },
 };
 
 export const QUOTES: Quote[] = [

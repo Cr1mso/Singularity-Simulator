@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { QUOTES, SPEAKERS } from "../../content/quotes";
 import { Backdrop } from "../components/Backdrop";
-import { Silhouette } from "../components/Silhouette";
+import { QuotePoster } from "../components/QuotePoster";
 import { loadCountries } from "../mapData";
 
 const STEPS = [
@@ -52,14 +52,7 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
     <main className="loading">
       <Backdrop />
       <div className="loading-inner">
-        <figure className="quote">
-          <Silhouette look={SPEAKERS[quote.author]} name={quote.author} />
-          <blockquote>{quote.text}</blockquote>
-          <figcaption>
-            <span className="quote-author">{quote.author}</span>
-            {quote.source && <span className="quote-source">{quote.source}</span>}
-          </figcaption>
-        </figure>
+        <QuotePoster quote={quote} look={SPEAKERS[quote.author]} />
         <div className="loadbar-wrap">
           <div className="loadbar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(shown * 100)}>
             <div className="loadbar-fill" style={{ transform: `scaleX(${shown})` }} />

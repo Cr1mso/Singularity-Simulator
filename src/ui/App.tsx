@@ -21,7 +21,8 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
   const theme = useSettings().visual.theme;
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    // Our own attribute: the artifact host sets data-theme on <html> itself after load, which used to override this.
+    document.documentElement.dataset.skin = theme;
   }, [theme]);
   const [lastStartId, setLastStartId] = useState(STARTS[0].id);
   const [run, setRun] = useState(0); // changes on restart so the game screen starts fresh
