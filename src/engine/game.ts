@@ -10,10 +10,12 @@ import {
   FIELD_NAMES,
   POINTS_PER_EFFORT,
   PAST_CAP_EXPONENT,
-  TRACKS,
-  TRACK_BY_ID,
+  BRANCHES,
+  BRANCH_BY_ID,
   type Algorithm,
+  type Branch,
   type Field,
+  type Gate,
 } from "../content/algorithms";
 import { ASPECT_NAME, aspectLevel, aspectXpFor, DEFAULT_SPECIALTY, PROMOTION_DAYS, SPECIALTIES, SPECIALTY_BY_ASPECT, TASK_ASPECTS, TIERS, tasksFor, type Aspect } from "../content/aspects";
 import {
@@ -743,7 +745,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 31;
 
 export type AiField = Field;
 
@@ -821,6 +823,7 @@ export interface GameState {
   readyOn: Record<string, string>; // action key -> date it can be done again (events, reconnaissance)
   bankruptDays: number | null; // days left on the bankruptcy clock once you've first gone below zero; it stops while you're above
   fieldsOpen: Field[]; // skills you've opened beyond the starting ones (they stay open)
+  branchesOpen: string[]; // sealed skill branches whose gate you've met (they stay open)
 }
 
 /** The AI race: when Moodol will reach superintelligence. */
@@ -1062,11 +1065,7 @@ export function createGame(
     candidates: [],
     // everything discovered before the start year, and the transformer for the team that invented it
     // (ideas published later, like the transformer in mid-2017, unlock on the day they come out)
-    algorithms: ALGORITHMS.filter(
-      (a) =>
-        (start.id === "defectors" && a.id === "transformer") ||
-        (!HISTORY.some((h) => h.unlock === a.id && h.date > start.startDate) && (a.starting || a.year < Number(start.startDate.slice(0, 4)))),
-    ).map((a) => a.id),
+    algorithms: startingAlgorithms(start),
     models: [],
     deployedModelId: null,
     researchGpus: 0,
@@ -1105,6 +1104,7 @@ export function createGame(
     readyOn: {},
     bankruptDays: null,
     fieldsOpen: [],
+    branchesOpen: [],
   };
 }
 
@@ -2169,21 +2169,93 @@ export function activeAlgorithms(state: Pick<GameState, "algorithms">): string[]
 // Each field's effort (ML, alignment, data, security) is split across its tracks by your focus.
 // Every day a track has a chance of its next find: research points that day ÷ what the find costs.
 
-export function tracksOf(field: Field) {
-  return TRACKS.filter((t) => t.field === field);
+/** A skill's branches, in page order (foundations every lab starts with aren't drawn). */
+export function branchesOf(field: Field): Branch[] {
+  return BRANCHES.filter((b) => b.field === field && !b.hidden);
 }
 
-/** The next upgrade in a track you don't have yet, and its place in the track. */
-export function nextInTrack(state: GameState, track: string): { algo: Algorithm | null; index: number } {
-  const list = ALGORITHMS.filter((a) => a.track === track);
-  const index = list.findIndex((a) => !state.algorithms.includes(a.id));
-  return index < 0 ? { algo: null, index: list.length } : { algo: list[index], index };
+/** The upgrades directly under one in its tree. */
+export function childrenOf(id: string): Algorithm[] {
+  return ALGORITHMS.filter((a) => a.parent === id);
 }
 
-/** Where an upgrade sits in its track, from 0. */
-export function trackIndex(id: string): number {
-  const a = ALGORITHM_BY_ID[id];
-  return ALGORITHMS.filter((x) => x.track === a.track).findIndex((x) => x.id === id);
+/** Has this gate been met right now? */
+export function gateMet(state: GameState, gate: Gate): boolean {
+  switch (gate.kind) {
+    case "release":
+      return state.models.some((m) => m.released);
+    case "iq": {
+      const best = bestModel(state);
+      return !!best && toIq(best.score) >= gate.iq;
+    }
+    case "aiResearch": {
+      const m = state.models.find((x) => x.id === state.deployedModelId);
+      return !!m && toIq(m.score) >= gate.iq && (state.aiSplit?.ml ?? 0) > 0;
+    }
+    case "flagged":
+      return state.models.some((m) => m.flagged);
+    case "frontier": {
+      const best = bestModel(state);
+      return !!best && best.score > bestRivalScore(state);
+    }
+    case "incident":
+      return state.models.some((m) => m.incidents > 0);
+    case "building":
+      return state.buildings.some((b) => b.type === gate.type && b.daysLeft === 0);
+    case "staff":
+      return state.staff.filter((p) => p.task === gate.task).length + state.elites.filter((id) => state.eliteTask[id] === gate.task).length >= gate.n;
+    case "rounds":
+      return state.raised.length >= gate.n;
+    case "agent":
+      return state.agents.length > 0;
+  }
+}
+
+/** What opens a sealed branch, in words. */
+export function gateText(gate: Gate): string {
+  switch (gate.kind) {
+    case "release":
+      return "Release your first model.";
+    case "iq":
+      return `Own a model of intelligence ${gate.iq} or more.`;
+    case "aiResearch":
+      return `Put a model of intelligence ${gate.iq} or more on ML research.`;
+    case "flagged":
+      return "An alignment test catches one of your models being misaligned.";
+    case "frontier":
+      return "Own a model smarter than every rival's.";
+    case "incident":
+      return "One of your models has a public incident.";
+    case "building":
+      return `Build ${/^[AEIOU]/.test(BUILDINGS[gate.type].name) ? "an" : "a"} ${BUILDINGS[gate.type].name}.`;
+    case "staff":
+      return `Have ${gate.n} people on ${taskLower(gate.task)}.`;
+    case "rounds":
+      return `Raise ${gate.n} funding rounds.`;
+    case "agent":
+      return "Get a spy inside a rival lab.";
+  }
+}
+
+/** Is a branch open: not sealed, or its gate met (now or before)? */
+export function branchOpen(state: GameState, branchId: string): boolean {
+  const b = BRANCH_BY_ID[branchId];
+  return !b?.gate || (state.branchesOpen ?? []).includes(branchId) || gateMet(state, b.gate);
+}
+
+/** Everything a new game starts with: what was discovered before the start year (with everything above it in
+ * its tree), and the transformer for the team that invented it. Ideas published later, like the transformer in
+ * mid-2017, unlock on the day they come out. */
+function startingAlgorithms(start: StartCondition): string[] {
+  const year = Number(start.startDate.slice(0, 4));
+  const out: string[] = [];
+  for (const a of ALGORITHMS) {
+    const known =
+      (start.id === "defectors" && a.id === "transformer") ||
+      (!HISTORY.some((h) => h.unlock === a.id && h.date > start.startDate) && (a.starting || a.year < year));
+    if (known && prerequisites(a.id).every((p) => out.includes(p))) out.push(a.id);
+  }
+  return out;
 }
 
 export function unlockCost(id: string): number {
@@ -2245,12 +2317,10 @@ export function outputBreakdown(state: GameState, key: Field | "dataTb" | "compu
   return { parts, note: mult > 1.001 ? `Includes ×${mult.toFixed(2)} from upgrades.` : undefined };
 }
 
-/** What an upgrade needs first: the one before it in its track, plus any it names. */
+/** What an upgrade needs first: its parent in its tree, plus any it names from other trees. */
 export function prerequisites(id: string): string[] {
   const a = ALGORITHM_BY_ID[id];
-  const list = ALGORITHMS.filter((x) => x.track === a.track);
-  const i = list.findIndex((x) => x.id === id);
-  return [...(i > 0 ? [list[i - 1].id] : []), ...(a.requires ?? [])];
+  return [...(a.parent ? [a.parent] : []), ...(a.requires ?? [])];
 }
 
 export function whyNotUnlock(state: GameState, id: string): string | null {
@@ -2259,6 +2329,8 @@ export function whyNotUnlock(state: GameState, id: string): string | null {
   if (state.algorithms.includes(id)) return "Already researched.";
   const paper = HISTORY.find((h) => h.unlock === id);
   if (paper && paper.date > state.date) return "Nobody has invented this yet. It arrives when the paper is published.";
+  const branch = BRANCH_BY_ID[a.branch];
+  if (!a.parent && branch.gate && !branchOpen(state, branch.id)) return `Sealed. Opens when: ${gateText(branch.gate)}`;
   const missing = prerequisites(id).filter((p) => !state.algorithms.includes(p));
   if (missing.length) return `Needs ${missing.map((p) => ALGORITHM_BY_ID[p].name).join(" and ")} first.`;
   if (state.points[a.field] < unlockCost(id)) return `Needs ${unlockCost(id).toLocaleString("en-US")} points.`;
@@ -2924,7 +2996,7 @@ function spyMonth(state: GameState): Partial<GameState> {
     }
     agents.push(a);
     if (roll() < 0.3) {
-      const open = TRACKS.filter((t) => t.field === "ml").map((t) => nextInTrack({ ...state, algorithms }, t.id).algo).filter(Boolean) as Algorithm[];
+      const open = ALGORITHMS.filter((x) => x.field === "ml" && !algorithms.includes(x.id) && prerequisites(x.id).every((p) => algorithms.includes(p)));
       const got = open[Math.floor(roll() * open.length)];
       if (got) {
         algorithms = [...algorithms, got.id];
@@ -4648,6 +4720,13 @@ export function tick(state: GameState): GameState {
     }
   } else if (state.cash < 0 && next.bankruptDays !== null) next.news = addNews(next, `Back above zero. The bankruptcy clock stopped with ${next.bankruptDays} days left.`);
 
+  // sealed skill branches open when their gate is met, and stay open
+  for (const b of BRANCHES)
+    if (b.gate && !next.branchesOpen.includes(b.id) && gateMet(next, b.gate)) {
+      next.branchesOpen = [...next.branchesOpen, b.id];
+      if (fieldOpen(next, b.field)) next.news = addNews(next, `New branch in ${FIELD_NAMES[b.field]}: ${b.name}. Find it in Skills.`);
+    }
+
   // skills open as you hire and build what they need
   for (const f of Object.keys(FIELD_UNLOCK) as Field[])
     if (!next.fieldsOpen.includes(f) && FIELD_UNLOCK[f]!.open(next)) {
@@ -4689,7 +4768,7 @@ export function rewardText(r: Reward): string {
 
 const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: boolean })[] = [
   { id: "rig", bootstrap: true, text: "Get some GPUs", hint: "You can't afford a server rack. Your campus card opens the university's GPU lab until New Year: Operations, Your old campus card.", reward: {}, done: (s) => chipCount(s) > 0 },
-  { id: "data", bootstrap: true, text: "Get training data", hint: "Copy the university's datasets before your card stops working (Operations), or crawl the web from the Data skill.", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
+  { id: "data", bootstrap: true, text: "Get training data", hint: "Copy the university's datasets before your card stops working (Operations), or crawl the web (Operations → Get data).", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
   { id: "train", text: "Train your first model", hint: "Set up a training run from AI models in Operations.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
   { id: "release", text: "Release a model", hint: "Release it from AI models in Operations. Investors only look at released models.", reward: { hype: 5 }, done: (s) => s.models.some((m) => m.released) },
   { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet under Investors in Operations. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 },

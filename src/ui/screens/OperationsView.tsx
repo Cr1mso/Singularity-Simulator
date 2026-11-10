@@ -97,6 +97,7 @@ import {
   type GameState,
 } from "../../engine/game";
 import { longDate, money } from "../format";
+import { DATA_SOURCES, dataSourceCost, dataSourceTb, getData, whyNotGetData } from "../../engine/game";
 import { ELITE_BY_ID } from "../../content/elites";
 
 interface Props {
@@ -112,6 +113,7 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
   ["gov-case", "Federal case", (g) => !!g.govCase],
   ["superintelligence", "Superintelligence", (g) => !!siModel(g)],
   ["ai-models", "AI models", () => true],
+  ["get-data", "Get data", () => true],
   ["investors", "Investors", () => true],
   ["public-relations", "Public relations", (g) => fieldOpen(g, "marketing")],
   ["events", "Events", (g) => recruitingOpen(g) || fieldOpen(g, "finance")],
@@ -187,6 +189,8 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
           </div>
         </div>
       </section>
+
+      <GetData game={game} update={update} />
 
       <InvestorsSection game={game} update={update} />
 
@@ -284,6 +288,33 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       )}
 
     </div>
+  );
+}
+
+/** Ways to get data right now, besides people gathering it every day. The Data skill opens more of them. */
+function GetData({ game, update }: Pick<Props, "game" | "update">) {
+  const tb = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
+  return (
+    <section className="side-card get-data" id="get-data">
+      <h3>Get data</h3>
+      <p className="muted small">
+        You have <strong>{tb(game.data)} TB</strong> of training data. Data engineers gather more every day; these get you a lot at once. Upgrades in the Data skill open new sources.
+      </p>
+      <div className="op-row">
+        {DATA_SOURCES.map((src) => {
+          const why = whyNotGetData(game, src.id);
+          return (
+            <div key={src.id} className="op-action">
+              <button id={`data-${src.id}`} className="hq-btn" disabled={!!why} onClick={() => update((g) => getData(g, src.id))}>
+                {src.name} · +{tb(dataSourceTb(game, src.id))} TB · {money(dataSourceCost(game, src.id))}
+              </button>
+              <span className="muted small">{src.description}</span>
+              {why && <span className="why small">{why}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
