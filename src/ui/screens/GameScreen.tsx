@@ -444,7 +444,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current)} onClose={() => setDebugOpen(false)} />}
       {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
-      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onClose={() => setMoneyOpen(false)} />}
+      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onOpenModels={() => { setMoneyOpen(false); setModelsOpen(true); }} onClose={() => setMoneyOpen(false)} />}
     </main>
   );
 }

@@ -5,7 +5,6 @@ import {
   freeGpus,
   modelRevenue,
   modelServed,
-  priceTier,
   revenuePerUser,
   monthlyCosts,
   monthlyNet,
@@ -30,11 +29,12 @@ interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
   goTo: (tab: Tab) => void;
+  onOpenModels: () => void; // every public model, yours and your rivals'
   onClose: () => void;
 }
 
 /** Everything that makes or costs money each month, with ways to change it. */
-export function MoneyPanel({ game, update, goTo, onClose }: Props) {
+export function MoneyPanel({ game, update, goTo, onOpenModels, onClose }: Props) {
   const costs = monthlyCosts(game);
   const net = monthlyNet(game);
   const runway = runwayMonths(game);
@@ -70,25 +70,15 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
                   <div className="money-row">
                     <span>
                       <strong>{m.name}</strong>
-                      <span className="muted small"> · {priceTier(m).name.toLowerCase()}</span>
+                      <button className="info-btn" aria-label={`${m.name} against every public model`} onClick={onOpenModels}>i</button>
                     </span>
-                    <span className="mono good">+{money(modelRevenue(game, m) * 30)}</span>
-                  </div>
-                  <div className="money-row sub money-math">
-                    <span className="small">
-                      <span title="People using it each day, limited by the compute serving it">
-                        <strong className="mono">{Math.round(modelServed(game, m)).toLocaleString("en-US")}</strong> users
-                      </span>
-                      {" × "}
-                      <span title="Days of use a month: every user uses it daily">
-                        <strong className="mono">{USE_DAYS}</strong> days of use
-                      </span>
-                      {" × "}
-                      <span title="What one user pays for a day of use: the model's price tier times features that make money">
-                        <strong className="mono">{cents(revenuePerUser(game, m))}</strong> a day of use
+                    <span className="money-earned" tabIndex={0}>
+                      <span className="mono good">+{money(modelRevenue(game, m) * 30)}</span>
+                      <span className="money-tip" role="tooltip">
+                        <span className="mono">{Math.round(modelServed(game, m)).toLocaleString("en-US")}</span> users × <span className="mono">{USE_DAYS}</span> days of use ×{" "}
+                        <span className="mono">{cents(revenuePerUser(game, m))}</span> a day of use = <span className="mono">{money(modelServed(game, m) * USE_DAYS * revenuePerUser(game, m))}</span>
                       </span>
                     </span>
-                    <span className="mono muted">= {money(modelServed(game, m) * USE_DAYS * revenuePerUser(game, m))}</span>
                   </div>
                   <div className="money-row sub">
                     <span className="muted small">Power for its serving compute</span>
