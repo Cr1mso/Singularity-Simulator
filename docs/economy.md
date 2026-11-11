@@ -57,10 +57,12 @@ Approval does **not** change how many users your models get. Hype does that.
 
 ### How approval moves
 
+- **Soft limits at 30 and 70** (`moveApproval`): a change back towards 50 applies in full, but a change away from 50 is multiplied by `1 / (1 + (|approval − 50| / 15)⁴)`. That's ×0.83 at 40 or 60, ×0.5 at 35 or 65, ×0.24 at 30 or 70 and ×0.06 at 20 or 80. Big hits are applied a point at a time, so a −10 at 35% only takes you to about 31%. Every number below is before this.
 - It drifts back to its resting level every day: 0.7% of the gap closes each day. Resting is 50 plus whatever Image upgrades in Marketing add (`restingApproval`).
-- **Helpful models:** every day, `+0.004 × Σ √(millions served) × alignment/100` over your released models. On the 15th of each month there's also a chance of a "your model helped someone" story for +2.
+- **Good deeds:** each released model does something good in public with a daily chance of `1 − exp(−√(millions served) × alignment/100 × 0.04)` (`helpfulChance`). Small ones are +0.5 or +1; smarter models can do bigger ones (+2 from intelligence 20, +3 from 35, +4 from 60, +5 from 100). Only +2 and up make the news.
 - **Image campaign:** `+0.4 × power × push` a day for 30 days, so about +12 over the month for a typical one, up to about +35 for a lucky one with a big PR team. It also lowers scrutiny.
-- **Incidents:** a released model misbehaves with a daily chance of `1 − exp(−√(millions served) × (1 − alignment/100)² × 0.09)` (×3 if it's secretly misaligned). Each costs 0.5 to several points of approval (doubled for a misaligned model), and the worse ones also count as harm (see scrutiny).
+- **Incidents:** a released model misbehaves with a daily chance of `1 − exp(−√(millions served) × (1 − alignment/100)² × 0.05)` (×3 if it's secretly misaligned). Each costs 0.5 to 10 points of approval (doubled for a misaligned model), and the worse ones also count as harm (see scrutiny). Only incidents that cost 3 or more, or cause harm, make the news.
+- Every incident and good deed is kept (`GameState.publicLog`, the last 300) and listed by the info button next to Approval.
 - Hype campaigns −0.05 × power a day. Getting caught smearing a rival −8, caught spying −6, losing a lawsuit −3, a leak about tipping off the government −5. Some talent raise it when they join.
 
 ## Government scrutiny (0 to 100)

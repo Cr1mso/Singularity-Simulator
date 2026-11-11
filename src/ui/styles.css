@@ -1062,3 +1062,15 @@ html[data-skin="contrast"] {
 .iq-tip.to-right { left: 0; transform: none; }
 .iq-mark:hover .iq-tip, .iq-mark:focus-visible .iq-tip, .iq-beyond:hover .iq-tip, .iq-beyond:focus-visible .iq-tip { display: flex; }
 .tbl th.nowrap { white-space: nowrap; }
+
+/* Approval → your models in public */
+.public-record { max-width: 640px; }
+.record-tabs { display: flex; gap: 14px; margin: 10px 0 6px; }
+.record-tabs .active { color: var(--text); text-decoration: underline; }
+.record-list { list-style: none; margin: 0; padding: 0; max-height: 55vh; overflow-y: auto; }
+.record-list li { display: grid; grid-template-columns: 7.5em 1fr auto; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.1)); }
+.record-list li.incident { }
+.record-delta { font-variant-numeric: tabular-nums; font-weight: 600; }
+.record-delta.good { color: var(--good, #2e7d32); }
+.record-delta.bad { color: var(--bad, #b3261e); }
+@media (max-width: 560px) { .record-list li { grid-template-columns: 1fr auto; } .record-date { grid-column: 1 / -1; } }

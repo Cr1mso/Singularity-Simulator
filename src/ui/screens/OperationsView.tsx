@@ -1,5 +1,6 @@
 import type React from "react";
 import { TalentSlot } from "../components/TalentSlot";
+import { ApprovalStat } from "../components/PublicRecord";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
 import { FoundCompanySection, InvestorsSection } from "./FundingView";
@@ -175,6 +176,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
             <dd>{best ? iqText(best.score) : "None"}</dd>
           </div>
           <div><dt>Released</dt><dd>{released ? `${released} ${released === 1 ? "model" : "models"}` : "None"}</dd></div>
+          <ApprovalStat game={game} id="models-approval-info" />
         </dl>
         <div className="btn-row">
           <button id="models-info" className="hq-btn ghost small-btn" onClick={onOpenModels}>Every public model</button>
@@ -626,10 +628,7 @@ function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
           <dt>Hype</dt>
           <dd>{Math.round(game.hype)}</dd>
         </div>
-        <div title="How much the public likes you. 50% is average. Higher means fewer government checks, more talent wanting to join, easier poaching and better prices from investors. Lower means rivals find your people easier to lure away.">
-          <dt>Approval</dt>
-          <dd className={game.approval < 35 ? "bad" : game.approval >= 60 ? "good" : undefined}>{Math.round(game.approval)}%</dd>
-        </div>
+        <ApprovalStat game={game} id="approval-info" />
         <div title="How closely the government is watching you, 0 to 100. Low approval raises it.">
           <dt>Scrutiny</dt>
           <dd>{Math.round(game.scrutiny)}</dd>

@@ -57,6 +57,7 @@ import {
   CHURN_RATE,
   type PriceTier,
   INCIDENT_RATE,
+  HELPFUL_RATE,
   STARTING_POOL,
   POOL_STEP,
   MAX_POOL,
@@ -475,7 +476,7 @@ function investigationDay(state: GameState, next: GameState, date: string): void
       return;
     }
     next.investigation = { ...inv, trial: t, closed: "acquitted" };
-    next.approval = clampPct(next.approval - 5);
+    next.approval = moveApproval(next.approval, -5);
     next.news = addNews(next, `Not guilty. The jury couldn't be sure ${state.founderName} took the university's GPUs. It's over.`);
     return;
   }
@@ -491,7 +492,7 @@ function investigationDay(state: GameState, next: GameState, date: string): void
   // charged: it goes to trial
   next.investigation = { ...inv, progress, noted, trial: { daysLeft: TRIAL_DAYS, evidence: Math.max(30, 85 - 10 * inv.trails), lawyer: -1 } };
   next.hype = Math.max(0, next.hype - 10);
-  next.approval = clampPct(next.approval - 15);
+  next.approval = moveApproval(next.approval, -15);
   const took = [state.stoleGpus ? `${UNI_GPUS} graphics processors and a server rack` : "", state.tookUniData ? `${UNI_DATA_TB} terabytes of research data` : ""].filter(Boolean).join(" and ");
   const paragraphs = [
     `Re: Commonwealth v. ${state.founderName}`,
@@ -779,7 +780,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 34;
+export const SAVE_VERSION = 35;
 
 export type AiField = Field;
 
@@ -820,6 +821,7 @@ export interface GameState {
   elites: string[]; // hired executive ids
   positions: Record<string, string | null>; // executive id -> leadership title
   eliteTask: Record<string, TaskId | null>; // executive id -> the one task they work on
+  publicLog: PublicEvent[]; // newest first: every incident and good deed of your released models (Approval's info button)
   eliteLoans: Record<string, { from: TaskId | null; to: TaskId }>; // talent lent to an operation from a window: what they go back to when it's done
   eliteXp: Record<string, Partial<Record<Aspect, number>>>; // executive id -> aspect experience
   candidates: Candidate[]; // people your recruiters have found
@@ -889,6 +891,36 @@ function yearsBetween(from: string, to: string): number {
 /** Keep a 0–100 value (approval) in range. */
 function clampPct(x: number): number {
   return Math.max(0, Math.min(100, x));
+}
+
+/** Something your models did in public, good or bad. */
+export interface PublicEvent {
+  date: string;
+  model: string;
+  text: string;
+  approval: number; // how much approval actually moved
+  kind: "incident" | "helpful";
+}
+
+/** How easily approval moves further from 50: freely near the middle, barely past 30 or 70. */
+export function approvalResistance(approval: number): number {
+  return 1 / (1 + (Math.abs(approval - 50) / 15) ** 4);
+}
+
+/**
+ * Change approval by delta. Moves back towards 50 apply in full; moves away from it shrink the
+ * further out approval already is (approvalResistance), so 30 and 70 are hard to pass.
+ */
+export function moveApproval(approval: number, delta: number): number {
+  let a = approval;
+  let left = delta;
+  while (Math.abs(left) > 1e-9) {
+    const step = Math.sign(left) * Math.min(1, Math.abs(left));
+    const away = (a - 50) * step >= 0;
+    a = clampPct(a + step * (away ? approvalResistance(a) : 1));
+    left -= step;
+  }
+  return a;
 }
 
 /** Funding rounds (seed, Series A and on) are switched off for now: money comes from your models, with
@@ -1133,6 +1165,7 @@ export function createGame(
     positions,
     eliteTask,
     eliteLoans: {},
+    publicLog: [],
     eliteXp,
     candidates: [],
     // everything discovered before the start year, and the transformer for the team that invented it
@@ -2160,7 +2193,7 @@ export function hireElite(start: GameState, eliteId: string, free = false): Game
     eliteTask: { ...state.eliteTask, [eliteId]: bestTaskFor(eliteId) },
     eliteXp: { ...state.eliteXp, [eliteId]: initialXp(eliteId) },
     candidates: state.candidates.filter((c) => !(c.kind === "elite" && c.eliteId === eliteId)),
-    approval: clampPct(state.approval + (e.perk?.calmBonus ?? 0)),
+    approval: moveApproval(state.approval, (e.perk?.calmBonus ?? 0)),
     news: addNews(state, `${e.name} joined ${state.companyName}.`),
   };
 }
@@ -3016,9 +3049,9 @@ function campaignDay(state: GameState, next: GameState): void {
   for (const c of state.campaigns) {
     if (c.kind === "hype") {
       next.hype = Math.min(100, next.hype + push * c.power * 0.5 * levelPerks(state).hype);
-      next.approval = clampPct(next.approval - 0.05 * c.power);
+      next.approval = moveApproval(next.approval, -(0.05 * c.power));
     } else if (c.kind === "image") {
-      next.approval = clampPct(next.approval + push * c.power * 0.4);
+      next.approval = moveApproval(next.approval, push * c.power * 0.4);
       next.scrutiny = Math.max(0, next.scrutiny - push * 0.15);
     } else next.hype = Math.min(100, next.hype + 0.1 * c.power);
   }
@@ -3081,7 +3114,7 @@ function smearRivalNow(state: GameState, rivalId: string): GameState {
   if (caught >= smearCaughtChance(state)) return out;
   return {
     ...out,
-    approval: clampPct(state.approval - 8),
+    approval: moveApproval(state.approval, -8),
     hype: Math.max(0, state.hype - 3),
     rivalGrudge: grudge(state, rivalId),
     news: addNews(out, `Reporters traced the stories about ${rival.name} back to ${state.companyName}. Approval −8, and ${rival.name} is out for revenge.`),
@@ -3233,7 +3266,7 @@ export function whyNotRecon(state: GameState, rivalId: string): string | null {
 }
 
 function spyCaught(state: GameState, rivalName: string): Partial<GameState> {
-  const next = { ...state, approval: clampPct(state.approval - 6), news: addNews(state, `Your people were caught spying on ${rivalName}. It's in every paper. Approval −6.`) };
+  const next = { ...state, approval: moveApproval(state.approval, -6), news: addNews(state, `Your people were caught spying on ${rivalName}. It's in every paper. Approval −6.`) };
   return { approval: next.approval, news: next.news, ...harm(next, 8) };
 }
 
@@ -3309,7 +3342,7 @@ function spyMonth(state: GameState): Partial<GameState> {
     const rival = RIVALS.find((r) => r.id === a.rival);
     if (!rival) continue;
     if (roll() < agentCatchChance(state)) {
-      approval = clampPct(approval - 6);
+      approval = moveApproval(approval, -6);
       caseHits += 8;
       say(`${rival.name} caught your agent and went to the press. Approval −6.`);
       continue;
@@ -3945,14 +3978,26 @@ const INCIDENTS = [
   { minScore: fromIq(100), hit: 10, harm: 20, text: "{model} tried to copy itself to an outside server during a task. The story is everywhere." },
 ];
 
-/** Good things your models do in public. Every one raises approval a little. */
+/** Good things your models do in public. Bigger models do bigger good; only the big ones make the news. */
 const HELPFUL = [
-  "{model} spotted a rare cancer that three doctors missed. The patient's post about it went viral.",
-  "Teachers are using {model} to tutor kids who were falling behind, and test scores are up.",
-  "{model} helped a small town's water plant find a leak that had been poisoning the supply.",
-  "A farmer used {model} to save a harvest from a blight. The video has ten million views.",
-  "{model} translated for rescue teams after an earthquake, around the clock.",
+  { minScore: 0, gain: 0.5, text: "A student thanked {model} for getting them through finals, and the post got a few thousand likes." },
+  { minScore: 0, gain: 0.5, text: "{model} helped a grandmother write her life story for her grandchildren." },
+  { minScore: 0, gain: 0.5, text: "A small bakery says {model} sorted out its taxes and saved it from a fine." },
+  { minScore: 0, gain: 1, text: "{model} translated for a family stuck at a foreign hospital, and the nurse's thank-you note went viral." },
+  { minScore: fromIq(10), gain: 1, text: "Teachers are using {model} to tutor kids who were falling behind, and test scores are up." },
+  { minScore: fromIq(10), gain: 1, text: "A farmer used {model} to save a harvest from a blight. The video has ten million views." },
+  { minScore: fromIq(20), gain: 2, text: "{model} spotted a rare cancer that three doctors missed. The patient's post about it went viral." },
+  { minScore: fromIq(20), gain: 2, text: "{model} helped a small town's water plant find a leak that had been poisoning the supply." },
+  { minScore: fromIq(35), gain: 3, text: "{model} translated for rescue teams after an earthquake, around the clock, and they credit it with lives saved." },
+  { minScore: fromIq(60), gain: 4, text: "Researchers using {model} found a new antibiotic that kills drug-resistant bacteria." },
+  { minScore: fromIq(100), gain: 5, text: "{model} worked out why a rare childhood disease happens, and a cure is already in trials." },
 ];
+
+/** Daily chance a released model does something good in public: grows with people served and alignment. */
+export function helpfulChance(state: GameState, m: Model): number {
+  if (!m.released || m.serving === 0) return 0;
+  return 1 - Math.exp(-Math.sqrt(modelServed(state, m) / 1e6) * (m.alignment / 100) * HELPFUL_RATE);
+}
 
 /** Change how many GPUs serve a released model. 0 takes it offline. */
 export function setServing(state: GameState, modelId: number, gpus: number): GameState {
@@ -4225,7 +4270,7 @@ export function siOp(state: GameState, op: SiOp): GameState {
   switch (op) {
     case "science": {
       const cash = Math.min(50e9, Math.round((20_000_000 * (iq / 150) ** 1.5) / 1e6) * 1e6);
-      return { ...base, cash: state.cash + cash, hype: Math.min(100, state.hype + 5), approval: clampPct(state.approval + 3), news: say(`${m.name} solved three problems science had given up on. The patents are worth ${fmtMoney(cash)}.`) };
+      return { ...base, cash: state.cash + cash, hype: Math.min(100, state.hype + 5), approval: moveApproval(state.approval, 3), news: say(`${m.name} solved three problems science had given up on. The patents are worth ${fmtMoney(cash)}.`) };
     }
     case "math": {
       const pts = Math.round(500 * (iq / 150));
@@ -4234,8 +4279,8 @@ export function siOp(state: GameState, op: SiOp): GameState {
       return { ...base, points, hype: Math.min(100, state.hype + 10), news: say(`${m.name} proved a theorem that stood for two hundred years, in an afternoon. +${pts.toLocaleString("en-US")} points in every skill.`) };
     }
     case "manipulate":
-      if (caught) return { ...base, approval: clampPct(state.approval - 20), ...harm({ ...base, approval: clampPct(state.approval - 20) }, 10, `Journalists traced a flood of fake accounts back to ${state.companyName}. Approval −20.`) };
-      return { ...base, approval: clampPct(state.approval + 20), hype: Math.min(100, state.hype + 15), news: say(`Public opinion about ${state.companyName} has turned warm, for no reason anyone can name. Approval +20, hype +15.`) };
+      if (caught) return { ...base, approval: moveApproval(state.approval, -20), ...harm({ ...base, approval: moveApproval(state.approval, -20) }, 10, `Journalists traced a flood of fake accounts back to ${state.companyName}. Approval −20.`) };
+      return { ...base, approval: moveApproval(state.approval, 20), hype: Math.min(100, state.hype + 15), news: say(`Public opinion about ${state.companyName} has turned warm, for no reason anyone can name. Approval +20, hype +15.`) };
     case "infiltrate":
       if (caught) return { ...base, ...harm(base, 25, `A federal audit found ${m.name} inside government systems.`) };
       return {
@@ -4245,7 +4290,7 @@ export function siOp(state: GameState, op: SiOp): GameState {
         news: say(`${m.name} is inside the agencies that watch you. Files have gone missing, and the people asking questions have been reassigned. Scrutiny −25.`),
       };
     case "sabotage": {
-      if (caught) return { ...base, approval: clampPct(state.approval - 10), ...harm({ ...base, approval: clampPct(state.approval - 10) }, 15, `${lead} traced an attack on its systems back to ${state.companyName}. Approval −10.`) };
+      if (caught) return { ...base, approval: moveApproval(state.approval, -10), ...harm({ ...base, approval: moveApproval(state.approval, -10) }, 15, `${lead} traced an attack on its systems back to ${state.companyName}. Approval −10.`) };
       const days = Math.min(30, Math.round(10 + iq / 200));
       return { ...base, race: { ...state.race, siDate: addDays(state.race.siDate, days) }, news: say(`${m.name} slipped poisoned code into ${lead}'s training runs. They've lost about ${days} days.`) };
     }
@@ -4304,7 +4349,7 @@ export function sueRival(state: GameState, rivalId: string): GameState {
   const [roll, seed] = rand(state.seed);
   const cost = lawsuitCost(state);
   const base = { ...state, seed, cash: state.cash - cost, readyOn: { ...state.readyOn, [`sue:${rivalId}`]: addDays(state.date, 180) } };
-  if (roll >= lawsuitChance(state)) return { ...base, approval: clampPct(state.approval - 3), news: addNews(state, `You lost your lawsuit against ${rival.name}. The judge called it "a competitor's tantrum." Approval −3.`) };
+  if (roll >= lawsuitChance(state)) return { ...base, approval: moveApproval(state.approval, -3), news: addNews(state, `You lost your lawsuit against ${rival.name}. The judge called it "a competitor's tantrum." Approval −3.`) };
   const days = Math.round(20 * algoSum(state, "lawsuitPower"));
   return {
     ...base,
@@ -4474,7 +4519,7 @@ export function tipGovernment(state: GameState, rivalId: string): GameState {
     race: lead ? { ...state.race, siDate: addDays(state.race.siDate, 60) } : state.race,
     news: addNews(state, `Federal agents raided ${rival.name} over a model it never disclosed. ${lead ? "Its work is frozen for about two months." : "Its reputation took a beating."}`),
   };
-  if (roll < 0.15) return { ...base, approval: clampPct(state.approval - 5), news: addNews(base, `It leaked that ${state.companyName} tipped off the government about ${rival.name}. Approval −5.`) };
+  if (roll < 0.15) return { ...base, approval: moveApproval(state.approval, -5), news: addNews(base, `It leaked that ${state.companyName} tipped off the government about ${rival.name}. Approval −5.`) };
   return base;
 }
 
@@ -4517,7 +4562,7 @@ function sabotageOpNow(state: GameState, rivalId: string, op: SabotageOp): GameS
   const base: GameState = { ...state, seed, cash: state.cash - sabotageCost(state, op), readyOn: { ...state.readyOn, [`sab:${rivalId}:${op}`]: addDays(state.date, def.cooldown) } };
   if (roll >= sabotageChance(state, rivalId, op)) {
     const heat = op === "weights" ? 12 : 8;
-    const hot = { ...base, approval: clampPct(state.approval - heat), rivalGrudge: grudge(state, rivalId) };
+    const hot = { ...base, approval: moveApproval(state.approval, -heat), rivalGrudge: grudge(state, rivalId) };
     return { ...hot, ...harm(hot, op === "weights" ? 25 : 10, `${rival.name} caught your people trying to ${def.verb}. Approval −${heat}.`) };
   }
   const power = algoSum(state, "sabotagePower");
@@ -4573,7 +4618,7 @@ function rivalSabotageMonth(state: GameState, next: GameState): void {
     next.data = next.data * 0.9;
     next.news = addNews(next, `${who} got into your storage and wiped a tenth of your training data.`);
   } else if (op === "smear") {
-    next.approval = clampPct(next.approval - 5);
+    next.approval = moveApproval(next.approval, -5);
     next.hype = Math.max(0, next.hype - 4);
     next.news = addNews(next, `${who} fed reporters a story about ${state.companyName}. Approval −5.`);
   } else if (op === "hack") {
@@ -4653,7 +4698,7 @@ function sabotage(state: GameState, roll: number): Partial<GameState> {
     return { data: state.data * 0.85, news: addNews(state, `${who}'s AI wiped part of your training data. 15% of it is gone.`) };
   }
   return {
-    approval: clampPct(state.approval - 10),
+    approval: moveApproval(state.approval, -10),
     hype: Math.max(0, state.hype - 8),
     news: addNews(state, `${who}'s AI flooded the internet with fake scandals about ${state.companyName}. Approval −10.`),
   };
@@ -4664,7 +4709,7 @@ function applyWorldEvent(state: GameState, ev: WorldEvent): Partial<GameState> {
   const out: Partial<GameState> = { eventsFired: [...state.eventsFired, ev.id] };
   out.cash = state.cash * (1 - (e.cashPct ?? 0)) - (e.cash ?? 0);
   out.data = state.data * (1 - (e.dataPct ?? 0));
-  out.approval = clampPct(state.approval + (e.approval ?? 0));
+  out.approval = moveApproval(state.approval, (e.approval ?? 0));
   out.hype = Math.max(0, Math.min(100, state.hype + (e.hype ?? 0)));
   out.scrutiny = Math.max(0, Math.min(100, state.scrutiny + (e.scrutiny ?? 0)));
   out.chipShock = state.chipShock * (e.chipShock ?? 1);
@@ -5038,7 +5083,8 @@ export function tick(state: GameState): GameState {
   next.revenueToday = profit;
   next.hype = Math.min(100, next.hype + Math.sqrt(served / 1e6) * 0.01);
 
-  // released models sometimes misbehave in public
+  // released models sometimes misbehave in public; every incident is logged, only serious ones make the news
+  const log: PublicEvent[] = [];
   for (const m of state.models) {
     const p = incidentChance(state, m);
     if (p <= 0) continue;
@@ -5046,31 +5092,40 @@ export function tick(state: GameState): GameState {
     [roll, next.seed] = rand(next.seed);
     if (roll >= p) continue;
     const options = INCIDENTS.filter((x) => x.minScore <= m.score);
-    const text = options[Math.floor((roll / p) * options.length) % options.length].text.replace("{model}", m.name);
     const inc = options[Math.floor((roll / p) * options.length) % options.length];
+    const text = inc.text.replace("{model}", m.name);
     const mult = m.misaligned ? 2 : 1;
     const c = Math.round(inc.hit * mult * levelPerks(state).incidentShield * 10) / 10;
-    next.approval = clampPct(next.approval - c);
+    const before = next.approval;
+    next.approval = moveApproval(next.approval, -c);
+    const moved = Math.round((next.approval - before) * 10) / 10;
     next.hype = Math.max(0, next.hype - c / 4);
     next.models = next.models.map((x) => (x.id === m.id ? { ...x, incidents: x.incidents + 1 } : x));
-    next.news = addNews(next, `Incident: ${text} Approval −${c}.`);
+    log.push({ date, model: m.name, text, approval: moved, kind: "incident" });
+    if (inc.harm || c >= 3) next.news = addNews(next, `Incident: ${text} Approval ${moved.toFixed(1)}.`);
     if (inc.harm) Object.assign(next, harm(next, inc.harm * mult));
   }
 
-  // released models do good in public too, and the public slowly forgets
-  let helpful = 0;
-  for (const m of state.models) if (m.released && m.serving > 0) helpful += Math.sqrt(modelServed(state, m) / 1e6) * (m.alignment / 100);
-  next.approval = clampPct(next.approval + (restingApproval(state) - next.approval) * 0.007 + helpful * 0.004);
-  if (date.endsWith("-15") && helpful > 0) {
-    let roll: number, pick: number;
+  // released models do good in public too: the more people they serve and the better aligned, the more often
+  for (const m of state.models) {
+    const p = helpfulChance(state, m);
+    if (p <= 0) continue;
+    let roll: number;
     [roll, next.seed] = rand(next.seed);
-    [pick, next.seed] = rand(next.seed);
-    const best = bestModel(state, true);
-    if (best && roll < Math.min(0.5, helpful * 0.05)) {
-      next.approval = clampPct(next.approval + 2);
-      next.news = addNews(next, `${HELPFUL[Math.floor(pick * HELPFUL.length)].replace("{model}", best.name)} Approval +2.`);
-    }
+    if (roll >= p) continue;
+    const options = HELPFUL.filter((x) => x.minScore <= m.score);
+    const good = options[Math.floor((roll / p) * options.length) % options.length];
+    const text = good.text.replace("{model}", m.name);
+    const before = next.approval;
+    next.approval = moveApproval(next.approval, good.gain);
+    const moved = Math.round((next.approval - before) * 10) / 10;
+    log.push({ date, model: m.name, text, approval: moved, kind: "helpful" });
+    if (good.gain >= 2) next.news = addNews(next, `${text} Approval +${moved.toFixed(1)}.`);
   }
+  if (log.length) next.publicLog = [...log, ...(next.publicLog ?? [])].slice(0, 300);
+
+  // and the public slowly forgets, both ways
+  next.approval = clampPct(next.approval + (restingApproval(state) - next.approval) * 0.007);
 
   // a foreign spy in your ranks: the bigger you are, the likelier, unless security is good
   if (date.endsWith("-01") && totalStaff(state) >= 20) {
@@ -5094,7 +5149,7 @@ export function tick(state: GameState): GameState {
     }
     next.data += r.data ?? 0;
     next.hype = Math.min(100, next.hype + (r.hype ?? 0));
-    next.approval = clampPct(next.approval + (r.calm ?? 0));
+    next.approval = moveApproval(next.approval, (r.calm ?? 0));
     if (r.elite) {
       const pool = elitePool(next);
       let pick: number;
