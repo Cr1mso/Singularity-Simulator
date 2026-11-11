@@ -2,6 +2,8 @@ import { RIVALS } from "../../content/rivals";
 import { TASK_BY_ID } from "../../content/tasks";
 import { AI_TASKS, setAiTask, iqText, marketModels, rentalCostPerDay, rentalEffort, rentModel, rentPricePerCopy, rivalModel, whyNotRent, type GameState } from "../../engine/game";
 import { money } from "../format";
+import { useState } from "react";
+import { IntelligenceScale } from "./IntelligenceScale";
 
 interface Props {
   game: GameState;
@@ -16,14 +18,18 @@ export function PublicModels({ game, update, onClose }: Props) {
   const rows = marketModels(game);
   const rental = game.rental;
   const step = (copies: number) => Math.max(1, Math.round(copies / 4));
+  const [scaleOpen, setScaleOpen] = useState(false);
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal money-panel" role="dialog" aria-modal="true" aria-labelledby="pm-title">
         <h2 id="pm-title">Public models</h2>
-        <p className="muted small">Every released model, smartest first. The average person is 100; superintelligence is 150. Users go mostly to the smartest models.</p>
+        {scaleOpen && <IntelligenceScale />}
         <table className="tbl market">
           <thead>
-            <tr><th>Model</th><th>Lab</th><th>Intelligence</th><th>Users a day</th><th /></tr>
+            <tr><th>Model</th><th>Lab</th><th>
+                Intelligence
+                <button id="iq-scale-info" className="info-btn" aria-expanded={scaleOpen} aria-label="The intelligence scale" onClick={() => setScaleOpen((o) => !o)}>i</button>
+              </th><th>Users a day</th><th /></tr>
           </thead>
           <tbody>
             {rows.map((row) => {
