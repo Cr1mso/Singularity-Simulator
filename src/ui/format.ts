@@ -10,14 +10,8 @@ export function money(n: number): string {
   return `${sign}$${a.toFixed(2)}`; // small change counts when you're broke
 }
 
-/** Compute as flops. One unit of compute is one 2017 GPU, 0.125 petaflops. */
-export function flops(units: number): string {
-  const pf = units * 0.125;
-  if (pf < 1) return `${Math.round(pf * 1000)} TFLOPS`;
-  if (pf < 1000) return `${pf < 10 ? pf.toFixed(1) : Math.round(pf).toLocaleString("en-US")} PFLOPS`;
-  if (pf < 1e6) return `${(pf / 1000).toFixed(pf < 1e4 ? 1 : 0)} EFLOPS`;
-  return `${(pf / 1e6).toFixed(1)} ZFLOPS`;
-}
+/** Compute as flops (one unit is a 2017 GPU, 0.125 petaflops); the engine uses the same wording in its messages. */
+export { flopsText as flops } from "../engine/game";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

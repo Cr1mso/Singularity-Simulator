@@ -28,7 +28,7 @@ export interface ModelSize {
   name: string;
   params: string; // parameter count, for display
   computeMult: number; // compute per TB relative to Small
-  minGpus: number;
+  minCompute: number; // least compute a training run needs, in units (one unit is a 2017 GPU, 0.125 PFLOPS)
   usersPerGpu: number;
   demandMult: number;
 }
@@ -37,11 +37,11 @@ export const MODEL_SIZES: ModelSize[] = [
   // Sizes follow real parameter counts. usersPerGpu: people one unit of compute (a 2017 GPU) can serve in a day.
   // demandMult: bigger models feel better to use. Compute per TB is close to real training runs
   // (a GPT-3-sized run on 1.2 TB is about 50,000 GPU-days; a GPT-4-sized one far more).
-  { id: "s", name: "Small", params: "100M", computeMult: 1, minGpus: 1, usersPerGpu: 100_000, demandMult: 0.6 },
-  { id: "m", name: "Medium", params: "1B", computeMult: 10, minGpus: 32, usersPerGpu: 20_000, demandMult: 0.8 },
-  { id: "l", name: "Large", params: "10B", computeMult: 100, minGpus: 512, usersPerGpu: 4_000, demandMult: 1 },
-  { id: "xl", name: "Huge", params: "100B", computeMult: 1_000, minGpus: 8_192, usersPerGpu: 800, demandMult: 1.15 },
-  { id: "xxl", name: "Giant", params: "1T", computeMult: 10_000, minGpus: 65_536, usersPerGpu: 120, demandMult: 1.3 },
+  { id: "s", name: "Small", params: "100M", computeMult: 1, minCompute: 1, usersPerGpu: 100_000, demandMult: 0.6 },
+  { id: "m", name: "Medium", params: "1B", computeMult: 10, minCompute: 32, usersPerGpu: 20_000, demandMult: 0.8 },
+  { id: "l", name: "Large", params: "10B", computeMult: 100, minCompute: 512, usersPerGpu: 4_000, demandMult: 1 },
+  { id: "xl", name: "Huge", params: "100B", computeMult: 1_000, minCompute: 8_192, usersPerGpu: 800, demandMult: 1.15 },
+  { id: "xxl", name: "Giant", params: "1T", computeMult: 10_000, minCompute: 65_536, usersPerGpu: 120, demandMult: 1.3 },
 ];
 
 export const GPU_DAYS_PER_TB = 40; // 2017-GPU-days to pass one TB (about 250 billion tokens) through a Small model once

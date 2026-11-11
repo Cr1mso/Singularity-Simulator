@@ -186,8 +186,8 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
                       role="radio"
                       aria-checked={m.id === size}
                       className={`seg-btn ${m.id === size ? "is-on" : ""}`}
-                      disabled={game.gpus < m.minGpus}
-                      title={`${m.params} parameters. Needs at least ${flops(m.minGpus)} of compute`}
+                      disabled={game.gpus < m.minCompute}
+                      title={`${m.params} parameters. Needs at least ${flops(m.minCompute)} of compute`}
                       onClick={() => setSize(m.id)}
                     >
                       {m.name} <span className="seg-sub">{m.params}</span>
@@ -417,7 +417,7 @@ function ResearchUse({ game, update }: Props) {
               );
             })}
           </ul>
-          <p className="muted small">{flops(free)} free. Power for these GPUs is billed monthly.</p>
+          <p className="muted small">{flops(free)} free. Power for this compute is billed monthly.</p>
           {ascend !== null && <span className="small good">Improving itself: ascends in about {ascend.toLocaleString()} days at this rate</span>}
           {on.score >= SUPERINTELLIGENCE && !game.algorithms.includes("rsi") && <span className="small warn">Learn Recursive self-improvement in Machine learning to let it improve itself.</span>}
           {game.algorithms.includes("rsi") && game.aiSplit.ml <= 0 && <span className="small warn">Give it compute on ML research to let it improve itself.</span>}

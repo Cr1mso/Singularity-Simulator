@@ -917,6 +917,15 @@ function rand(seed: number): [number, number] {
   return [((t ^ (t >>> 14)) >>> 0) / 4294967296, (seed + 0x6d2b79f5) | 0];
 }
 
+/** Compute as flops. One unit of compute is one 2017 GPU, 0.125 petaflops. */
+export function flopsText(units: number): string {
+  const pf = units * 0.125;
+  if (pf < 1) return `${Math.round(pf * 1000)} TFLOPS`;
+  if (pf < 1000) return `${pf < 10 ? pf.toFixed(1) : Math.round(pf).toLocaleString("en-US")} PFLOPS`;
+  if (pf < 1e6) return `${(pf / 1000).toFixed(pf < 1e4 ? 1 : 0)} EFLOPS`;
+  return `${(pf / 1e6).toFixed(1)} ZFLOPS`;
+}
+
 /** Intelligence on the IQ scale, as text: "7.4", "112", "25,000". */
 export function iqText(raw: number): string {
   const iq = toIq(raw);
@@ -1924,7 +1933,7 @@ export function whyNotDeploy(state: GameState, modelId: number): string | null {
   const m = state.models.find((x) => x.id === modelId);
   if (!m) return "No such model.";
   if (state.deployedModelId === modelId) return "Already working for you.";
-  if (freeGpus(state) + state.researchGpus < 1) return "No free GPUs to run it on.";
+  if (freeGpus(state) + state.researchGpus < 1) return "No free compute to run it on.";
   return null;
 }
 
@@ -2624,8 +2633,8 @@ export function whyNotTrain(state: GameState, plan: TrainingPlan): string | null
   const size = sizeOf(plan.size);
   if (state.training) return "A training run is already in progress.";
   if (effort(state).training <= 0) return "Put someone on model training first.";
-  if (plan.gpus < 1 || plan.gpus > freeGpus(state)) return "You don't have that many free GPUs. Some may be serving released models.";
-  if (plan.gpus < size.minGpus) return `A ${size.name} model needs at least ${size.minGpus.toLocaleString()} GPUs.`;
+  if (plan.gpus < 1 || plan.gpus > freeGpus(state)) return "You don't have that much free compute. Some may be serving released models.";
+  if (plan.gpus < size.minCompute) return `A ${size.name.toLowerCase()} model needs at least ${flopsText(size.minCompute)} of compute.`;
   if (plan.data <= 0 || plan.data > state.data + 1e-9) return "You don't have that much data.";
   if (plan.passes < 1 || plan.passes > MAX_PASSES) return `Between 1 and ${MAX_PASSES} passes.`;
   if (plan.algorithms.some((id) => !state.algorithms.includes(id))) return "You haven't discovered one of those algorithms.";
@@ -2653,7 +2662,7 @@ export function startTraining(state: GameState, plan: TrainingPlan): GameState {
       teamEffort: 0,
       kind: "pre",
     },
-    news: addNews(state, `Training run ${name} started: a ${sizeOf(plan.size).name.toLowerCase()} model on ${plan.gpus} GPUs, about ${days} days.`),
+    news: addNews(state, `Training run ${name} started: a ${sizeOf(plan.size).name.toLowerCase()} model on ${flopsText(plan.gpus)}, about ${days} days.`),
   };
 }
 
@@ -2696,7 +2705,7 @@ export function whyNotPostTrain(state: GameState, modelId: number, plan: PostPla
   if (plan.methods.some((id) => m.post.includes(id))) return "It has already been trained with one of those methods.";
   if (state.training) return "Wait for the current training run to finish.";
   if (effort(state).training <= 0) return "Put someone on model training first.";
-  if (plan.gpus < 1 || plan.gpus > freeGpus(state)) return "Not enough free GPUs.";
+  if (plan.gpus < 1 || plan.gpus > freeGpus(state)) return "Not enough free compute.";
   if (plan.methods.some((id) => !postMethods(state).includes(id))) return "You haven't discovered one of those methods.";
   if (state.cash < postCost(state, m, plan)) return "Not enough cash for the power bill.";
   return null;
@@ -2780,7 +2789,7 @@ export function whyNotProtocol(state: GameState, modelId: number, p: Protocol, g
   if (m.stage === "base") return "Post-train it first.";
   if (p === "quant" && m.quantized) return "It's already quantized.";
   if (p === "distill" && (!size || !distillSizes(m).includes(size))) return distillSizes(m).length ? "Pick a smaller size for the student." : "It's already as small as models get.";
-  if (gpus < 1 || gpus > freeGpus(state)) return "Not enough free GPUs.";
+  if (gpus < 1 || gpus > freeGpus(state)) return "Not enough free compute.";
   if (state.cash < protocolCost(state, m, p, size)) return "Not enough cash for the power bill.";
   return null;
 }
@@ -3870,8 +3879,8 @@ export function whyNotRelease(state: GameState, modelId: number, gpus: number): 
   const m = state.models.find((x) => x.id === modelId);
   if (!m) return "No such model.";
   if (m.released) return "Already released.";
-  if (gpus < 1) return "Set aside at least one GPU to serve it.";
-  if (gpus > freeGpus(state)) return "Not enough free GPUs.";
+  if (gpus < 1) return "Set aside some compute to serve it.";
+  if (gpus > freeGpus(state)) return "Not enough free compute.";
   return null;
 }
 
