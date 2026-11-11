@@ -29,7 +29,7 @@ interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
   goTo: (tab: Tab) => void;
-  onOpenModels: () => void; // every public model, yours and your rivals'
+  onOpenModels: () => void; // every known model, yours and your rivals'
   onClose: () => void;
 }
 
@@ -70,7 +70,7 @@ export function MoneyPanel({ game, update, goTo, onOpenModels, onClose }: Props)
                   <div className="money-row">
                     <span>
                       <strong>{m.name}</strong>
-                      <button className="info-btn" aria-label={`${m.name} against every public model`} onClick={onOpenModels}>i</button>
+                      <button className="info-btn" aria-label={`${m.name} against every known model`} onClick={onOpenModels}>i</button>
                     </span>
                     <span className="money-earned" tabIndex={0}>
                       <span className="mono good">+{money(modelRevenue(game, m) * 30)}</span>

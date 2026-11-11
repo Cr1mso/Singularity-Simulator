@@ -1044,7 +1044,7 @@ html[data-skin="contrast"] {
 .money-tip { display: none; position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 2; width: max-content; max-width: min(26rem, 80vw); padding: 6px 10px; background: var(--panel); border: 1px solid var(--brass-dim); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); font-size: 13px; color: var(--text); white-space: normal; pointer-events: none; }
 .money-earned:hover .money-tip, .money-earned:focus-visible .money-tip { display: block; }
 
-/* Intelligence scale (Public models → info next to Intelligence) */
+/* Intelligence scale (Known models → info next to Intelligence) */
 .iq-scale { display: flex; flex-direction: column; gap: 4px; padding: 8px 4px 4px; }
 .iq-track { position: relative; height: 64px; margin: 0 44px 0 10px; }
 .iq-line { position: absolute; left: 0; right: 0; top: 32px; height: 2px; background: var(--muted); }
@@ -1074,3 +1074,13 @@ html[data-skin="contrast"] {
 .record-delta.good { color: var(--good, #2e7d32); }
 .record-delta.bad { color: var(--bad, #b3261e); }
 @media (max-width: 560px) { .record-list li { grid-template-columns: 1fr auto; } .record-date { grid-column: 1 / -1; } }
+
+/* Envy Solutions' campus on the map, and leader lines for labels pushed out of a crowd */
+.marker-fab rect, .marker-fab path { stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
+.marker-fab .fab-hall { fill: var(--marker, var(--muted)); }
+.marker-fab .fab-office { fill: var(--label-bg); }
+.marker-fab .fab-roof { fill: none; }
+.marker-fab .fab-chip { fill: var(--ink); stroke: none; }
+.marker-fab .fab-pins, .marker-fab .fab-windows { fill: none; stroke-width: 0.9; }
+.marker-leader { stroke: var(--marker, var(--muted)); stroke-width: 1; opacity: 0.8; }
+.known-tag { display: block; font-size: 11px; font-style: italic; opacity: 0.85; }

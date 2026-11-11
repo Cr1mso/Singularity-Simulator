@@ -1,7 +1,7 @@
 import { RIVALS } from "../../content/rivals";
 import { TASK_BY_ID } from "../../content/tasks";
-import { AI_TASKS, setAiTask, iqText, marketModels, rentalCostPerDay, rentalEffort, rentModel, rentPricePerCopy, rivalModel, whyNotRent, type GameState } from "../../engine/game";
-import { money } from "../format";
+import { AI_TASKS, setAiTask, iqText, knownModels, rentalCostPerDay, rentalEffort, rentModel, rentPricePerCopy, rivalModel, whyNotRent, type GameState } from "../../engine/game";
+import { longDate, money } from "../format";
 import { useState } from "react";
 import { IntelligenceScale } from "./IntelligenceScale";
 
@@ -13,16 +13,16 @@ interface Props {
 
 const fmtUsers = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : `${Math.round(n)}`);
 
-/** Every public model, yours and your rivals', and renting a rival's model as AI employees. */
+/** Every model you know of: public ones, your own unreleased ones and rivals' internal ones your spies have seen. Rent a rival's public model as AI employees here. */
 export function PublicModels({ game, update, onClose }: Props) {
-  const rows = marketModels(game);
+  const rows = knownModels(game);
   const rental = game.rental;
   const step = (copies: number) => Math.max(1, Math.round(copies / 4));
   const [scaleOpen, setScaleOpen] = useState(false);
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal money-panel" role="dialog" aria-modal="true" aria-labelledby="pm-title">
-        <h2 id="pm-title">Public models</h2>
+        <h2 id="pm-title">Known models</h2>
         {scaleOpen && <IntelligenceScale />}
         <table className="tbl market">
           <thead>
@@ -33,15 +33,19 @@ export function PublicModels({ game, update, onClose }: Props) {
           </thead>
           <tbody>
             {rows.map((row) => {
-              const rival = RIVALS.find((r) => r.id === row.key);
+              const rival = row.status === "public" ? RIVALS.find((r) => r.id === row.key) : undefined;
               const why = rival ? whyNotRent(game, rival.id) : null;
               const renting = rival && rental?.rivalId === rival.id;
               return (
                 <tr key={row.key} className={row.mine ? "is-mine" : ""}>
                   <td><span className="swatch" style={{ background: row.color || "var(--signal)" }} />{row.name}</td>
-                  <td className="muted small">{row.owner}</td>
+                  <td className="muted small">
+                    {row.owner}
+                    {row.status === "yours" && <span className="known-tag">unreleased</span>}
+                    {row.status === "spied" && <span className="known-tag" title="Your spies saw it inside their lab. It may be smarter by now.">seen by spies {longDate(row.seen!)}</span>}
+                  </td>
                   <td className="mono">{iqText(row.score)}</td>
-                  <td className="mono">{fmtUsers(row.users)}</td>
+                  <td className="mono">{row.status === "public" ? fmtUsers(row.users) : "—"}</td>
                   <td className="row-actions">
                     {rival && !renting && (
                       <button className="hq-btn ghost small-btn" disabled={!!why} title={why ?? `Run 10 copies as AI employees for ${money(10 * rentPricePerCopy(row.score))} a day, paid to ${row.owner}.`} onClick={() => update((g) => rentModel(g, rival.id, 10))}>

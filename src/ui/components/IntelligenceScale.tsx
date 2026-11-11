@@ -1,7 +1,7 @@
 import { CAPABILITIES } from "../../content/capabilities";
 import { RIVALS } from "../../content/rivals";
 
-// The intelligence scale behind the Public models table: 0 to 150 (AGI), then an arrow and an ellipsis for
+// The intelligence scale behind the Known models table: 0 to 150 (AGI), then an arrow and an ellipsis for
 // everything past it. Each marked point is a capability level; hover it to see what models at that level can
 // do, and which models (the game's fictional versions of real ones) sit there.
 

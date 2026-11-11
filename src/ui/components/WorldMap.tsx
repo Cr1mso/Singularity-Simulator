@@ -22,8 +22,48 @@ export interface Marker {
   label: string;
   kind: "player" | "rival" | "farm" | "place";
   labelBelow?: boolean; // label down and to the right, clear of neighbours above and to the left
+  icon?: "fab"; // drawn as a little campus instead of a dot
   color?: string;
   onClick?: () => void;
+}
+
+interface Box { x: number; y: number; w: number; h: number }
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * Where each label goes, in screen pixels from its marker: the usual spot if it's free, otherwise the
+ * first free spot nearby, stacking further down for crowded places like the Bay Area.
+ */
+function placeLabels(points: { m: Marker; x: number; y: number; w: number }[]): Map<string, { lx: number; ly: number }> {
+  // labels keep off every marker's own dot (and Envy's campus)
+  const placed: Box[] = points.map(({ m, x, y }) => (m.icon === "fab" ? { x: x - 19, y: y - 17, w: 38, h: 26 } : { x: x - 6, y: y - 6, w: 12, h: 12 }));
+  const out = new Map<string, { lx: number; ly: number }>();
+  const order = [...points].sort((a, b) => (a.m.kind === "player" ? -1 : b.m.kind === "player" ? 1 : 0));
+  for (const { m, x, y, w } of order) {
+    const left = -12 - w + 4;
+    const usual = m.kind === "player" ? { lx: 12, ly: -12 } : m.labelBelow ? { lx: 12, ly: 26 } : { lx: left, ly: 14 };
+    const tries = [usual, { lx: 12, ly: 14 }, { lx: left, ly: -8 }, { lx: 12, ly: -8 }];
+    for (let n = 1; n <= 6; n++) tries.push({ lx: left, ly: 14 + 23 * n }, { lx: 12, ly: 14 + 23 * n }, { lx: left, ly: -8 - 23 * n });
+    const box = (t: { lx: number; ly: number }): Box => ({ x: x + t.lx - 4, y: y + t.ly - 13, w, h: 20 });
+    const pick = tries.find((t) => !placed.some((b) => overlaps(b, box(t)))) ?? usual;
+    placed.push(box(pick));
+    out.set(m.id, pick);
+  }
+  return out;
+}
+
+/** A chip maker's campus: a fab hall, an office block and a chip on the roof. */
+function FabIcon() {
+  return (
+    <g className="marker-fab" transform="scale(1.7)">
+      <rect className="fab-hall" x={-11} y={-5} width={14} height={9} />
+      <rect className="fab-office" x={3} y={-10} width={8} height={14} />
+      <path className="fab-roof" d="M-11 -5 L-7.5 -9 L-4 -5 L-0.5 -9 L3 -5" />
+      <rect className="fab-chip" x={-6.5} y={-2.5} width={5} height={5} />
+      <path className="fab-pins" d="M-7.5 -1 h1 M-7.5 1 h1 M-1.5 -1 h1 M-1.5 1 h1" />
+      <path className="fab-windows" d="M5 -7 h4 M5 -4 h4 M5 -1 h4" />
+    </g>
+  );
 }
 
 export function WorldMap({ markers }: { markers: Marker[] }) {
@@ -90,6 +130,13 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
   }, [projection, size]);
 
   const k = transform.k;
+  const labels = useMemo(() => {
+    const pts = markers.flatMap((m) => {
+      const p = m.kind === "farm" ? null : projection([m.lon, m.lat]);
+      return p ? [{ m, x: p[0] * k + transform.x, y: p[1] * k + transform.y, w: m.label.length * 7.4 + 12 }] : [];
+    });
+    return placeLabels(pts);
+  }, [markers, projection, k, transform.x, transform.y]);
 
   return (
     <div className="map-wrap" ref={wrapRef}>
@@ -112,8 +159,9 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
             const p = projection([m.lon, m.lat]);
             if (!p) return null;
             const labelW = m.label.length * 7.4 + 12;
-            // labels for rivals sit to the left, so nearby HQs don't cover each other
-            const lx = m.kind === "player" || m.labelBelow ? 12 : -12 - labelW + 4;
+            // labels for rivals sit to the left; crowded ones move to the nearest free spot (placeLabels)
+            const { lx, ly } = labels.get(m.id) ?? { lx: 12, ly: 14 };
+            const far = Math.abs(ly) > 30 && !m.labelBelow;
             return (
               <g
                 key={m.id}
@@ -134,9 +182,10 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
                 ) : (
                   <>
                 {m.kind === "player" && <circle className="marker-pulse" r={14} />}
+                {far && <line className="marker-leader" x1={0} y1={0} x2={lx < 0 ? lx + labelW - 4 : lx - 4} y2={ly - 3} />}
                 <circle className="marker-hit" r={16} />
-                <circle className="marker-dot" r={m.kind === "player" ? 5 : 4.5} />
-                <g className="marker-label" transform={`translate(${lx},${m.labelBelow ? 26 : m.kind === "player" ? -12 : 14})`}>
+                {m.icon === "fab" ? <FabIcon /> : <circle className="marker-dot" r={m.kind === "player" ? 5 : 4.5} />}
+                <g className="marker-label" transform={`translate(${lx},${ly})`}>
                   <rect x={-4} y={-13} width={labelW} height={20} rx={2} />
                   <text x={2} y={2}>{m.label}</text>
                 </g>

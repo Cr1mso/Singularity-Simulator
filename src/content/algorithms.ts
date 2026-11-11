@@ -198,8 +198,8 @@ const BY_BRANCH: Record<string, Draft[]> = {
   ],
   compute: [
     { id: "frameworks", year: 2017, name: "Deep learning frameworks", researchMult: 1.5, description: "Good tools: experiments that took a week take a day." },
-    { id: "mixed", parent: "frameworks", family: "precision", year: 2017, name: "Mixed precision", computeEff: 1.5, description: "Half the bits, nearly the same answers." },
-    { id: "ddp", parent: "frameworks", year: 2018, name: "Distributed training", computeEff: 1.3, researchMult: 1.3, description: "Hundreds of GPUs on one run, without them tripping over each other." },
+    { id: "mixed", parent: "frameworks", family: "precision", year: 2017, name: "Mixed precision", computeEff: 1.2, description: "Half the bits, nearly the same answers." },
+    { id: "ddp", parent: "frameworks", year: 2018, name: "Distributed training", computeEff: 1.15, researchMult: 1.15, description: "Hundreds of GPUs on one run, without them tripping over each other." },
   ],
   kernels: [
     { id: "flash", requires: ["mixed"], family: "flash", year: 2022, name: "Fused attention kernels I", computeEff: 1.4, description: "Rewrite attention to stop wasting memory." },

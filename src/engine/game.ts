@@ -2985,9 +2985,9 @@ export const CAMPAIGN_DAYS = 30;
 export const HYPE_FADE = 0.008;
 
 export const CAMPAIGNS: Record<CampaignKind, { name: string; description: string }> = {
-  hype: { name: "Hype campaign", description: "Raises hype: more people try your models, and investors think you're worth more. Loud campaigns cost a little approval." },
-  image: { name: "Image campaign", description: "Raises approval: fewer government checks, more talent wants to join, and investors pay more. Calms scrutiny too." },
-  ad: { name: "Ad campaign", description: "Brings one released model more users for a month, and a little hype." },
+  hype: { name: "Hype campaign", description: "Raises hype. Every model's pull on users doubles with each 25 hype, and investors think you're worth more. Loud campaigns cost a little approval." },
+  image: { name: "Image campaign", description: "Raises approval. Every model's pull on users doubles with each 20 points of approval; you also get fewer government checks, more talent and better investor prices. Calms scrutiny too." },
+  ad: { name: "Ad campaign", description: "For a month, one released model pulls about two to three times as many users, who sign up twice as fast. A little hype too." },
 };
 
 export function campaignCost(state: GameState, kind: CampaignKind): number {
@@ -3002,7 +3002,7 @@ export function campaignPush(state: GameState): number {
 /** What a running ad campaign does for a model's demand: 1 when there's none. */
 export function adBoost(state: Pick<GameState, "campaigns">, modelId: number, push = 1): number {
   const c = state.campaigns.find((x) => x.kind === "ad" && x.modelId === modelId);
-  return c ? 1 + 0.3 * c.power * push : 1;
+  return c ? 1 + c.power * push : 1;
 }
 
 export function whyNotCampaign(state: GameState, kind: CampaignKind, modelId?: number): string | null {
@@ -3053,7 +3053,7 @@ function campaignDay(state: GameState, next: GameState): void {
     } else if (c.kind === "image") {
       next.approval = moveApproval(next.approval, push * c.power * 0.4);
       next.scrutiny = Math.max(0, next.scrutiny - push * 0.15);
-    } else next.hype = Math.min(100, next.hype + 0.1 * c.power);
+    } else next.hype = Math.min(100, next.hype + 0.2 * c.power);
   }
   next.campaigns = state.campaigns.filter((c) => c.daysLeft > 1).map((c) => ({ ...c, daysLeft: c.daysLeft - 1 }));
   if (next.campaigns.length === 0) Object.assign(next, returnLoans(next, "pr")); // the last campaign is over: PR talent lent to it go back
@@ -3786,9 +3786,19 @@ export function modelFeatures(m: Model): number {
   return sizeOf(m.size).demandMult * featureMult(m, "demandMult") * (m.stage === "base" ? 0.5 : 1); // a base model hasn't learned to be helpful
 }
 
-/** How much people like this product of yours: your hype, upgrades that make every model more wanted, and any ad campaign for it. */
+/** What hype does to every model's pull: ×1 at hype 30, doubling every 25 points (×0.57 at 10, ×4 at 80). */
+export function hypeTaste(hype: number): number {
+  return 2 ** ((hype - 30) / 25);
+}
+
+/** What approval does to every model's pull: ×1 at 50%, doubling every 20 points (×0.5 at 30%, ×2 at 70%). */
+export function approvalTaste(approval: number): number {
+  return 2 ** ((approval - 50) / 20);
+}
+
+/** How much people like this product of yours: your hype and approval, upgrades that make every model more wanted, and any ad campaign for it. */
 export function yourTaste(state: GameState, m: Model): number {
-  return (0.5 + state.hype / 100) * algoProduct(state, "demandAll") * adBoost(state, m.id, campaignPush(state));
+  return hypeTaste(state.hype) * approvalTaste(state.approval) * algoProduct(state, "demandAll") * adBoost(state, m.id, campaignPush(state));
 }
 
 /** A model's pull on users: intelligence^K × features × taste. Its share of the market is its pull over everyone's. */
@@ -3834,7 +3844,8 @@ export function modelUserGoal(state: GameState, m: Model): number {
 export function nextUsers(state: GameState, m: Model): number {
   const goal = modelUserGoal(state, m);
   const now = m.users ?? 0;
-  if (now < goal) return now + (goal - now) * ADOPT_RATE;
+  const ad = state.campaigns.some((c) => c.kind === "ad" && c.modelId === m.id) ? 2 : 1; // ads bring people in twice as fast
+  if (now < goal) return now + (goal - now) * Math.min(1, ADOPT_RATE * ad);
   return now - (now - goal) * CHURN_RATE * (1 - retention(m));
 }
 
@@ -3871,6 +3882,32 @@ export function marketModels(state: GameState): MarketModel[] {
     return { key: r.id, name: m.name, owner: r.name, score: m.score, users: (state.aiUsers * 1e6 * rivalPull(state, r)) / total, mine: false, color: r.color };
   });
   return [...mine, ...rivals].sort((a, b) => b.score - a.score);
+}
+
+/** A model you know about: public releases, your own unreleased ones, and rivals' internal ones your spies have seen. */
+export interface KnownModel extends MarketModel {
+  status: "public" | "yours" | "spied";
+  seen?: string; // when your spies saw it
+}
+
+export function knownModels(state: GameState): KnownModel[] {
+  const pub: KnownModel[] = marketModels(state).map((m) => ({ ...m, status: "public" }));
+  const yours: KnownModel[] = state.models
+    .filter((m) => !m.released)
+    .map((m) => ({ key: `me-${m.id}`, name: m.name, owner: state.companyName, score: m.score, users: 0, mine: true, color: "", status: "yours" }));
+  const spied: KnownModel[] = visibleRivals(state).flatMap((r) => {
+    const i = state.rivalIntel[r.id];
+    if (!i?.internalIq) return [];
+    const score = fromIq(i.internalIq);
+    if (score <= rivalModel(state, r).score) return []; // they've released something at least as good since
+    return [{ key: `spied-${r.id}`, name: "Internal model", owner: r.name, score, users: 0, mine: false, color: r.color, status: "spied", seen: i.date }];
+  });
+  return [...pub, ...yours, ...spied].sort((a, b) => b.score - a.score);
+}
+
+/** The smartest model you know of, anyone's: public, yours, or seen by your spies. */
+export function bestKnownModel(state: GameState): KnownModel | null {
+  return knownModels(state)[0] ?? null;
 }
 
 /** GPUs needed to serve all of a model's demand. */
@@ -4435,6 +4472,7 @@ function reconRivalNow(state: GameState, rivalId: string, target: ReconTarget): 
     if (rival.id === state.race.lead && state.date < state.race.siDate) lines.push(`Their plans aim for AGI around ${state.race.siDate.slice(0, 4)}.`);
     const moles = state.moles.filter((m) => m.rival === rivalId).length;
     lines.push(moles ? `They had ${moles === 1 ? "a spy" : `${moles} spies`} inside your lab. You've found and fired ${moles === 1 ? "them" : "all of them"}.` : "They don't seem to have anyone inside your lab.");
+    if (soon.score > now.score) intel.internalIq = toIq(soon.score);
     report = lines.join(" ");
     base.moles = state.moles.filter((m) => m.rival !== rivalId);
   } else if (target === "lab") {

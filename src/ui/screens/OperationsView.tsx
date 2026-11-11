@@ -97,6 +97,8 @@ import {
   RECRUIT_EVENT_COST,
   recruitEventChance,
   restingApproval,
+  hypeTaste,
+  approvalTaste,
   rivalRep,
   smearCaughtChance,
   smearCost,
@@ -115,7 +117,7 @@ import { ELITE_BY_ID } from "../../content/elites";
 interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
-  onOpenModels: () => void; // every public model, yours and your rivals'
+  onOpenModels: () => void; // every known model, yours and your rivals'
 }
 
 // Some sections come and go: events open them, and they leave once they're over.
@@ -178,7 +180,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
           <div><dt>Released</dt><dd>{released ? `${released} ${released === 1 ? "model" : "models"}` : "None"}</dd></div>
         </dl>
         <div className="btn-row">
-          <button id="models-info" className="hq-btn ghost small-btn" onClick={onOpenModels}>Every public model</button>
+          <button id="models-info" className="hq-btn ghost small-btn" onClick={onOpenModels}>Every known model</button>
         </div>
         <div className="op-row">
           <div className="op-action">
@@ -638,7 +640,8 @@ function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
         </div>
       </dl>
       <p className="muted small">
-        Hype brings new users and raises your valuation. Releasing a model clearly better than everyone else's builds it best. Approval drifts back toward{" "}
+        Hype and approval decide how many people pick your models over a rival's of the same intelligence: right now hype gives ×{hypeTaste(game.hype).toFixed(2)} and approval ×
+        {approvalTaste(game.approval).toFixed(2)}. Releasing a model clearly better than everyone else's builds hype best. Approval drifts back toward{" "}
         {Math.round(restingApproval(game))}% on its own.
       </p>
 

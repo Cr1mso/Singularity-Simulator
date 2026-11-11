@@ -9,7 +9,7 @@ import { playSfx } from "../audio";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { dismissPopup, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { dismissPopup, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
@@ -186,12 +186,12 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
     ...GOVERNMENTS.map(
       (g): Marker => ({ id: g.id, lon: g.seat.lon, lat: g.seat.lat, label: g.id === "us" ? "The Pentagon" : "Zhongnanhai", kind: "place", color: "#b0b8c4", onClick: () => setView({ kind: "place", id: g.id }) }),
     ),
+    // a little campus drawn under the Bay Area labs' dots (Santa Clara is right next to them); labels find free spots
+    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: ENVY.name, kind: "place", color: "#7bd389", labelBelow: true, icon: "fab", onClick: () => setView({ kind: "place", id: "envy" }) },
     { id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) },
     ...visibleRivals(game).map(
       (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),
     ),
-    // drawn last, label below: Santa Clara sits right next to the Bay Area labs
-    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: ENVY.name, kind: "place", color: "#7bd389", labelBelow: true, onClick: () => setView({ kind: "place", id: "envy" }) },
   ];
   const rival = view.kind === "rival" ? RIVAL_BY_ID[view.id] : null;
 
@@ -275,6 +275,18 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
             </dt>
             <dd className={monthlyNet(game) < 0 ? "bad" : monthlyNet(game) > 0 ? "good" : ""}>{monthlyNet(game) > 0 ? "+" : ""}{money(monthlyNet(game))}/mo</dd>
           </div>
+          {(() => {
+            const best = bestKnownModel(game);
+            return (
+              <div title={best ? `${best.name} (${best.owner}${best.status === "yours" ? ", unreleased" : best.status === "spied" ? ", seen by your spies" : ""}): the smartest model you know of.` : "No models yet."}>
+                <dt>
+                  Best known model
+                  <button id="known-info" className="info-btn" aria-label="Every known model" onClick={() => setModelsOpen(true)}>i</button>
+                </dt>
+                <dd>{best ? iqText(best.score) : "None"}</dd>
+              </div>
+            );
+          })()}
           <div title={`About ${Math.round(game.aiUsers * 1e6).toLocaleString("en-US")} people use AI.`}>
             <dt>% of population using AI</dt>
             <dd>{aiShareText(aiUseShare(game))}</dd>

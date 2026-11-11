@@ -10,14 +10,14 @@ Hype is how much people are talking about you. It starts at 10 in most starts.
 
 | Effect | Formula | At hype 0 | At 50 | At 100 |
 |---|---|---|---|---|
-| Pull of every released model (its "taste") | `0.5 + hype/100` | ×0.5 | ×1.0 | ×1.5 |
+| Pull of every released model (`hypeTaste`) | `2^((hype − 30)/25)`: ×1 at 30, doubling every 25 | ×0.44 | ×1.74 | ×6.96 |
 | Company valuation (what fundraising events sell 3% at) | `0.5 + hype/100` | ×0.5 | ×1.0 | ×1.5 |
 | Chance a fundraising event lands a check | `+hype/300` to a 15% base | +0 | +17 points | +33 points |
 | Chance of finding talent while recruiting (weekly) | `0.9 + hype/100 + (approval−50)/50`, at least 0.2 | ×0.9 | ×1.4 | ×1.9 |
 | Chance a poaching offer lands | `+hype/400` to a 20% base | +0 | +12.5 points | +25 points |
 | Chance a recruiting event finds talent | `+hype/400` to a 20% base | +0 | +12.5 points | +25 points |
 
-Taste is the big one: it multiplies the pull of every model you serve, so going from hype 10 to hype 60 wins about 50% more of the market (a bit less once you hold most of it).
+Pull is the big one: it multiplies the pull of every model you serve, so going from hype 10 to hype 60 makes your models 4 times as attractive against rivals. That's worth as much as about 74% more intelligence.
 
 ### How hype moves
 
@@ -26,7 +26,7 @@ Gains:
 - **Releasing a model.** If it's worse than the best rival model, +2 to +6 (more the closer it is). If it's better, `6 + 30 × (lead − 1)`, capped at 30, where lead is your model's intelligence divided by the best rival's. A model 20% smarter than anything out there gives +12; 80% smarter gives the full +30. Marketing upgrades with `hypeMult` multiply this.
 - **People on public relations:** +0.04 a day per point of PR effort (× `hypeMult`).
 - **Hype campaign:** `0.5 × power × push` a day for 30 days, where power is rolled at 0.5 to 1.5 and push is `1 + min(1, PR effort × 0.05)` plus Brand storytelling. A typical campaign adds about +15 to +30 over its month, and costs 0.05 × power approval a day.
-- **Ad campaign:** +0.1 × power a day (about +3 over the month).
+- **Ad campaign:** +0.2 × power a day (about +6 over the month).
 - **Serving users:** `√(millions of users served) × 0.01` a day. 100 million users give +0.1 a day.
 - Fundraising event that lands: +2. Big AGI feats: +5 to +20.
 
@@ -43,6 +43,7 @@ Approval is whether the public likes you.
 
 | Effect | Formula | At 30 | At 50 | At 70 |
 |---|---|---|---|---|
+| Pull of every released model (`approvalTaste`) | `2^((approval − 50)/20)`: ×1 at 50%, doubling every 20 points | ×0.5 | ×1.0 | ×2.0 |
 | How often the government checks on you (`approvalCheckMult`) | `1 + (50 − approval)/80`, between 0.3 and 2 | ×1.25 | ×1.0 | ×0.75 |
 | Scrutiny creeping up by itself | `+(40 − approval)/200` a day, only below 40 | +0.05/day (+1.5/month) | 0 | 0 |
 | Valuation and what investors pay (`approvalFactor`) | `0.5 + approval/100` | ×0.8 | ×1.0 | ×1.2 |
@@ -52,8 +53,6 @@ Approval is whether the public likes you.
 | Rivals poaching your talent (monthly, per person) | `1.5% × mood × (1.1 − loyalty/10)`, mood = `1 + (50 − approval)/25`, between 0.3 and 2.6 | ×1.8 | ×1.0 | ×0.3 (floor) |
 
 Below 20 approval, fundraising events are refused outright.
-
-Approval does **not** change how many users your models get. Hype does that.
 
 ### How approval moves
 
@@ -118,7 +117,7 @@ share = your model's pull ÷ the pull of every released model (yours and every r
 
 - Intelligence is the number you see (the average person is 100), so pull grows with the **2.5th power of intelligence**. A model 10% smarter than a rival's pulls about 1.27× as many users; 25% smarter, about 1.75×; twice as smart, about 5.7×. Features, hype and GPUs matter as much as a small lead.
 - **Features** = size × product features × 0.5 for a base model. Size: Small ×0.6, Medium ×0.8, Large ×1, Huge ×1.15, Giant ×1.3. Product features: Chat interface ×1.5, Agentic AI ×1.5, Computer use ×1.3, Long-term memory ×1.3, Long context ×1.2, Vision ×1.2, Tool use ×1.15, Voice ×1.1, Developer API ×1.05.
-- **Taste** (yours) = `(0.5 + hype/100) × demand upgrades × ad campaign`. An ad campaign on that model adds `0.3 × power × push`.
+- **Taste** (yours) = `hypeTaste × approvalTaste × demand upgrades × ad campaign`. An ad campaign on that model adds `power × push` (×2 to ×3 for a typical one), and while it runs, people sign up for that model twice as fast.
 - Rivals' pull grows as the race goes on (up to ×2.5). Your smears shrink it (down to ×0.3), and a sabotaged rival is at ×0.6 for a while.
 - Your own models compete with each other.
 
