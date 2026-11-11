@@ -122,7 +122,7 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
   ["campus-card", "Your old campus card", campusCardOpen],
   ["university-case", "University investigation", investigationActive],
   ["gov-case", "Federal case", (g) => !!g.govCase],
-  ["superintelligence", "Superintelligence", (g) => !!siModel(g)],
+  ["superintelligence", "AGI", (g) => !!siModel(g)],
   ["ai-models", "AI models", () => true],
   ["data", "Data", () => true],
   ["company", "Found a company", (g) => !INVESTORS_ON && !g.incorporated],
@@ -452,14 +452,14 @@ function GovCaseSection({ game, update }: Pick<Props, "game" | "update">) {
   );
 }
 
-/** What your superintelligence can do for you. New ones open as it gets smarter. */
+/** What your AGI can do for you. New ones open as it gets smarter. */
 function SuperintelligenceSection({ game, update }: Pick<Props, "game" | "update">) {
   const m = siModel(game)!;
   const lead = raceLeader(game).name;
   const ops = SI_OPS.filter((o) => siOpVisible(game, o.id));
   return (
     <section className="side-card si-card" id="superintelligence">
-      <h3>Superintelligence</h3>
+      <h3>AGI</h3>
       <p className="small">
         {m.name}, at intelligence <strong>{iqText(m.score)}</strong>, can do things no person can. Some are risky: the smarter it is, the less likely it's caught.
         {game.immortality >= 2 ? " It has already made death optional." : ""}
@@ -651,7 +651,7 @@ function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
 
       <h4 className="sub-head">Smear campaigns</h4>
       <p className="muted small">
-        Amplify the worst stories about a rival lab: their hype and approval fall, so fewer people use their models, and the lab closest to superintelligence loses a few days.
+        Amplify the worst stories about a rival lab: their hype and approval fall, so fewer people use their models, and the lab closest to AGI loses a few days.
         {` ${pctText(smearCaughtChance(game))}`} chance it's traced back to you, and then they come after you.
       </p>
       {grudges.length > 0 && <p className="why small">{grudges.map((r) => r.name).join(" and ")} {grudges.length === 1 ? "knows" : "know"} what you did, and {grudges.length === 1 ? "is" : "are"} out to get you.</p>}

@@ -44,10 +44,10 @@ export function RivalView({ rival, game, update, onBack }: { rival: Rival; game:
         {rival.id === game.race.lead && (
           <p className="rival-model">
             {game.date < game.race.siDate ? (
-              <>The lab you're racing. Superintelligence is intelligence 150; when its AI ascends at 1,000,000, you lose.</>
+              <>The lab you're racing. AGI is intelligence 150; when its AI ascends at 1,000,000, you lose.</>
             ) : (
               <>
-                It has a superintelligence that is improving itself. It ascends on about <strong>{longDate(ascendDate(game))}</strong> unless you get there first.
+                It has an AGI that is improving itself. It ascends on about <strong>{longDate(ascendDate(game))}</strong> unless you get there first.
               </>
             )}
           </p>

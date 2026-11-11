@@ -28,7 +28,7 @@ Gains:
 - **Hype campaign:** `0.5 × power × push` a day for 30 days, where power is rolled at 0.5 to 1.5 and push is `1 + min(1, PR effort × 0.05)` plus Brand storytelling. A typical campaign adds about +15 to +30 over its month, and costs 0.05 × power approval a day.
 - **Ad campaign:** +0.1 × power a day (about +3 over the month).
 - **Serving users:** `√(millions of users served) × 0.01` a day. 100 million users give +0.1 a day.
-- Fundraising event that lands: +2. Big superintelligence feats: +5 to +20.
+- Fundraising event that lands: +2. Big AGI feats: +5 to +20.
 
 Losses:
 
@@ -81,7 +81,7 @@ Scrutiny is how closely the government is watching you.
 - **Low approval:** below 40, +`(40 − approval)/200` a day.
 - **Fading:** −2 on the 1st of each month.
 - **Image campaign:** −0.15 × push a day while it runs (about −5 to −9 over the month).
-- An agent closing a case: −5. Superintelligence manipulation: −25.
+- An agent closing a case: −5. AGI manipulation: −25.
 
 ## How releasing models makes money
 
@@ -102,7 +102,7 @@ Money comes almost entirely from users of the models you release and serve. Each
 | 50 | Passes professional exams (OI-4) | 350M |
 | 65 | Solves hard problems | 700M |
 | 80 / 90 / 100 | Works on its own / Office work / Human level | 1.1B / 1.7B / 2.6B |
-| 120 / 150 | Makes discoveries / Superintelligence | 3.8B / 5.2B |
+| 120 / 150 | Makes discoveries / AGI | 3.8B / 5.2B |
 | 1,000 / 10,000 / 100,000 | beyond | 6.5B / 7.2B / 7.6B |
 
 Rivals release on their real dates until 2026, so without you this follows real usage. Release a better model early and the whole market grows early.
@@ -169,5 +169,5 @@ It's 2024 and the best released model is at 52, so 350 million people use AI. Yo
 
 - **Fundraising events** (Marketing): sell 3% of the company at its valuation. Valuation is the bigger of `$2.5M × (intelligence/6)^1.6` for your best released model and 12 years of today's revenue, at least $2M, times hype `(0.5 + hype/100)`, approval `(0.5 + approval/100)` and Finance upgrades. Chance it works: 15% + 1 point per fundraising effort + hype/300 + (approval − 50)/250, between 5% and 80%.
 - Interest on cash, once Finance upgrades with a yield are learned (paid monthly).
-- A superintelligence's science work (patents).
+- An AGI's science work (patents).
 - Funding rounds, the angel check and the IPO are switched off for now (`FUNDING_ROUNDS_ON`, `INVESTORS_ON`).

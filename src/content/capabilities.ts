@@ -102,9 +102,9 @@ export const CAPABILITIES: Capability[] = [
   {
     iq: 150,
     users: 5_200,
-    name: "Superintelligence",
+    name: "AGI",
     detail: "Smarter than the best human in every field, and able to improve its own design.",
-    headline: "Superintelligence: {company} crosses the line",
+    headline: "AGI: {company} crosses the line",
     reaction: "World leaders call emergency meetings and markets halt trading. Some celebrate. Many are afraid.",
   },
   {

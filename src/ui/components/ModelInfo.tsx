@@ -13,7 +13,7 @@ export function ModelInfo({ name, owner, score, onClose }: { name: string; owner
         <p className="eyebrow">{owner}</p>
         <h2 id="model-info-title">{name}</h2>
         <p className="muted">
-          Intelligence <strong className="mono">{iqText(score)}</strong>. An average person is 100 and superintelligence is 150.
+          Intelligence <strong className="mono">{iqText(score)}</strong>. An average person is 100 and AGI is 150.
         </p>
         <h4 className="sub-head">What it can do</h4>
         <ul className="cap-list">

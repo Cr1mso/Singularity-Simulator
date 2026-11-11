@@ -417,7 +417,7 @@ export function whyNotCaseOp(state: GameState, op: CaseOp): string | null {
   return readyText(state, `case:${op}`);
 }
 
-export function caseOp(state: GameState, op: CaseOp): GameState {
+function caseOpNow(state: GameState, op: CaseOp): GameState {
   if (whyNotCaseOp(state, op)) return state;
   const def = CASE_OPS[op];
   const who = eliteName(state, bestCovert(state)!);
@@ -598,7 +598,7 @@ export function whyNotReconAgent(state: GameState): string | null {
 }
 
 /** Find out whether the agent would take money, and how much. Get caught, and the case grows. */
-export function reconAgent(state: GameState): GameState {
+function reconAgentNow(state: GameState): GameState {
   if (whyNotReconAgent(state)) return state;
   const [roll, seed] = rand(state.seed);
   const who = eliteName(state, bestCovert(state)!);
@@ -623,7 +623,7 @@ export function whyNotBribe(state: GameState, amount: number): string | null {
 }
 
 /** Offer the agent money to drop the case. Too little, or the wrong agent, and the case grows. Too much, and it's just gone. */
-export function bribeAgent(state: GameState, amount: number): GameState {
+function bribeAgentNow(state: GameState, amount: number): GameState {
   if (whyNotBribe(state, amount)) return state;
   const c = state.govCase!;
   const [roll, seed] = rand(state.seed);
@@ -778,7 +778,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 33;
+export const SAVE_VERSION = 34;
 
 export type AiField = Field;
 
@@ -819,6 +819,7 @@ export interface GameState {
   elites: string[]; // hired executive ids
   positions: Record<string, string | null>; // executive id -> leadership title
   eliteTask: Record<string, TaskId | null>; // executive id -> the one task they work on
+  eliteLoans: Record<string, { from: TaskId | null; to: TaskId }>; // talent lent to an operation from a window: what they go back to when it's done
   eliteXp: Record<string, Partial<Record<Aspect, number>>>; // executive id -> aspect experience
   candidates: Candidate[]; // people your recruiters have found
   algorithms: string[]; // discovered algorithm ids, in order of discovery
@@ -1120,6 +1121,7 @@ export function createGame(
     elites: [...start.elites],
     positions,
     eliteTask,
+    eliteLoans: {},
     eliteXp,
     candidates: [],
     // everything discovered before the start year, and the transformer for the team that invented it
@@ -1692,7 +1694,50 @@ export function whyNotEliteTask(state: GameState, eliteId: string, task: TaskId)
 /** Put an executive on one task (taking them off whatever they were doing), or on nothing (null). */
 export function setEliteTask(state: GameState, eliteId: string, task: TaskId | null): GameState {
   if (task && whyNotEliteTask(state, eliteId, task)) return state;
-  return { ...state, eliteTask: { ...state.eliteTask, [eliteId]: task } };
+  const { [eliteId]: _done, ...eliteLoans } = state.eliteLoans ?? {}; // a manual change ends any loan
+  return { ...state, eliteTask: { ...state.eliteTask, [eliteId]: task }, eliteLoans };
+}
+
+// Talent put on work from a window that needs them (training, campaigns, events, covert operations, alignment
+// tests) is lent to it: once that operation is done, they go back to whatever they were doing before.
+
+/** Put talent on an operation's work for now; they go back to their old task when it's done. */
+export function lendElite(state: GameState, eliteId: string, task: TaskId): GameState {
+  const prev = state.eliteTask[eliteId] ?? null;
+  const old = state.eliteLoans?.[eliteId];
+  const next = setEliteTask(state, eliteId, task);
+  if (next === state) return state;
+  return { ...next, eliteLoans: { ...next.eliteLoans, [eliteId]: { from: old ? old.from : prev, to: task } } };
+}
+
+/** Take lent talent off an operation early: back to what they did before (or nothing, if they weren't lent). */
+export function returnElite(state: GameState, eliteId: string): GameState {
+  const loan = state.eliteLoans?.[eliteId];
+  return setEliteTask(state, eliteId, loan ? loan.from : null);
+}
+
+/** Everyone lent to this kind of work goes back to what they did before. */
+export function returnLoans(state: GameState, task: TaskId): GameState {
+  let out = state;
+  for (const [id, loan] of Object.entries(state.eliteLoans ?? {})) {
+    if (loan.to !== task) continue;
+    if (out.eliteTask[id] === task && out.elites.includes(id)) {
+      out = setEliteTask(out, id, loan.from);
+      if (out.eliteTask[id] !== loan.from) out = setEliteTask(out, id, null); // can't go back (say, the job is gone): free
+    } else {
+      const { [id]: _gone, ...rest } = out.eliteLoans;
+      out = { ...out, eliteLoans: rest };
+    }
+  }
+  return out;
+}
+
+/** Wraps an operation so that, when it goes ahead, talent lent to its kind of work goes back. */
+function returnsLoans<A extends unknown[]>(task: TaskId, fn: (state: GameState, ...args: A) => GameState) {
+  return (state: GameState, ...args: A): GameState => {
+    const out = fn(state, ...args);
+    return out === state ? state : returnLoans(out, task);
+  };
 }
 
 export { POSITIONS };
@@ -1915,7 +1960,7 @@ export function rentPricePerCopy(raw: number): number {
 export function whyNotRent(state: GameState, rivalId: string): string | null {
   const r = RIVAL_BY_ID[rivalId];
   if (!r || !rivalAppeared(state, r, state.date) || rivalModel(state, r).score <= 0) return "No such model on the market.";
-  if (rivalModel(state, r).score >= SUPERINTELLIGENCE) return `${r.name} isn't renting out its superintelligence.`;
+  if (rivalModel(state, r).score >= SUPERINTELLIGENCE) return `${r.name} isn't renting out its AGI.`;
   return null;
 }
 
@@ -2833,7 +2878,7 @@ export function whyNotTestAlignment(state: GameState, modelId: number): string |
   return null;
 }
 
-export function testAlignment(state: GameState, modelId: number): GameState {
+function testAlignmentNow(state: GameState, modelId: number): GameState {
   if (whyNotTestAlignment(state, modelId)) return state;
   const m = state.models.find((x) => x.id === modelId)!;
   let [noise, seed] = rand(state.seed);
@@ -2967,6 +3012,7 @@ function campaignDay(state: GameState, next: GameState): void {
     } else next.hype = Math.min(100, next.hype + 0.1 * c.power);
   }
   next.campaigns = state.campaigns.filter((c) => c.daysLeft > 1).map((c) => ({ ...c, daysLeft: c.daysLeft - 1 }));
+  if (next.campaigns.length === 0) Object.assign(next, returnLoans(next, "pr")); // the last campaign is over: PR talent lent to it go back
   for (const c of state.campaigns) if (c.daysLeft <= 1) next.news = addNews(next, `Your ${CAMPAIGNS[c.kind].name.toLowerCase()} has wrapped up.`);
 }
 
@@ -3003,7 +3049,7 @@ export function rivalRep(state: Pick<GameState, "rivalRep">, rivalId: string): R
   return state.rivalRep?.[rivalId] ?? { hype: 0, approval: 0 };
 }
 
-export function smearRival(state: GameState, rivalId: string): GameState {
+function smearRivalNow(state: GameState, rivalId: string): GameState {
   if (whyNotSmear(state, rivalId)) return state;
   const rival = RIVAL_BY_ID[rivalId];
   let [luck, seed] = rand(state.seed);
@@ -3049,7 +3095,7 @@ export function whyNotRecruitEvent(state: GameState): string | null {
 }
 
 /** A party for the best people in the field. Sometimes talent wants to talk afterwards. */
-export function hostRecruitEvent(state: GameState): GameState {
+function hostRecruitEventNow(state: GameState): GameState {
   if (whyNotRecruitEvent(state)) return state;
   let [roll, seed] = rand(state.seed);
   let pick: number;
@@ -3102,7 +3148,7 @@ export function whyNotFundEvent(state: GameState): string | null {
 }
 
 /** A night for investors. Sometimes they write a check on the spot. */
-export function hostFundEvent(state: GameState): GameState {
+function hostFundEventNow(state: GameState): GameState {
   if (whyNotFundEvent(state)) return state;
   const [roll, seed] = rand(state.seed);
   const out: GameState = { ...state, seed, cash: state.cash - fundEventCost(state), readyOn: { ...state.readyOn, fundEvent: addDays(state.date, 60) } };
@@ -3193,7 +3239,7 @@ export function sendRecon(state: GameState, rivalId: string): GameState {
     now.score > 0 ? `Their best public model is ${now.name}, at intelligence ${iqText(now.score)}.` : "They haven't released a model yet.",
     soon.score > now.score ? `Inside, they're testing something at about ${iqText(soon.score)}, likely out within a few months.` : "Nothing new looks close to release.",
   ];
-  if (rival.id === state.race.lead && state.date < state.race.siDate) lines.push(`Their plans aim for superintelligence around ${state.race.siDate.slice(0, 4)}.`);
+  if (rival.id === state.race.lead && state.date < state.race.siDate) lines.push(`Their plans aim for AGI around ${state.race.siDate.slice(0, 4)}.`);
   const moles = state.moles.filter((m) => m.rival === rivalId).length;
   if (moles) lines.push(`They had ${moles === 1 ? "a spy" : `${moles} spies`} inside your lab. You've found and fired ${moles === 1 ? "them" : "all of them"}.`);
   else lines.push("They don't seem to have anyone inside your lab.");
@@ -3214,7 +3260,7 @@ export function whyNotPlantAgent(state: GameState, rivalId: string): string | nu
 }
 
 /** Get one of your people hired at a rival lab. Each month they may smuggle out research, or get caught. */
-export function plantAgent(state: GameState, rivalId: string): GameState {
+function plantAgentNow(state: GameState, rivalId: string): GameState {
   if (whyNotPlantAgent(state, rivalId)) return state;
   const rival = RIVALS.find((r) => r.id === rivalId)!;
   const [roll, seed] = rand(state.seed);
@@ -3915,7 +3961,7 @@ export function currentOffer(state: GameState): Offer {
   if (!FUNDING_ROUNDS_ON) return angelOffer(state);
   const round = ROUNDS[state.fundingStage];
   if (state.isPublic || state.ipo) return { blocked: "You're going public now: new money comes from the stock market, not private rounds." };
-  if (!round) return { blocked: "You've raised every round. Investors are waiting for superintelligence." };
+  if (!round) return { blocked: "You've raised every round. Investors are waiting for AGI." };
   if (state.raising) return { blocked: `${ROUNDS[state.raising.round].name} is closing.` };
   const best = bestModel(state, true);
   const need = fromIq(round.minIq);
@@ -3973,7 +4019,7 @@ export function whyNotAcceptOffer(state: GameState): string | null {
   return null;
 }
 
-export function acceptOffer(state: GameState): GameState {
+function acceptOfferNow(state: GameState): GameState {
   const offer = currentOffer(state);
   if ("blocked" in offer || whyNotAcceptOffer(state)) return state;
   if (offer.round < 0) {
@@ -4105,7 +4151,7 @@ export const SI_OPS: SiOpDef[] = [
   { id: "math", name: "Prove famous theorems", minIq: 150, cooldown: 60, risk: 0, description: "Problems mathematicians have worked on for centuries. Hype, and skill points in everything." },
   { id: "manipulate", name: "Run a manipulation campaign", minIq: 150, cooldown: 45, risk: 0.3, description: "Millions of fake voices online, all saying nice things about you. Approval and hype rise." },
   { id: "infiltrate", name: "Infiltrate the government", minIq: 200, cooldown: 60, risk: 0.35, description: "Into the agencies watching you. Scrutiny falls, and so does any case against you." },
-  { id: "sabotage", name: "Sabotage {lead}", minIq: 200, cooldown: 60, risk: 0.3, description: "Quietly corrupt the leading lab's code and data. Their superintelligence comes later." },
+  { id: "sabotage", name: "Sabotage {lead}", minIq: 200, cooldown: 60, risk: 0.3, description: "Quietly corrupt the leading lab's code and data. Their AGI comes later." },
   { id: "chips", name: "Design its own chips", minIq: 1_000, cooldown: 90, risk: 0, description: "Chips faster than anything Envy makes, built in your own fab. New GPUs you install are faster." },
   { id: "consciousness", name: "Discover how consciousness works", minIq: 100_000, cooldown: 0, risk: 0, description: "What a mind is, and how it lives in a brain. The step before immortality." },
   { id: "uploading", name: "Engineer brain uploading", minIq: 500_000, cooldown: 0, risk: 0, description: "Copy a living mind into a machine, intact. Nobody would ever have to die." },
@@ -4145,7 +4191,7 @@ export function siOpVisible(state: GameState, op: SiOp): boolean {
 
 export function whyNotSiOp(state: GameState, op: SiOp): string | null {
   const m = siModel(state);
-  if (!m) return "You need a superintelligence.";
+  if (!m) return "You need an AGI (intelligence 150).";
   if (!siOpVisible(state, op)) return "It's done.";
   const need = siOpIq(state, op);
   if (toIq(m.score) < need) return `Needs a model at intelligence ${need.toLocaleString("en-US")}. ${m.name} is at ${iqText(m.score)}.`;
@@ -4233,8 +4279,8 @@ export function lawsuitChance(state: GameState): number {
 
 export function whyNotSue(state: GameState, rivalId: string): string | null {
   if (algoSum(state, "lawsuitPower") <= 0) return "Needs Patent portfolio from the Law skill.";
-  if (rivalId !== state.race.lead) return `Only worth it against the lab closest to superintelligence: ${leadRival(state).name}.`;
-  if (state.date >= state.race.siDate) return "They have a superintelligence. Courts can't stop it now.";
+  if (rivalId !== state.race.lead) return `Only worth it against the lab closest to AGI: ${leadRival(state).name}.`;
+  if (state.date >= state.race.siDate) return "They have AGI. Courts can't stop it now.";
   if (state.cash < lawsuitCost(state)) return "Not enough cash.";
   return readyText(state, `sue:${rivalId}`);
 }
@@ -4273,7 +4319,7 @@ export interface RivalIntel {
 export type ReconTarget = "plans" | "lab" | "datacenter" | "talent";
 
 export const RECON_TARGETS: Record<ReconTarget, { name: string; cost: number; description: string }> = {
-  plans: { name: "Their plans", cost: 250_000, description: "What they're about to release, when they expect superintelligence, and whether they have a spy in your lab." },
+  plans: { name: "Their plans", cost: 250_000, description: "What they're about to release, when they expect AGI, and whether they have a spy in your lab." },
   lab: { name: "Their research lab", cost: 300_000, description: "Who works there, and whether an internal model is doing their research, and how smart it is." },
   datacenter: { name: "Their data centers", cost: 200_000, description: "How much compute they really have." },
   talent: { name: "Their talent", cost: 150_000, description: "Who their stars are, whether they'd leave, and for how much." },
@@ -4313,7 +4359,7 @@ export function whyNotReconRival(state: GameState, rivalId: string, target: Reco
 }
 
 /** Send spies after one thing at a rival lab. */
-export function reconRival(state: GameState, rivalId: string, target: ReconTarget): GameState {
+function reconRivalNow(state: GameState, rivalId: string, target: ReconTarget): GameState {
   if (whyNotReconRival(state, rivalId, target)) return state;
   const rival = RIVAL_BY_ID[rivalId];
   const [roll, seed] = rand(state.seed);
@@ -4329,7 +4375,7 @@ export function reconRival(state: GameState, rivalId: string, target: ReconTarge
       now.score > 0 ? `Their best public model is ${now.name}, at intelligence ${iqText(now.score)}.` : "They haven't released a model yet.",
       soon.score > now.score ? `Inside, they're testing something at about ${iqText(soon.score)}, likely out within a few months.` : "Nothing new looks close to release.",
     ];
-    if (rival.id === state.race.lead && state.date < state.race.siDate) lines.push(`Their plans aim for superintelligence around ${state.race.siDate.slice(0, 4)}.`);
+    if (rival.id === state.race.lead && state.date < state.race.siDate) lines.push(`Their plans aim for AGI around ${state.race.siDate.slice(0, 4)}.`);
     const moles = state.moles.filter((m) => m.rival === rivalId).length;
     lines.push(moles ? `They had ${moles === 1 ? "a spy" : `${moles} spies`} inside your lab. You've found and fired ${moles === 1 ? "them" : "all of them"}.` : "They don't seem to have anyone inside your lab.");
     report = lines.join(" ");
@@ -4380,7 +4426,7 @@ export function whyNotPoachTalent(state: GameState, rivalId: string, eliteId: st
 }
 
 /** Make an offer to someone your spies found. Ivan says no most of the time, and you pay for the attempt either way. */
-export function poachTalent(state: GameState, rivalId: string, eliteId: string): GameState {
+function poachTalentNow(state: GameState, rivalId: string, eliteId: string): GameState {
   if (whyNotPoachTalent(state, rivalId, eliteId)) return state;
   const t = state.rivalIntel[rivalId]!.talent!.find((x) => x.id === eliteId)!;
   const rival = RIVAL_BY_ID[rivalId];
@@ -4444,14 +4490,14 @@ export function whyNotSabotage(state: GameState, rivalId: string, op: SabotageOp
   if (algoSum(state, "sabotagePower") <= 0) return "Needs Dirty tricks from the Reconnaissance skill.";
   const rival = RIVAL_BY_ID[rivalId];
   if (!rival || !visibleRivals(state).includes(rival)) return "That lab doesn't exist yet.";
-  if (SABOTAGE_OPS[op].leadOnly && rivalId !== state.race.lead) return `Only worth it against the lab closest to superintelligence: ${leadRival(state).name}.`;
+  if (SABOTAGE_OPS[op].leadOnly && rivalId !== state.race.lead) return `Only worth it against the lab closest to AGI: ${leadRival(state).name}.`;
   if (op === "weights" && rivalModel(state, rival).score <= 0) return "They haven't released a model.";
   if (!bestCovert(state)) return "Needs talent who can do covert work.";
   if (state.cash < sabotageCost(state, op)) return "Not enough cash.";
   return readyText(state, `sab:${rivalId}:${op}`);
 }
 
-export function sabotageOp(state: GameState, rivalId: string, op: SabotageOp): GameState {
+function sabotageOpNow(state: GameState, rivalId: string, op: SabotageOp): GameState {
   if (whyNotSabotage(state, rivalId, op)) return state;
   const rival = RIVAL_BY_ID[rivalId];
   const def = SABOTAGE_OPS[op];
@@ -4706,6 +4752,7 @@ export function tick(state: GameState): GameState {
     if (run.daysLeft > 0) next.training = run;
     else {
       next.training = null;
+      Object.assign(next, returnLoans(next, "training")); // talent lent to the run go back to what they did before
       if (run.protocol) finishProtocol(next, run);
       else {
       let roll: number, luck: number;
@@ -4760,7 +4807,7 @@ export function tick(state: GameState): GameState {
       const what = old ? `Post-training finished: ${model.name} now has intelligence ${iqText(model.score)}.` : `Training finished: ${model.name} is a base model with intelligence ${iqText(model.score)}. Post-train it before you release it.`;
       next.news = addNews(
         next,
-        model.score >= SUPERINTELLIGENCE ? `${model.name} is a superintelligence, at intelligence ${iqText(model.score)}. With Recursive self-improvement, put it to work on ML research and it will improve itself.` : what,
+        model.score >= SUPERINTELLIGENCE ? `${model.name} is an AGI, at intelligence ${iqText(model.score)}. With Recursive self-improvement, put it to work on ML research and it will improve itself.` : what,
       );
       }
     }
@@ -4908,7 +4955,7 @@ export function tick(state: GameState): GameState {
   // once the lead rival reaches superintelligence, its AI improves itself; when it ascends, you've lost
   const lead = leadRival(state);
   if (state.date < state.race.siDate && date >= state.race.siDate)
-    next.news = addNews(next, `${lead.name} has built a superintelligence. Its AI is now improving itself, and turning on rival labs.`);
+    next.news = addNews(next, `${lead.name} has built an AGI. Its AI is now improving itself, and turning on rival labs.`);
   if (date >= ascendDate(state)) {
     const text = `${lead.name}'s AI has ascended, reaching intelligence 1,000,000. The future belongs to it now, and ${state.companyName} didn't get there first.`;
     next.gameOver = { date, text, won: false };
@@ -5150,8 +5197,8 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: bo
     : { id: "seriesB", text: "Raise $10M from investors", hint: "Fundraising events sell 3% of the company at what hype and approval say it's worth.", reward: { gpus: 256 }, done: (s) => totalRaised(s) >= 10_000_000 },
   { id: "ipo", text: "Go public", hint: "IPO from Investors in Operations once you've ticked every box there.", reward: { hype: 10, calm: 5 }, done: (s) => s.isPublic },
   { id: "intel500", text: "Train a model as smart as an average person", hint: "Intelligence 100. You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(100)) },
-  { id: "si", text: "Build a superintelligence", hint: "Train a model with intelligence 150. Then put it to work on ML research and it will improve itself.", reward: { cash: 100_000_000 }, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE) },
-  { id: "win", text: "Ascend", hint: "Get an aligned superintelligence to improve itself to intelligence 1,000,000, before a rival lab's AI does.", reward: {}, done: (s) => s.models.some((m) => m.score >= ASCENSION && !m.misaligned) },
+  { id: "si", text: "Build an AGI", hint: "Train a model with intelligence 150. Then put it to work on ML research and it will improve itself.", reward: { cash: 100_000_000 }, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE) },
+  { id: "win", text: "Ascend", hint: "Get an aligned AGI to improve itself to intelligence 1,000,000, before a rival lab's AI does.", reward: {}, done: (s) => s.models.some((m) => m.score >= ASCENSION && !m.misaligned) },
 ];
 
 /** Every objective, in order, with whether it's done. */
@@ -5175,3 +5222,20 @@ function objectiveOpen(state: GameState, id: string): boolean {
 export function currentObjective(state: GameState): Objective | null {
   return objectives(state).find((o) => !o.complete) ?? null;
 }
+
+export const caseOp = returnsLoans("recon", caseOpNow);
+export const reconAgent = returnsLoans("recon", reconAgentNow);
+export const bribeAgent = returnsLoans("recon", bribeAgentNow);
+export const testAlignment = returnsLoans("alignment", testAlignmentNow);
+/** A smear is quick: PR talent lent to it goes back right away, unless a campaign still needs them. */
+export function smearRival(state: GameState, rivalId: string): GameState {
+  const out = smearRivalNow(state, rivalId);
+  return out === state || out.campaigns.length ? out : returnLoans(out, "pr");
+}
+export const hostRecruitEvent = returnsLoans("recruiting", hostRecruitEventNow);
+export const hostFundEvent = returnsLoans("fundraising", hostFundEventNow);
+export const plantAgent = returnsLoans("recon", plantAgentNow);
+export const acceptOffer = returnsLoans("fundraising", acceptOfferNow);
+export const reconRival = returnsLoans("recon", reconRivalNow);
+export const poachTalent = returnsLoans("recruiting", poachTalentNow);
+export const sabotageOp = returnsLoans("recon", sabotageOpNow);

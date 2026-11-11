@@ -14,10 +14,10 @@ export interface DifficultyDef {
 }
 
 export const DIFFICULTIES: DifficultyDef[] = [
-  { id: "easy", name: "Easy", from: "2027-09-01", to: "2027-12-31", ascendDays: 900, description: "The leading lab reaches superintelligence late in 2027, and takes about two and a half years to ascend." },
-  { id: "medium", name: "Medium", from: "2027-05-01", to: "2027-08-31", ascendDays: 540, description: "The leading lab reaches superintelligence in mid-2027, and takes about eighteen months to ascend." },
-  { id: "hard", name: "Hard", from: "2027-01-01", to: "2027-04-30", ascendDays: 365, description: "The leading lab reaches superintelligence early in 2027, and ascends a year later." },
-  { id: "extreme", name: "Extreme", from: "2026-09-01", to: "2026-12-31", ascendDays: 240, description: "The leading lab reaches superintelligence in late 2026, and ascends eight months later.", locked: true },
+  { id: "easy", name: "Easy", from: "2027-09-01", to: "2027-12-31", ascendDays: 900, description: "The leading lab reaches AGI late in 2027, and takes about two and a half years to ascend." },
+  { id: "medium", name: "Medium", from: "2027-05-01", to: "2027-08-31", ascendDays: 540, description: "The leading lab reaches AGI in mid-2027, and takes about eighteen months to ascend." },
+  { id: "hard", name: "Hard", from: "2027-01-01", to: "2027-04-30", ascendDays: 365, description: "The leading lab reaches AGI early in 2027, and ascends a year later." },
+  { id: "extreme", name: "Extreme", from: "2026-09-01", to: "2026-12-31", ascendDays: 240, description: "The leading lab reaches AGI in late 2026, and ascends eight months later.", locked: true },
 ];
 
 export const DIFFICULTY_BY_ID = Object.fromEntries(DIFFICULTIES.map((d) => [d.id, d])) as Record<DifficultyId, DifficultyDef>;
@@ -55,7 +55,7 @@ export const RACE_MILESTONES: { at: number; text: string }[] = [
   { at: 0.35, text: "{lab} says its model now matches an average person at almost any job done on a computer." },
   { at: 0.55, text: "{lab}'s AI makes its first scientific discovery on its own, a new antibiotic." },
   { at: 0.75, text: "{lab} reveals that its AI now runs most of its own AI research. Progress is speeding up." },
-  { at: 0.9, text: "Leaked memo: {lab} expects superintelligence within months." },
+  { at: 0.9, text: "Leaked memo: {lab} expects AGI within months." },
 ];
 
 /** Random news that moves the leading lab's timeline. Days are how far it moves (negative = sooner). */
