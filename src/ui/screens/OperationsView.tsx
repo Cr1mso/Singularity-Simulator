@@ -176,7 +176,6 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
             <dd>{best ? iqText(best.score) : "None"}</dd>
           </div>
           <div><dt>Released</dt><dd>{released ? `${released} ${released === 1 ? "model" : "models"}` : "None"}</dd></div>
-          <ApprovalStat game={game} id="models-approval-info" />
         </dl>
         <div className="btn-row">
           <button id="models-info" className="hq-btn ghost small-btn" onClick={onOpenModels}>Every public model</button>
