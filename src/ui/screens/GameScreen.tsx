@@ -150,8 +150,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
       if (settingsOpen || briefingOpen) return;
       if (e.key === "Escape") {
         if (debugOpen) setDebugOpen(false);
+        else if (modelsOpen) setModelsOpen(false); // it can sit in front of the Money window
         else if (moneyOpen) setMoneyOpen(false);
-        else if (modelsOpen) setModelsOpen(false);
         else setMenuOpen((m) => !m);
         return;
       }
@@ -443,8 +443,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current)} onClose={() => setDebugOpen(false)} />}
+      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onOpenModels={() => setModelsOpen(true)} onClose={() => setMoneyOpen(false)} />}
       {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
-      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onOpenModels={() => { setMoneyOpen(false); setModelsOpen(true); }} onClose={() => setMoneyOpen(false)} />}
     </main>
   );
 }
