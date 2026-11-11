@@ -110,11 +110,11 @@ Rivals release on their real dates until 2026, so without you this follows real 
 ### 2. Market share: pull
 
 ```
-pull = raw capability^K × features × taste      (K = 3)
+pull = intelligence^K × features × taste      (K = 2.5)
 share = your model's pull ÷ the pull of every released model (yours and every rival's)
 ```
 
-- Raw capability grows much faster than the intelligence number you see (intelligence ∝ raw^0.375), so pull grows with about the **8th power of intelligence**. A model 10% smarter than a rival's pulls about 2.1× as many users; 25% smarter, about 6×.
+- Intelligence is the number you see (the average person is 100), so pull grows with the **2.5th power of intelligence**. A model 10% smarter than a rival's pulls about 1.27× as many users; 25% smarter, about 1.75×; twice as smart, about 5.7×. Features, hype and GPUs matter as much as a small lead.
 - **Features** = size × product features × 0.5 for a base model. Size: Small ×0.6, Medium ×0.8, Large ×1, Huge ×1.15, Giant ×1.3. Product features: Chat interface ×1.5, Agentic AI ×1.5, Computer use ×1.3, Long-term memory ×1.3, Long context ×1.2, Vision ×1.2, Tool use ×1.15, Voice ×1.1, Developer API ×1.05.
 - **Taste** (yours) = `(0.5 + hype/100) × demand upgrades × ad campaign`. An ad campaign on that model adds `0.3 × power × push`.
 - Rivals' pull grows as the race goes on (up to ×2.5). Your smears shrink it (down to ×0.3), and a sabotaged rival is at ×0.6 for a while.

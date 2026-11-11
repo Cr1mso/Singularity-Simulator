@@ -3703,7 +3703,7 @@ export function yourTaste(state: GameState, m: Model): number {
 
 /** A model's pull on users: intelligence^K × features × taste. Its share of the market is its pull over everyone's. */
 export function modelPull(state: GameState, m: Model): number {
-  return m.score ** DEMAND_EXPONENT * modelFeatures(m) * yourTaste(state, m);
+  return toIq(m.score) ** DEMAND_EXPONENT * modelFeatures(m) * yourTaste(state, m);
 }
 
 /** Rival products gain features too as the race goes on. */
@@ -3711,7 +3711,7 @@ function rivalPull(state: GameState, r: Rival): number {
   const hit = (state.rivalHit?.[r.id] ?? "") > state.date ? 0.6 : 1;
   const rep = rivalRep(state, r.id); // your smears: less hype and approval, fewer users
   const smeared = Math.max(0.3, 1 + (rep.hype + rep.approval / 2) / 100);
-  return rivalModel(state, r).score ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared;
+  return toIq(rivalModel(state, r).score) ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared;
 }
 
 /** Everyone's pull together: your releases and every rival's best model. */

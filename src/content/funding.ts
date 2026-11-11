@@ -51,7 +51,7 @@ export const MAX_PASSES = 4; // how many times a run can go over its data
 export const INCIDENT_RATE = 0.09; // per square root of millions of users served, per day, at zero alignment
 
 // Serving released models.
-export const DEMAND_EXPONENT = 3; // K in pull = intelligence^K × features × taste: most users go to the smartest model
+export const DEMAND_EXPONENT = 2.5; // K in pull = intelligence^K × features × taste, on the intelligence scale players see (average person 100)
 
 /** What people pay, per user a day (free and paid users together), set by what a model can do. Highest tier first. */
 export interface PriceTier {
