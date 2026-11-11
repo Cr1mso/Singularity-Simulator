@@ -5,6 +5,8 @@ import {
   freeGpus,
   modelRevenue,
   modelServed,
+  priceTier,
+  revenuePerUser,
   monthlyCosts,
   monthlyNet,
   roleOf,
@@ -19,6 +21,10 @@ import {
 import { flops, money } from "../format";
 
 type Tab = "hq" | "ops";
+
+/** A month of use: every user uses a model each day, so a month is 30 days of use. */
+const USE_DAYS = 30;
+const cents = (n: number) => (n < 1 ? `${(n * 100).toFixed(n < 0.1 ? 2 : 1)}¢` : money(n));
 
 interface Props {
   game: GameState;
@@ -64,9 +70,25 @@ export function MoneyPanel({ game, update, goTo, onClose }: Props) {
                   <div className="money-row">
                     <span>
                       <strong>{m.name}</strong>
-                      <span className="muted small"> · {Math.round(modelServed(game, m)).toLocaleString()} users</span>
+                      <span className="muted small"> · {priceTier(m).name.toLowerCase()}</span>
                     </span>
                     <span className="mono good">+{money(modelRevenue(game, m) * 30)}</span>
+                  </div>
+                  <div className="money-row sub money-math">
+                    <span className="small">
+                      <span title="People using it each day, limited by the compute serving it">
+                        <strong className="mono">{Math.round(modelServed(game, m)).toLocaleString("en-US")}</strong> users
+                      </span>
+                      {" × "}
+                      <span title="Days of use a month: every user uses it daily">
+                        <strong className="mono">{USE_DAYS}</strong> days of use
+                      </span>
+                      {" × "}
+                      <span title="What one user pays for a day of use: the model's price tier times features that make money">
+                        <strong className="mono">{cents(revenuePerUser(game, m))}</strong> a day of use
+                      </span>
+                    </span>
+                    <span className="mono muted">= {money(modelServed(game, m) * USE_DAYS * revenuePerUser(game, m))}</span>
                   </div>
                   <div className="money-row sub">
                     <span className="muted small">Power for its serving compute</span>

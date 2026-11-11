@@ -267,12 +267,12 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               <dd className="bad">{game.bankruptDays} {game.bankruptDays === 1 ? "day" : "days"}</dd>
             </div>
           )}
-          <div title={`What your models earn in a month at today's rate. Monthly costs: ${money(monthlyCosts(game).total)}. After costs: ${money(monthlyNet(game))} a month.`}>
+          <div title={`Net per month at today's rate: your models earn ${money(game.revenueToday * 30)} after serving power, and monthly costs are ${money(monthlyCosts(game).total)}.`}>
             <dt>
-              Revenue
+              Net revenue
               <button id="money-info" className="info-btn" aria-label="Where the money comes from and goes" onClick={() => setMoneyOpen(true)}>i</button>
             </dt>
-            <dd>{money(game.revenueToday * 30)}/mo</dd>
+            <dd className={monthlyNet(game) < 0 ? "bad" : monthlyNet(game) > 0 ? "good" : ""}>{monthlyNet(game) > 0 ? "+" : ""}{money(monthlyNet(game))}/mo</dd>
           </div>
           <div title={`About ${Math.round(game.aiUsers * 1e6).toLocaleString("en-US")} people use AI.`}>
             <dt>% of population using AI</dt>
