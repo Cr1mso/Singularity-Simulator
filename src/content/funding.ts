@@ -8,13 +8,16 @@ export interface FundingRound {
   closeDays: number; // due diligence time before the money arrives
 }
 
+// Only a seed round and a Series A for now: after that, money comes from your models and fundraising events.
+// A round pays about baseValuation × stake at its minimum intelligence, 50 hype and 50% approval; a smarter
+// model pays more, in proportion to intelligence, up to twice as much.
 export const ROUNDS: FundingRound[] = [
-  { name: "Seed round", minIq: 6, baseValuation: 7_000_000, stake: 0.15, closeDays: 30 },
-  { name: "Series A", minIq: 12, baseValuation: 120_000_000, stake: 0.2, closeDays: 45 },
-  { name: "Series B", minIq: 18, baseValuation: 800_000_000, stake: 0.18, closeDays: 60 },
-  { name: "Series C", minIq: 30, baseValuation: 5_000_000_000, stake: 0.15, closeDays: 60 },
-  { name: "Series D", minIq: 50, baseValuation: 30_000_000_000, stake: 0.12, closeDays: 75 },
+  { name: "Seed round", minIq: 6, baseValuation: 4_000_000, stake: 0.15, closeDays: 30 },
+  { name: "Series A", minIq: 20, baseValuation: 40_000_000, stake: 0.2, closeDays: 45 },
 ];
+
+/** How big the company counts as, for prices that grow with it: one step per intelligence your best released model has passed. */
+export const COMPANY_STAGE_IQS = [6, 12, 18, 30, 50];
 
 // Compute economics.
 export const GPU_PRICE_2017 = 6_000; // dollars per GPU, falls over time

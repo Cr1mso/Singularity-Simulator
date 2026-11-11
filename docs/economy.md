@@ -72,7 +72,7 @@ Scrutiny is how closely the government is watching you.
 - **A federal agent may open a case.** On the 1st of each month, chance `(scrutiny − 20)/100 × approvalCheckMult`, capped at 50%. Under 20 scrutiny it's zero. At 50 scrutiny and average approval that's 30% a month; at 80 scrutiny and approval 30 it's 50% (the cap).
 - **How far along the case starts:** `20 + scrutiny/2` percent, at most 80. Opening at 60 scrutiny means the case is already at 50%.
 - **How fast the case grows:** `scrutiny/50` a day (softened by lawyers), minus 2 a day on any day without new harm. So without new harm a case always shrinks, slowly if scrutiny is high: at scrutiny 80 it drops 0.4 a day, at 20 it drops 1.6 a day. After 14 days under 25% the agent leaves (and scrutiny drops 5). At 100% the government seizes the lab and you lose.
-- Going public needs scrutiny under 50 (Investors are switched off for now, so this doesn't matter yet).
+- Going public needs scrutiny under 50 (going public is switched off for now, so this doesn't matter yet).
 
 ### How scrutiny moves
 
@@ -170,4 +170,8 @@ It's 2024 and the best released model is at 52, so 350 million people use AI. Yo
 - **Fundraising events** (Marketing): sell 3% of the company at its valuation. Valuation is the bigger of `$2.5M × (intelligence/6)^1.6` for your best released model and 12 years of today's revenue, at least $2M, times hype `(0.5 + hype/100)`, approval `(0.5 + approval/100)` and Finance upgrades. Chance it works: 15% + 1 point per fundraising effort + hype/300 + (approval − 50)/250, between 5% and 80%.
 - Interest on cash, once Finance upgrades with a yield are learned (paid monthly).
 - An AGI's science work (patents).
-- Funding rounds, the angel check and the IPO are switched off for now (`FUNDING_ROUNDS_ON`, `INVESTORS_ON`).
+- **Funding rounds** (Investors in Operations): just two for now. Someone has to be on fundraising to sign.
+  - **Seed round** sells 15%. It needs a released model with intelligence 6, or, while nothing out there is that smart, one smarter than every public model. It pays about $600K.
+  - **Series A** sells 20%. It needs intelligence 20 and pays about $8M.
+  - Each amount is for a model right at the requirement, 50 hype and 50% approval. It scales with your model's intelligence over the requirement (up to ×2), with hype `(0.5 + hype/100)`, with approval `(0.5 + approval/100)`, with your fundraisers' pitch (up to ×1.3) and with Finance upgrades. The money arrives after due diligence (30 and 45 days).
+- The IPO is switched off for now (`IPO_ON`).

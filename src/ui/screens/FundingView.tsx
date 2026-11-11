@@ -19,6 +19,7 @@ import { iqText,
   incorporate,
   companyValuation,
   FUNDING_ROUNDS_ON,
+  IPO_ON,
   totalRaised,
   whyNotIncorporate,
   type GameState,
@@ -161,7 +162,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
               ))}
           </ul>
           <p className="muted small">
-            Talent takes stock from the pool when they join. Investors and the IPO get new shares, so everyone's slice shrinks. Total raised:{" "}
+            Talent takes stock from the pool when they join. Investors get new shares, so everyone's slice shrinks. Total raised:{" "}
             {money(total)}. Best released intelligence: {best ? iqText(best.score) : "none"}.
           </p>
           <button id="grow-pool" className="hq-btn ghost" disabled={!!whyNotGrowPool(game)} onClick={() => update(growPool)}>
@@ -170,7 +171,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
           {whyNotGrowPool(game) && <span className="why small">{whyNotGrowPool(game)}</span>}
         </section>
 
-        {nearIpo(game) && (
+        {IPO_ON && nearIpo(game) && (
         <section className="side-card" id="ipo">
           <h3>{game.isPublic ? "Public company" : game.ipo ? "IPO roadshow" : "Go public"}</h3>
           {game.isPublic ? (

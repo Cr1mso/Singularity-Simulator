@@ -49,6 +49,7 @@ import {
   OWN_POWER_DISCOUNT,
   POWER_COST_PER_GPU_DAY,
   ROUNDS,
+  COMPANY_STAGE_IQS,
   DEMAND_EXPONENT,
   PRICE_TIERS,
   MARKET_ADOPT_RATE,
@@ -892,16 +893,17 @@ function clampPct(x: number): number {
 
 /** Funding rounds (seed, Series A and on) are switched off for now: money comes from your models, with
  * fundraising events from Marketing on the side. The code stays so rounds can come back later. */
-export const FUNDING_ROUNDS_ON = false;
+export const FUNDING_ROUNDS_ON = true;
 /** The Investors section (angel check, cap table window, IPO) is switched off for now; the code is kept. */
-export const INVESTORS_ON = false;
+export const INVESTORS_ON = true;
+/** Going public is switched off for now; the code is kept. */
+export const IPO_ON = false;
 
 /** How far along the company is, 0 to 5, for prices that grow with you: the funding round you're on, or with
  * rounds switched off, how many rounds' worth of model you've released. */
 export function companyStage(state: GameState): number {
-  if (FUNDING_ROUNDS_ON) return state.fundingStage;
   const best = bestModel(state, true);
-  return best ? ROUNDS.filter((r) => toIq(best.score) >= r.minIq).length : 0;
+  return best ? COMPANY_STAGE_IQS.filter((iq) => toIq(best.score) >= iq).length : 0;
 }
 
 /** Where approval settles when nothing happens: 50, plus what Image upgrades add. */
@@ -3970,7 +3972,7 @@ export function currentOffer(state: GameState): Offer {
   if (!FUNDING_ROUNDS_ON) return angelOffer(state);
   const round = ROUNDS[state.fundingStage];
   if (state.isPublic || state.ipo) return { blocked: "You're going public now: new money comes from the stock market, not private rounds." };
-  if (!round) return { blocked: "You've raised every round. Investors are waiting for AGI." };
+  if (!round) return { blocked: "You've raised every round there is for now. Money comes from your models, and from fundraising events in Marketing." };
   if (state.raising) return { blocked: `${ROUNDS[state.raising.round].name} is closing.` };
   const best = bestModel(state, true);
   const need = fromIq(round.minIq);
@@ -3987,7 +3989,8 @@ export function currentOffer(state: GameState): Offer {
     };
   if (state.approval < 20) return { blocked: `Investors won't touch you while approval is this low (${Math.round(state.approval)}%). Get it to 20% or more.` };
   const pitch = 1 + Math.min(0.3, effort(state).fundraising * 0.03);
-  const valuation = round.baseValuation * (best.score / need) ** 0.8 * (0.5 + state.hype / 100) * pitch * levelPerks(state).valuation * approvalFactor(state);
+  const smarter = Math.min(2, toIq(best.score) / round.minIq); // a better model helps, but only so much
+  const valuation = round.baseValuation * smarter * (0.5 + state.hype / 100) * pitch * levelPerks(state).valuation * approvalFactor(state);
   return { round: state.fundingStage, amount: valuation * round.stake, valuation, stake: round.stake };
 }
 
@@ -4108,7 +4111,7 @@ function topUpPool(state: GameState, need: number): GameState {
 /** The boxes you need to tick before you can IPO. */
 export function ipoChecks(state: GameState): { text: string; done: boolean }[] {
   return [
-    FUNDING_ROUNDS_ON ? { text: "Raise a Series B", done: state.fundingStage >= 3 } : { text: "Raise $10M from investors", done: totalRaised(state) >= 10_000_000 },
+    FUNDING_ROUNDS_ON ? { text: `Raise a ${ROUNDS[ROUNDS.length - 1].name}`, done: state.fundingStage >= ROUNDS.length } : { text: "Raise $10M from investors", done: totalRaised(state) >= 10_000_000 },
     { text: "Earn $1M a month from your models", done: state.revenueToday * 30 >= 1_000_000 },
     { text: "Approval of 55% or more", done: state.approval >= 55 },
     { text: "A team of 30 or more", done: totalStaff(state) >= 30 },
@@ -5202,7 +5205,7 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: bo
   { id: "intel100", text: "Train a model with intelligence 20", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(20)) },
   { id: "deploy", text: "Use a model in your own research", hint: "Models start to really help researchers at around 100 to 150 intelligence.", reward: { data: 50 }, done: (s) => s.deployedModelId !== null },
   FUNDING_ROUNDS_ON
-    ? { id: "seriesB", text: "Raise a Series B", hint: `Investors want a released model with intelligence ${ROUNDS[2].minIq} or more.`, reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 }
+    ? { id: "seriesB", text: "Raise a Series B", hint: `Investors want a released model with intelligence ${ROUNDS[2]?.minIq ?? 0} or more.`, reward: { gpus: 256 }, done: (s) => s.fundingStage >= 3 }
     : { id: "seriesB", text: "Raise $10M from investors", hint: "Fundraising events sell 3% of the company at what hype and approval say it's worth.", reward: { gpus: 256 }, done: (s) => totalRaised(s) >= 10_000_000 },
   { id: "ipo", text: "Go public", hint: "IPO from Investors in Operations once you've ticked every box there.", reward: { hype: 10, calm: 5 }, done: (s) => s.isPublic },
   { id: "intel500", text: "Train a model as smart as an average person", hint: "Intelligence 100. You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(100)) },
@@ -5217,7 +5220,7 @@ export function objectives(state: GameState): (Objective & { complete: boolean }
 
 /** The objectives this run has. A start from nothing gets a few extra first steps. */
 function objectivesFor(state: Pick<GameState, "bootstrap">) {
-  return OBJECTIVES.filter((o) => (!o.bootstrap || state.bootstrap) && (INVESTORS_ON || o.id !== "ipo"));
+  return OBJECTIVES.filter((o) => (!o.bootstrap || state.bootstrap) && ((INVESTORS_ON && IPO_ON) || o.id !== "ipo") && (!FUNDING_ROUNDS_ON || o.id !== "seriesB" || ROUNDS.length > 2));
 }
 
 /** From nothing, the objectives after the first money from investors wait until you've raised it. */
