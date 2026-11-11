@@ -10,14 +10,14 @@ Hype is how much people are talking about you. It starts at 10 in most starts.
 
 | Effect | Formula | At hype 0 | At 50 | At 100 |
 |---|---|---|---|---|
-| Users for every released model (the "brand" multiplier) | `0.5 + hype/100` | ×0.5 | ×1.0 | ×1.5 |
+| Pull of every released model (its "taste") | `0.5 + hype/100` | ×0.5 | ×1.0 | ×1.5 |
 | Company valuation (what fundraising events sell 3% at) | `0.5 + hype/100` | ×0.5 | ×1.0 | ×1.5 |
 | Chance a fundraising event lands a check | `+hype/300` to a 15% base | +0 | +17 points | +33 points |
 | Chance of finding talent while recruiting (weekly) | `0.9 + hype/100 + (approval−50)/50`, at least 0.2 | ×0.9 | ×1.4 | ×1.9 |
 | Chance a poaching offer lands | `+hype/400` to a 20% base | +0 | +12.5 points | +25 points |
 | Chance a recruiting event finds talent | `+hype/400` to a 20% base | +0 | +12.5 points | +25 points |
 
-The brand multiplier is the big one: it multiplies demand for every model you serve, so going from hype 10 to hype 60 brings in 50% more users across the board.
+Taste is the big one: it multiplies the pull of every model you serve, so going from hype 10 to hype 60 wins about 50% more of the market (a bit less once you hold most of it).
 
 ### How hype moves
 
@@ -89,52 +89,81 @@ Money comes almost entirely from users of the models you release and serve. Each
 
 **Profit = users served × revenue per user − power for the serving GPUs**
 
-### 1. Demand: how many people want to use your model
+### 1. People using AI: a step for each capability
+
+`aiUsers` (the bottom bar) heads for a target set by the best model anyone has released, yours or a rival's. Each capability in `src/content/capabilities.ts` carries a number of users; the target is the number for the highest capability the best released model has (capped at 97% of the world). It gets there gradually: each day it closes 1/90 of the gap (`MARKET_ADOPT_RATE`), a quarter of that if it is above.
+
+| Best released intelligence | Capability | People using AI |
+|---|---|---|
+| under 3 | none | 1M |
+| 3 / 6 / 12 | Finishes sentences / Short passages / Answers questions | 1.5M / 3M / 4M |
+| 20 | Learns from examples (OI-3) | 8M |
+| 35 | Holds a conversation (OIChat) | 150M |
+| 50 | Passes professional exams (OI-4) | 350M |
+| 65 | Solves hard problems | 700M |
+| 80 / 90 / 100 | Works on its own / Office work / Human level | 1.1B / 1.7B / 2.6B |
+| 120 / 150 | Makes discoveries / Superintelligence | 3.8B / 5.2B |
+| 1,000 / 10,000 / 100,000 | beyond | 6.5B / 7.2B / 7.6B |
+
+Rivals release on their real dates until 2026, so without you this follows real usage. Release a better model early and the whole market grows early.
+
+### 2. Market share: pull
 
 ```
-demand = people using AI × your share × brand × (0.5 if it's a base model)
+pull = raw capability^K × features × taste      (K = 3)
+share = your model's pull ÷ the pull of every released model (yours and every rival's)
 ```
 
-- **People using AI** (`aiUsers`, the bottom bar) follows real-world usage over time. Every release also grows it a little: `+min(20%, intelligence/500)` once.
-- **Your share** is your model's pull divided by the pull of every released model on the market (yours and every rival's):
-  - Pull = `raw capability³ × size × features`.
-  - Raw capability grows much faster than the intelligence number you see (intelligence ∝ raw^0.375), so pull grows with about the **8th power of intelligence**. A model 10% smarter than a rival's pulls about 2.1× as many users; 25% smarter, about 6×. Most users go to the best model.
-  - Size: Small ×0.6, Medium ×0.8, Large ×1, Huge ×1.15, Giant ×1.3.
-  - Features learned before post-training multiply pull: Chat interface ×1.5, Agentic AI ×1.5, Computer use ×1.3, Long-term memory ×1.3, Long context ×1.2, Vision ×1.2, Tool use ×1.15, Voice ×1.1, Developer API ×1.05.
-  - Rivals' pull grows as the race goes on (up to ×2.5) as their products get features. Your smear campaigns shrink a rival's pull (down to ×0.3), and a sabotaged rival is at ×0.6 for a while.
-  - Your own models compete with each other: releasing a second model splits your share between them.
-- **Brand** = `(0.5 + hype/100) × demand upgrades × ad campaign`. An ad campaign on that model adds `0.3 × power × push`, so ×1.15 to about ×1.9 for its month.
-- **Base models** (not post-trained) get half the demand: they haven't learned to be helpful.
+- Raw capability grows much faster than the intelligence number you see (intelligence ∝ raw^0.375), so pull grows with about the **8th power of intelligence**. A model 10% smarter than a rival's pulls about 2.1× as many users; 25% smarter, about 6×.
+- **Features** = size × product features × 0.5 for a base model. Size: Small ×0.6, Medium ×0.8, Large ×1, Huge ×1.15, Giant ×1.3. Product features: Chat interface ×1.5, Agentic AI ×1.5, Computer use ×1.3, Long-term memory ×1.3, Long context ×1.2, Vision ×1.2, Tool use ×1.15, Voice ×1.1, Developer API ×1.05.
+- **Taste** (yours) = `(0.5 + hype/100) × demand upgrades × ad campaign`. An ad campaign on that model adds `0.3 × power × push`.
+- Rivals' pull grows as the race goes on (up to ×2.5). Your smears shrink it (down to ×0.3), and a sabotaged rival is at ×0.6 for a while.
+- Your own models compete with each other.
 
-### 2. Users served: limited by your GPUs
+The users a model is heading for = people using AI × its share.
 
-```
-served = min(demand, serving GPUs × users per GPU)
-```
+### 3. Users trickle in, and leave slowly
 
-Users per GPU (a 2017-sized unit of compute) by model size: Small 100,000, Medium 20,000, Large 4,000, Huge 800, Giant 120. Serving upgrades (`serveMult`) multiply this, and a quantized model serves twice as many. The Deploy window shows how many GPUs it takes to meet all demand; GPUs beyond that earn nothing.
-
-### 3. Revenue per user
+Each released model has its own users (`Model.users`), starting at 0 on release.
 
 ```
-$0.03 a day × revenue features × how many people pay
+goal = min(people using AI × share, serving GPUs × users per GPU)
+below the goal: users += (goal − users) × 1/30        (ADOPT_RATE)
+above the goal: users −= (users − goal) × 1/10 × (1 − retention)   (CHURN_RATE)
 ```
 
-- Revenue features: Developer API ×1.2, Tool use ×1.2, Computer use ×1.4, Agentic AI ×1.5.
-- How many people pay: until 30 November 2022 only 20% of users pay (×0.2). It rises evenly to ×1 by 30 November 2023, when paying for AI caught on.
+- So a new release reaches about two thirds of its goal in a month, and 95% in three.
+- **Retention** (0.2 to 0.95) = 0.6, +0.05 per product feature, +0.05 if post-trained, +0.02 per extra round of post-training, −0.05 per public incident. At 0.6, users above the goal halve in about 17 days; at 0.9, in about 10 weeks.
+- Users per GPU (a 2017-sized unit of compute) by model size: Small 100,000, Medium 20,000, Large 4,000, Huge 800, Giant 120. Serving upgrades (`serveMult`) multiply this, and a quantized model serves twice as many.
+- Users served (what earns money) = `min(users, serving GPUs × users per GPU)`.
 
-### 4. Power
+### 4. Price: set by capability
+
+```
+revenue per user a day = price tier × revenue features
+```
+
+| Tier | Intelligence | Per user a day |
+|---|---|---|
+| Low capabilities | any | $0.004 |
+| Mid capabilities | 20+ (OI-3 level) | $0.012 |
+| High capabilities | 50+ (OI-4 level) | $0.03 |
+| Extreme capabilities | 100+ (human level) | $0.08 |
+
+Revenue features: Developer API ×1.2, Tool use ×1.2, Computer use ×1.4, Agentic AI ×1.5.
+
+### 5. Power
 
 Each serving GPU costs $15 a day in power, divided by how much more powerful today's chips are than a 2017 GPU, so it gets cheaper per user over time. Your own power plant cuts it by 60%.
 
 ### A worked example
 
-It's 2024 (everyone pays). 300 million people use AI. Your Large chat model is the second best on the market and gets 20% of total pull. Hype is 40.
+It's 2024 and the best released model is at 52, so 350 million people use AI. Your Large chat model, intelligence 60, gets 18% of all pull.
 
-- Demand = 300M × 0.20 × (0.5 + 0.4) = 54 million users a day.
-- To serve them all: 54M ÷ 4,000 = 13,500 GPUs. Say you only set aside 5,000: you serve 20 million.
-- Revenue = 20M × $0.03 × 1.2 (Developer API) = $720,000 a day, about $21.6M a month, minus power.
-- Raising hype from 40 to 80 would lift demand to 78M, but you'd earn nothing more until you add GPUs. Releasing a model 10% smarter than the best rival's would roughly double or triple your share, and give a big hype bump as well.
+- Goal = 350M × 0.18 ≈ 63 million users, if you serve it on 63M ÷ 4,000 ≈ 15,700 GPUs.
+- Users climb: about 24M after two weeks, 47M after six, 57M after twelve.
+- It's in the High tier: 57M × $0.03 ≈ $1.7M a day, minus power.
+- Cut the GPUs to a quarter and the goal drops to about 16M. With retention 0.6, users above that fall by half every couple of weeks; you only earn on the ones your GPUs can serve.
 
 ### What else earns money
 

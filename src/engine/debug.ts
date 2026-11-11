@@ -87,7 +87,7 @@ export function giveSuperintelligence(state: GameState, iq = 2_000): GameState {
   const id = state.models.reduce((n, m) => Math.max(n, m.id), 0) + 1;
   const model = {
     id, name: `Debug Mind ${id}`, score: fromIq(iq), alignment: 95, facade: 95, risk: 0, roll: 1, trainedOn: state.date, released: false, misaligned: false,
-    size: "large", serving: 0, incidents: 0, features: [], post: [], stage: "post", tested: 95, flagged: false, rounds: 0, quantized: false,
+    size: "large", serving: 0, users: 0, incidents: 0, features: [], post: [], stage: "post", tested: 95, flagged: false, rounds: 0, quantized: false,
   } as unknown as GameState["models"][number];
   const algorithms = state.algorithms.includes("rsi") ? state.algorithms : [...state.algorithms, "rsi"];
   return note({ ...state, algorithms, models: [model, ...state.models] }, `a superintelligence at intelligence ${iq.toLocaleString("en-US")}.`);

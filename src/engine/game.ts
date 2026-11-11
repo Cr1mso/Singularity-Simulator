@@ -1,7 +1,7 @@
 // Core game state and simulation. No UI code here: the UI calls createGame() once, tick() once per
 // game day, and the action functions (build, hire, ...) when the player does something.
 // Every function returns a new state instead of changing the old one.
-import { CAPABILITIES, PAPERS, capabilityLevel } from "../content/capabilities";
+import { CAPABILITIES, PAPERS, capabilityLevel, usersForIq } from "../content/capabilities";
 import {
   ALGORITHM_BY_ID,
   ALGORITHMS,
@@ -50,7 +50,11 @@ import {
   POWER_COST_PER_GPU_DAY,
   ROUNDS,
   DEMAND_EXPONENT,
-  REVENUE_PER_USER_DAY,
+  PRICE_TIERS,
+  MARKET_ADOPT_RATE,
+  ADOPT_RATE,
+  CHURN_RATE,
+  type PriceTier,
   INCIDENT_RATE,
   STARTING_POOL,
   POOL_STEP,
@@ -138,6 +142,7 @@ export interface Model {
   post: string[]; // post-training methods it has had
   rounds: number; // extra rounds of post-training after its first (each adds less)
   quantized: boolean; // stored in fewer bits: serves twice the users per GPU
+  users: number; // people using it now; they trickle in towards its share of the market
 }
 
 /** Post-training: the methods to use, and how much to lean towards capability (1) or safety (0). */
@@ -773,7 +778,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 32;
+export const SAVE_VERSION = 33;
 
 export type AiField = Field;
 
@@ -801,7 +806,7 @@ export interface GameState {
   approval: number; // 0–100: how much the public likes you; 50 is average, 70 well liked, 30 disliked
   scrutiny: number; // 0–100
   hype: number; // 0–100
-  aiUsers: number; // millions of people using AI; grows over time and with every release
+  aiUsers: number; // millions of people using AI; heads for what the best released model can do (usageTarget), a step per capability
   revenueToday: number; // what your released models earned yesterday, after serving power
   data: number; // terabytes of training data
   xp: Record<TaskId, number>; // accumulated work on each task (ML and alignment experience matter)
@@ -1210,6 +1215,8 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     // version 30: talent only work at what they can do
     for (const id of game.elites) if (game.eliteTask[id] && !abilitiesOf(id).includes(game.eliteTask[id]!)) game.eliteTask = { ...game.eliteTask, [id]: bestTaskFor(id) };
     game.models = game.models.map((m) => ({ ...m, post: m.post ?? [], rounds: m.rounds ?? 0, quantized: m.quantized ?? false }));
+    // version 33: users trickle in; a model already out starts with the users it was serving
+    game.models = game.models.map((m) => (m.users === undefined ? { ...m, users: m.released ? modelUserGoal(game, m) : 0 } : m));
     // version 29: skills open as you hire; anything you'd already learned keeps its skill open
     game.fieldsOpen = [...new Set([...(game.fieldsOpen ?? []), ...game.algorithms.filter((id) => !fresh.algorithms.includes(id)).map((id) => ALGORITHM_BY_ID[id].field)])].filter((f) => !STARTING_FIELDS.includes(f));
     if (saved.bankruptDays === undefined) game.bankruptDays = game.cash < 0 ? BANKRUPT_DAYS : null;
@@ -2784,7 +2791,7 @@ function finishProtocol(next: GameState, run: TrainingRun): void {
   const o = run.outcome ?? {};
   if (run.protocol === "distill") {
     const id = next.models.reduce((n, m) => Math.max(n, m.id), 0) + 1;
-    const model: Model = { ...old, ...o, id, name: run.name, released: false, serving: 0, incidents: 0, trainedOn: next.date, tested: null, rounds: 0, quantized: false };
+    const model: Model = { ...old, ...o, id, name: run.name, released: false, serving: 0, users: 0, incidents: 0, trainedOn: next.date, tested: null, rounds: 0, quantized: false };
     next.models = [model, ...next.models];
     next.news = addNews(next, `Distillation finished: ${model.name}, a ${sizeOf(model.size).name.toLowerCase()} student of ${old.name}, has intelligence ${iqText(model.score)}.`);
     return;
@@ -3684,30 +3691,73 @@ function featureMult(m: Model, key: "demandMult" | "revenueMult"): number {
   return m.features.reduce((x, id) => x * (ALGORITHM_BY_ID[id]?.[key] ?? 1), 1);
 }
 
-/** How strongly a model pulls users: intelligence matters most, then size and features. */
-function appeal(m: Model): number {
-  return m.score ** DEMAND_EXPONENT * sizeOf(m.size).demandMult * featureMult(m, "demandMult");
+/** What a model offers besides intelligence: its size, the product features built into it, and whether it was post-trained. */
+export function modelFeatures(m: Model): number {
+  return sizeOf(m.size).demandMult * featureMult(m, "demandMult") * (m.stage === "base" ? 0.5 : 1); // a base model hasn't learned to be helpful
+}
+
+/** How much people like this product of yours: your hype, upgrades that make every model more wanted, and any ad campaign for it. */
+export function yourTaste(state: GameState, m: Model): number {
+  return (0.5 + state.hype / 100) * algoProduct(state, "demandAll") * adBoost(state, m.id, campaignPush(state));
+}
+
+/** A model's pull on users: intelligence^K × features × taste. Its share of the market is its pull over everyone's. */
+export function modelPull(state: GameState, m: Model): number {
+  return m.score ** DEMAND_EXPONENT * modelFeatures(m) * yourTaste(state, m);
 }
 
 /** Rival products gain features too as the race goes on. */
-function rivalAppeal(state: GameState, r: Rival): number {
+function rivalPull(state: GameState, r: Rival): number {
   const hit = (state.rivalHit?.[r.id] ?? "") > state.date ? 0.6 : 1;
   const rep = rivalRep(state, r.id); // your smears: less hype and approval, fewer users
   const smeared = Math.max(0.3, 1 + (rep.hype + rep.approval / 2) / 100);
   return rivalModel(state, r).score ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared;
 }
 
-/** Users who would use this model each day: its share of everyone using AI, against your other releases and every rival. */
-function marketAppeal(state: GameState, extra?: Model): number {
+/** Everyone's pull together: your releases and every rival's best model. */
+function marketPull(state: GameState, extra?: Model): number {
   const live = state.models.filter((m) => m.released || m.id === extra?.id);
-  return live.reduce((n, m) => n + appeal(m), 0) + visibleRivals(state).reduce((n, r) => n + rivalAppeal(state, r), 0);
+  return live.reduce((n, m) => n + modelPull(state, m), 0) + visibleRivals(state).reduce((n, r) => n + rivalPull(state, r), 0);
 }
 
+/** A model's share of everyone using AI: its pull over the whole market's. */
+export function modelShare(state: GameState, model: Model): number {
+  return modelPull(state, model) / Math.max(1e-9, marketPull(state, model));
+}
+
+/** Users this model is heading towards: its share of everyone using AI. Its users trickle in towards this. */
 export function modelDemand(state: GameState, model: Model): number {
-  const share = appeal(model) / Math.max(1, marketAppeal(state, model));
-  const brand = (0.5 + state.hype / 100) * algoProduct(state, "demandAll") * adBoost(state, model.id, campaignPush(state));
-  const raw = model.stage === "base" ? 0.5 : 1; // a base model hasn't learned to be helpful
-  return state.aiUsers * 1e6 * share * brand * raw;
+  return state.aiUsers * 1e6 * modelShare(state, model);
+}
+
+/** How well a model keeps its users when it has more than it can hold: product features help, public incidents hurt. 0–1. */
+export function retention(m: Model): number {
+  return Math.max(0.2, Math.min(0.95, 0.6 + 0.05 * m.features.length + (m.stage === "post" ? 0.05 : 0) + (m.rounds ?? 0) * 0.02 - 0.05 * m.incidents));
+}
+
+/** Users a model can hold right now: its share of the market, but no more than its serving GPUs can handle. */
+export function modelUserGoal(state: GameState, m: Model): number {
+  return Math.min(modelDemand(state, m), m.serving * usersPerGpu(state, m));
+}
+
+/** A day of adoption: users trickle in towards the goal, and leave slowly (slower with better retention) when there are too many. */
+export function nextUsers(state: GameState, m: Model): number {
+  const goal = modelUserGoal(state, m);
+  const now = m.users ?? 0;
+  if (now < goal) return now + (goal - now) * ADOPT_RATE;
+  return now - (now - goal) * CHURN_RATE * (1 - retention(m));
+}
+
+/** The best intelligence anyone has released: yours or a rival's. */
+export function bestAvailableIq(state: GameState): number {
+  const mine = state.models.filter((m) => m.released).reduce((n, m) => Math.max(n, m.score), 0);
+  const theirs = visibleRivals(state).reduce((n, r) => Math.max(n, rivalModel(state, r).score), 0);
+  return toIq(Math.max(mine, theirs));
+}
+
+/** Millions of people who will use AI in time, at what the best released model can do: a step for each capability. */
+export function usageTarget(state: GameState): number {
+  return Math.min(usersForIq(bestAvailableIq(state)), worldPopulation(state.date) * 0.97);
 }
 
 /** Every model on the market, yours (released) and your rivals', with intelligence and daily users. */
@@ -3722,13 +3772,13 @@ export interface MarketModel {
 }
 
 export function marketModels(state: GameState): MarketModel[] {
-  const total = Math.max(1, marketAppeal(state));
+  const total = Math.max(1e-9, marketPull(state));
   const mine = state.models
     .filter((m) => m.released)
     .map((m) => ({ key: `me-${m.id}`, name: m.name, owner: state.companyName, score: m.score, users: modelServed(state, m), mine: true, color: "" }));
   const rivals = visibleRivals(state).filter((r) => rivalModel(state, r).score > 0).map((r) => {
     const m = rivalModel(state, r);
-    return { key: r.id, name: m.name, owner: r.name, score: m.score, users: (state.aiUsers * 1e6 * rivalAppeal(state, r)) / total, mine: false, color: r.color };
+    return { key: r.id, name: m.name, owner: r.name, score: m.score, users: (state.aiUsers * 1e6 * rivalPull(state, r)) / total, mine: false, color: r.color };
   });
   return [...mine, ...rivals].sort((a, b) => b.score - a.score);
 }
@@ -3740,19 +3790,19 @@ export function gpusToServe(state: GameState, m: Model): number {
 
 /** Users actually served: limited by the GPUs you set aside. */
 export function modelServed(state: GameState, model: Model): number {
-  return Math.min(model.serving * usersPerGpu(state, model), modelDemand(state, model));
+  return Math.min(model.serving * usersPerGpu(state, model), model.users ?? 0);
 }
 
-export function revenuePerUser(state: Pick<GameState, "date">, m: Model): number {
-  return REVENUE_PER_USER_DAY * featureMult(m, "revenueMult") * monetization(state.date);
+/** The price band a model sells in, set by what it can do. */
+export function priceTier(m: Model): PriceTier {
+  const iq = toIq(m.score);
+  return PRICE_TIERS.find((t) => iq >= t.minIq) ?? PRICE_TIERS[PRICE_TIERS.length - 1];
 }
 
-/** Before chatbots, almost nobody paid for AI: most of its users were free. Paying caught on from late 2022. */
-export function monetization(date: string): number {
-  const from = "2022-11-30", to = "2023-11-30";
-  if (date <= from) return 0.2;
-  if (date >= to) return 1;
-  return 0.2 + 0.8 * (yearsBetween(from, date) / yearsBetween(from, to));
+/** Money one user brings in a day: the model's price tier, times product features that make money. */
+export function revenuePerUser(state: GameState, m: Model): number {
+  void state;
+  return priceTier(m).price * featureMult(m, "revenueMult");
 }
 
 /** Money a model brings in per day from users, before power. */
@@ -3786,16 +3836,15 @@ export function releaseHype(state: GameState, m: Model): number {
   return Math.round(raw * levelPerks(state).hype);
 }
 
-/** Releasing a model builds hype and grows the AI economy. How it behaves in public afterwards depends on its alignment. */
+/** Releasing a model builds hype, and a new capability makes more people use AI. How it behaves in public afterwards depends on its alignment. */
 export function releaseModel(state: GameState, modelId: number, gpus: number): GameState {
   if (whyNotRelease(state, modelId, gpus)) return state;
   const m = state.models.find((x) => x.id === modelId)!;
   const boost = releaseHype(state, m);
   return {
     ...state,
-    models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus } : x)),
+    models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus, users: 0 } : x)),
     hype: Math.min(100, state.hype + boost),
-    aiUsers: state.aiUsers * (1 + Math.min(0.2, toIq(m.score) / 500)),
     scrutiny: Math.min(100, state.scrutiny + 2),
     news: addNews(state, `${state.companyName} released ${m.name} to the public.`),
     popups: [...state.popups, ...releasePaper(state, m)],
@@ -4435,7 +4484,7 @@ export function sabotageOp(state: GameState, rivalId: string, op: SabotageOp): G
       const id = state.models.reduce((n, m) => Math.max(n, m.id), 0) + 1;
       const model: Model = {
         id, name: `${theirs.name} (copied)`, score: theirs.score, alignment: 60, facade: 60, risk: 0.2, roll: 1, trainedOn: state.date, released: false, misaligned: false,
-        size: "large", serving: 0, incidents: 0, features: [], post: [], stage: "post", tested: null, flagged: false, rounds: 0, quantized: false,
+        size: "large", serving: 0, users: 0, incidents: 0, features: [], post: [], stage: "post", tested: null, flagged: false, rounds: 0, quantized: false,
       };
       return { ...base, models: [model, ...state.models], news: addNews(state, `Your people copied ${rival.name}'s ${theirs.name} onto your servers. It's yours now, as long as nobody finds out.`) };
     }
@@ -4704,6 +4753,7 @@ export function tick(state: GameState): GameState {
           flagged: false,
           rounds: 0,
           quantized: false,
+          users: 0,
         };
         next.models = [model, ...next.models];
       }
@@ -4910,7 +4960,14 @@ export function tick(state: GameState): GameState {
   }
 
   // the AI economy grows, and your released models earn money and brand awareness
-  next.aiUsers = state.aiUsers * (aiUsersOn(date) / aiUsersOn(state.date)); // follows real usage, plus whatever releases added
+  // usage heads for what the best released model can do, a step per capability, and gets there gradually
+  const usage = usageTarget(state);
+  next.aiUsers = state.aiUsers + (usage - state.aiUsers) * (usage > state.aiUsers ? MARKET_ADOPT_RATE : MARKET_ADOPT_RATE / 4);
+  // people trickle in to each released model, and drift off slowly when it has more than it can keep
+  next.models = next.models.map((m) => {
+    const was = state.models.find((x) => x.id === m.id);
+    return m.released && was ? { ...m, users: nextUsers(state, { ...was, serving: m.serving }) } : m;
+  });
   let profit = 0;
   let served = 0;
   for (const m of state.models) {

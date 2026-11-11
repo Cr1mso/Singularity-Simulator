@@ -51,8 +51,29 @@ export const MAX_PASSES = 4; // how many times a run can go over its data
 export const INCIDENT_RATE = 0.09; // per square root of millions of users served, per day, at zero alignment
 
 // Serving released models.
-export const REVENUE_PER_USER_DAY = 0.03; // dollars a typical user brings in per day (free and paid together)
-export const DEMAND_EXPONENT = 3; // how strongly users flock to the smartest model: most go to the best one
+export const DEMAND_EXPONENT = 3; // K in pull = intelligence^K × features × taste: most users go to the smartest model
+
+/** What people pay, per user a day (free and paid users together), set by what a model can do. Highest tier first. */
+export interface PriceTier {
+  id: "extreme" | "high" | "mid" | "low";
+  name: string;
+  minIq: number;
+  price: number;
+  detail: string;
+}
+export const PRICE_TIERS: PriceTier[] = [
+  { id: "extreme", name: "Extreme capabilities", minIq: 100, price: 0.08, detail: "Human level or better. People and companies pay a lot for it." },
+  { id: "high", name: "High capabilities", minIq: 50, price: 0.03, detail: "OI-4 level or better: good enough that people pay for it every month." },
+  { id: "mid", name: "Mid capabilities", minIq: 20, price: 0.012, detail: "OI-3 level or better: useful, and people will pay a little." },
+  { id: "low", name: "Low capabilities", minIq: 0, price: 0.004, detail: "A curiosity. Hardly anyone will pay for it." },
+];
+
+/** How fast people take up AI: the share of the gap to where usage is heading that closes each day. */
+export const MARKET_ADOPT_RATE = 1 / 90;
+/** How fast your models win users: the share of the gap to their share of the market that closes each day. */
+export const ADOPT_RATE = 1 / 30;
+/** How fast users leave a model that has more than it can keep, at zero retention. Retention slows it down. */
+export const CHURN_RATE = 1 / 10;
 
 // ---------- Stock ----------
 

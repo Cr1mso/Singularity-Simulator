@@ -47,6 +47,9 @@ import {
   type AiField,
   stopResearchUse,
   modelDemand,
+  modelUserGoal,
+  priceTier,
+  retention,
   modelProfit,
   modelServed,
   gpusToServe,
@@ -495,6 +498,9 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
   const risk = incidentChanceMonthly(game, m);
   const testWhy = whyNotTestAlignment(game, m.id);
   const demand = modelDemand(game, m);
+  const goal = modelUserGoal(game, m);
+  const tier = priceTier(m);
+  const cents = (d: number) => `${(d * 100).toFixed(1)}¢`;
   const free = Math.max(0, freeGpus(game));
   const [pick, setPick] = useState<string | null>(null); // what's typed in the box; null = what it needs
   const need = gpusToServe(game, m);
@@ -546,16 +552,24 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
       <td className="mono small">
         {m.released ? (
           <>
-            {fmtUsers(modelServed(game, m))} of {fmtUsers(demand)} users
+            <span title={`People using it now. They trickle in towards its share of the market (${fmtUsers(demand)}), as far as its serving GPUs can hold. With more than it can hold, they drift away; retention slows that down.`}>
+              {fmtUsers(m.users)} users {m.users < goal * 0.99 ? `→ ${fmtUsers(goal)}` : m.users > goal * 1.01 ? `↓ ${fmtUsers(goal)}` : ""}
+            </span>
+            {modelServed(game, m) < m.users * 0.99 && <span className="warn"> · serving {fmtUsers(modelServed(game, m))}</span>}
             <br />
             <span className="muted">
               {flops(m.serving)} · needs {flops(need)}
             </span>
+            <br />
+            <span className="muted" title={tier.detail}>
+              {tier.name} · {cents(revenuePerUser(game, m))}/user a day · keeps {Math.round(retention(m) * 100)}%
+            </span>
           </>
         ) : (
           <span className="muted">
-            ~{fmtUsers(demand)} users · {flops(need)}
-            <br />{(revenuePerUser(game, m) * 100).toFixed(1)}¢ per user a day
+            ~{fmtUsers(demand)} users in time · {flops(need)}
+            <br />
+            <span title={tier.detail}>{tier.name} · {cents(revenuePerUser(game, m))} per user a day</span>
           </span>
         )}
       </td>
