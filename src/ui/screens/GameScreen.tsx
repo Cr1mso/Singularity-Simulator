@@ -186,12 +186,12 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
     ...GOVERNMENTS.map(
       (g): Marker => ({ id: g.id, lon: g.seat.lon, lat: g.seat.lat, label: g.id === "us" ? "The Pentagon" : "Zhongnanhai", kind: "place", color: "#b0b8c4", onClick: () => setView({ kind: "place", id: g.id }) }),
     ),
-    // a little campus drawn under the Bay Area labs' dots (Santa Clara is right next to them); labels find free spots
-    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: ENVY.name, kind: "place", color: "#7bd389", labelBelow: true, icon: "fab", onClick: () => setView({ kind: "place", id: "envy" }) },
     { id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) },
     ...visibleRivals(game).map(
       (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),
     ),
+    // drawn last so its dot sits on top of the Bay Area labs' (Santa Clara is right next to them)
+    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: ENVY.name, kind: "place", color: "#7bd389", labelBelow: true, onClick: () => setView({ kind: "place", id: "envy" }) },
   ];
   const rival = view.kind === "rival" ? RIVAL_BY_ID[view.id] : null;
 

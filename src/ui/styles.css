@@ -1075,12 +1075,6 @@ html[data-skin="contrast"] {
 .record-delta.bad { color: var(--bad, #b3261e); }
 @media (max-width: 560px) { .record-list li { grid-template-columns: 1fr auto; } .record-date { grid-column: 1 / -1; } }
 
-/* Envy Solutions' campus on the map, and leader lines for labels pushed out of a crowd */
-.marker-fab rect, .marker-fab path { stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
-.marker-fab .fab-hall { fill: var(--marker, var(--muted)); }
-.marker-fab .fab-office { fill: var(--label-bg); }
-.marker-fab .fab-roof { fill: none; }
-.marker-fab .fab-chip { fill: var(--ink); stroke: none; }
-.marker-fab .fab-pins, .marker-fab .fab-windows { fill: none; stroke-width: 0.9; }
+/* leader lines for map labels pushed out of a crowd */
 .marker-leader { stroke: var(--marker, var(--muted)); stroke-width: 1; opacity: 0.8; }
 .known-tag { display: block; font-size: 11px; font-style: italic; opacity: 0.85; }

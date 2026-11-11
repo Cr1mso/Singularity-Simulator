@@ -22,7 +22,6 @@ export interface Marker {
   label: string;
   kind: "player" | "rival" | "farm" | "place";
   labelBelow?: boolean; // label down and to the right, clear of neighbours above and to the left
-  icon?: "fab"; // drawn as a little campus instead of a dot
   color?: string;
   onClick?: () => void;
 }
@@ -35,8 +34,8 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y <
  * first free spot nearby, stacking further down for crowded places like the Bay Area.
  */
 function placeLabels(points: { m: Marker; x: number; y: number; w: number }[]): Map<string, { lx: number; ly: number }> {
-  // labels keep off every marker's own dot (and Envy's campus)
-  const placed: Box[] = points.map(({ m, x, y }) => (m.icon === "fab" ? { x: x - 19, y: y - 17, w: 38, h: 26 } : { x: x - 6, y: y - 6, w: 12, h: 12 }));
+  // labels keep off every marker's own dot
+  const placed: Box[] = points.map(({ x, y }) => ({ x: x - 6, y: y - 6, w: 12, h: 12 }));
   const out = new Map<string, { lx: number; ly: number }>();
   const order = [...points].sort((a, b) => (a.m.kind === "player" ? -1 : b.m.kind === "player" ? 1 : 0));
   for (const { m, x, y, w } of order) {
@@ -50,20 +49,6 @@ function placeLabels(points: { m: Marker; x: number; y: number; w: number }[]): 
     out.set(m.id, pick);
   }
   return out;
-}
-
-/** A chip maker's campus: a fab hall, an office block and a chip on the roof. */
-function FabIcon() {
-  return (
-    <g className="marker-fab" transform="scale(1.7)">
-      <rect className="fab-hall" x={-11} y={-5} width={14} height={9} />
-      <rect className="fab-office" x={3} y={-10} width={8} height={14} />
-      <path className="fab-roof" d="M-11 -5 L-7.5 -9 L-4 -5 L-0.5 -9 L3 -5" />
-      <rect className="fab-chip" x={-6.5} y={-2.5} width={5} height={5} />
-      <path className="fab-pins" d="M-7.5 -1 h1 M-7.5 1 h1 M-1.5 -1 h1 M-1.5 1 h1" />
-      <path className="fab-windows" d="M5 -7 h4 M5 -4 h4 M5 -1 h4" />
-    </g>
-  );
 }
 
 export function WorldMap({ markers }: { markers: Marker[] }) {
@@ -184,7 +169,7 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
                 {m.kind === "player" && <circle className="marker-pulse" r={14} />}
                 {far && <line className="marker-leader" x1={0} y1={0} x2={lx < 0 ? lx + labelW - 4 : lx - 4} y2={ly - 3} />}
                 <circle className="marker-hit" r={16} />
-                {m.icon === "fab" ? <FabIcon /> : <circle className="marker-dot" r={m.kind === "player" ? 5 : 4.5} />}
+                <circle className="marker-dot" r={m.kind === "player" ? 5 : 4.5} />
                 <g className="marker-label" transform={`translate(${lx},${ly})`}>
                   <rect x={-4} y={-13} width={labelW} height={20} rx={2} />
                   <text x={2} y={2}>{m.label}</text>
