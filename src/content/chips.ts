@@ -3,7 +3,7 @@
 // compute is the sum of every chip it owns. All fictional names; the specs follow real hardware.
 
 export const ENVY = {
-  name: "Envy",
+  name: "Envy Solutions",
   hq: { city: "Santa Clara", lon: -121.96, lat: 37.35 },
   description:
     "Envy started out making graphics cards for gamers. Now it designs the chips every AI lab in the world is fighting over, and it sets the price.",

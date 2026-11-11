@@ -182,7 +182,6 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
         const site = FARM_SITES[f.site!];
         return { id: `farm-${f.id}`, lon: site.lon, lat: site.lat, label: `${game.companyName} ${FARM_BY_KIND[f.kind].name.toLowerCase()} · ${site.city}${f.daysLeft ? " (being set up)" : ""}`, kind: "farm" };
       }),
-    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: "Envy", kind: "place", color: "#7bd389", onClick: () => setView({ kind: "place", id: "envy" }) },
     { id: "gsm", lon: GSM.hq.lon, lat: GSM.hq.lat, label: "GSM", kind: "place", color: "#7bd389", onClick: () => setView({ kind: "place", id: "gsm" }) },
     ...GOVERNMENTS.map(
       (g): Marker => ({ id: g.id, lon: g.seat.lon, lat: g.seat.lat, label: g.id === "us" ? "The Pentagon" : "Zhongnanhai", kind: "place", color: "#b0b8c4", onClick: () => setView({ kind: "place", id: g.id }) }),
@@ -191,6 +190,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
     ...visibleRivals(game).map(
       (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),
     ),
+    // drawn last, label below: Santa Clara sits right next to the Bay Area labs
+    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: ENVY.name, kind: "place", color: "#7bd389", labelBelow: true, onClick: () => setView({ kind: "place", id: "envy" }) },
   ];
   const rival = view.kind === "rival" ? RIVAL_BY_ID[view.id] : null;
 

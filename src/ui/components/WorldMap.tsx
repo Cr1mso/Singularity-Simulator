@@ -21,6 +21,7 @@ export interface Marker {
   lat: number;
   label: string;
   kind: "player" | "rival" | "farm" | "place";
+  labelBelow?: boolean; // label down and to the right, clear of neighbours above and to the left
   color?: string;
   onClick?: () => void;
 }
@@ -112,7 +113,7 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
             if (!p) return null;
             const labelW = m.label.length * 7.4 + 12;
             // labels for rivals sit to the left, so nearby HQs don't cover each other
-            const lx = m.kind === "player" ? 12 : -12 - labelW + 4;
+            const lx = m.kind === "player" || m.labelBelow ? 12 : -12 - labelW + 4;
             return (
               <g
                 key={m.id}
@@ -135,7 +136,7 @@ export function WorldMap({ markers }: { markers: Marker[] }) {
                 {m.kind === "player" && <circle className="marker-pulse" r={14} />}
                 <circle className="marker-hit" r={16} />
                 <circle className="marker-dot" r={m.kind === "player" ? 5 : 4.5} />
-                <g className="marker-label" transform={`translate(${lx},${m.kind === "player" ? -12 : 14})`}>
+                <g className="marker-label" transform={`translate(${lx},${m.labelBelow ? 26 : m.kind === "player" ? -12 : 14})`}>
                   <rect x={-4} y={-13} width={labelW} height={20} rx={2} />
                   <text x={2} y={2}>{m.label}</text>
                 </g>
