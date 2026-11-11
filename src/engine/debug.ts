@@ -63,6 +63,17 @@ export function finishTraining(state: GameState): GameState {
   return note({ ...state, training: { ...state.training, daysLeft: 0.01 } }, "training run finishes tomorrow.");
 }
 
+/** Straight to approval, past the soft limits at 30 and 70. */
+export function giveApproval(state: GameState, points: number): GameState {
+  const approval = Math.max(0, Math.min(100, state.approval + points));
+  return note({ ...state, approval }, `approval ${points > 0 ? "+" : "−"}${Math.abs(points)}, now ${Math.round(approval)}%.`);
+}
+
+export function giveHype(state: GameState, points: number): GameState {
+  const hype = Math.max(0, Math.min(100, state.hype + points));
+  return note({ ...state, hype }, `hype ${points > 0 ? "+" : "−"}${Math.abs(points)}, now ${Math.round(hype)}.`);
+}
+
 export function maxReputation(state: GameState): GameState {
   return note({ ...state, hype: 100, approval: 90, scrutiny: 0, govCase: null }, "hype maxed, approval 90%, scrutiny cleared.");
 }

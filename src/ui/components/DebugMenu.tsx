@@ -2,7 +2,9 @@ import {
   finishConstruction,
   finishTraining,
   giveCash,
+  giveApproval,
   giveData,
+  giveHype,
   giveElite,
   giveGpus,
   giveSuperintelligence,
@@ -50,6 +52,15 @@ export function DebugMenu({ game, update, onReload, onClose }: Props) {
         { id: "gpus-100k", label: "+100,000 GPUs", run: (g) => giveGpus(g, 100_000) },
         { id: "data-100", label: "+100 TB data", run: (g) => giveData(g, 100) },
         { id: "data-100k", label: "+100,000 TB data", run: (g) => giveData(g, 100_000) },
+      ],
+    },
+    {
+      title: "Reputation",
+      actions: [
+        { id: "approval-up", label: "+10% approval", run: (g) => giveApproval(g, 10), off: game.approval >= 100 },
+        { id: "approval-down", label: "−10% approval", run: (g) => giveApproval(g, -10), off: game.approval <= 0 },
+        { id: "hype-up", label: "+10 hype", run: (g) => giveHype(g, 10), off: game.hype >= 100 },
+        { id: "hype-down", label: "−10 hype", run: (g) => giveHype(g, -10), off: game.hype <= 0 },
       ],
     },
     {
