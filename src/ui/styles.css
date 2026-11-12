@@ -1081,27 +1081,11 @@ html[data-skin="contrast"] {
 
 /* The phone in the bottom bar: Twiddle and Messages */
 .phone-dock { position: relative; margin-left: auto; display: flex; align-items: center; }
-.phone {
-  position: relative; display: flex; align-items: stretch; gap: 5px; width: 168px; height: 54px; padding: 4px 7px; cursor: pointer;
-  background: #1b1d1f; border: 1px solid #3a3d40; border-radius: 12px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
-  color: #14171a; font: inherit; text-align: left;
-}
-.phone:hover { border-color: var(--brass); }
-.phone.is-buzzing { animation: twiddle-buzz 0.6s ease-in-out 2; }
 @keyframes twiddle-buzz {
   0%, 100% { transform: translateX(0) rotate(0); }
   10%, 30%, 50%, 70%, 90% { transform: translateX(-2px) rotate(-1.5deg); }
   20%, 40%, 60%, 80% { transform: translateX(2px) rotate(1.5deg); }
 }
-.phone-speaker { flex: none; width: 3px; margin: 14px 0; border-radius: 2px; background: #4a4d50; }
-.phone-home { flex: none; width: 9px; height: 9px; margin: auto 0; border-radius: 50%; border: 1px solid #55585b; }
-.phone-screen { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 4px; background: #f5f8fa; }
-.phone-app { display: flex; align-items: center; justify-content: space-between; padding: 1px 5px; background: #1d9bf0; color: #fff; font: 700 9px/1.4 var(--f-body); letter-spacing: 0.02em; }
-.phone-screen.is-messages .phone-app { background: #34c759; }
-.phone-badge { min-width: 13px; padding: 0 3px; border-radius: 7px; background: #e0245e; color: #fff; font-size: 8px; line-height: 13px; text-align: center; }
-.phone-line { display: flex; gap: 4px; padding: 2px 5px; min-height: 0; }
-.phone-dot { flex: none; width: 9px; height: 9px; margin-top: 1px; border-radius: 50%; }
-.phone-preview { font-size: 8.5px; line-height: 1.25; color: #14171a; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .phone-dock .twiddle-pop, .phone-dock .twiddle-feed { position: absolute; right: 0; bottom: calc(100% + 12px); z-index: 6; }
 @media (max-width: 760px) { .phone-dock { margin-left: 0; } }
 .twiddle-pop {
@@ -1141,4 +1125,15 @@ html[data-skin="contrast"] {
 @media (min-width: 761px) {
   .topbar:has(.phone-dock) { justify-content: flex-end; }
   .phone-dock + .clock { margin-left: 8px; }
+}
+
+.twiddle-phone {
+  position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: var(--panel); color: var(--text); border: 1px solid var(--brass-dim); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+.twiddle-phone:hover { border-color: var(--brass); color: var(--brass); }
+.twiddle-phone.is-buzzing svg { animation: twiddle-buzz 0.6s ease-in-out 2; }
+.twiddle-badge {
+  position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--bad); color: #fff; font: 600 11px/18px var(--f-body); text-align: center;
 }

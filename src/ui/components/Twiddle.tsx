@@ -181,7 +181,6 @@ export function TwiddlePhone({ game }: { game: GameState }) {
   const newTwids = twids.filter((t) => t.id > seenTwid).length;
   const newTexts = texts.filter((t) => t.id > seenText).length;
   const unread = newTwids + newTexts;
-  const screenText = newTexts > 0 && texts[0] ? { kind: "text" as const, item: texts[0] } : twids[0] ? { kind: "twid" as const, item: twids[0] } : null;
   return (
     <div className="phone-dock">
       {open ? (
@@ -224,29 +223,17 @@ export function TwiddlePhone({ game }: { game: GameState }) {
       <button
         id="twiddle-phone"
         key={buzz}
-        className={`phone${buzz ? " is-buzzing" : ""}`}
+        className={`twiddle-phone${buzz ? " is-buzzing" : ""}`}
         aria-label={unread ? `Phone: ${unread} new` : "Phone: Twiddle and Messages"}
         title="Twiddle and Messages"
         onClick={() => (setShown(null), setOpen((o) => (o ? null : newTexts > 0 && newTwids === 0 ? "messages" : "twiddle")))}
       >
-        <span className="phone-speaker" aria-hidden="true" />
-        <span className={`phone-screen${screenText?.kind === "text" ? " is-messages" : ""}`}>
-          <span className="phone-app">
-            {screenText?.kind === "text" ? "Messages" : "Twiddle"}
-            {unread > 0 && <span className="phone-badge">{unread > 9 ? "9+" : unread}</span>}
-          </span>
-          {screenText ? (
-            <span className="phone-line">
-              <span className="phone-dot" style={{ background: (screenText.kind === "text" ? TEXTERS[screenText.item.from]?.color : TWID_AUTHOR_BY_ID[screenText.item.author]?.color) ?? "#888" }} />
-              <span className="phone-preview">
-                <strong>{screenText.kind === "text" ? TEXTERS[screenText.item.from]?.name : TWID_AUTHOR_BY_ID[screenText.item.author]?.name}</strong> {screenText.item.text}
-              </span>
-            </span>
-          ) : (
-            <span className="phone-line phone-preview">No twids yet</span>
-          )}
-        </span>
-        <span className="phone-home" aria-hidden="true" />
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <rect x="6" y="2" width="12" height="20" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <line x1="10" y1="5" x2="14" y2="5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="12" cy="18.5" r="1" fill="currentColor" />
+        </svg>
+        {unread > 0 && <span className="twiddle-badge">{unread > 9 ? "9+" : unread}</span>}
       </button>
     </div>
   );
