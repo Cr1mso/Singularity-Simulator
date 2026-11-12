@@ -531,9 +531,15 @@ export const CASE_DROP = 2;
 
 const AGENT_NAMES = ["Dana Whitfield", "Marcus Hale", "Renee Castillo", "Tom Brennan", "Grace Okonkwo", "Paul Lindqvist", "Sara Mendel", "Victor Ames"];
 
+/** No case opens below this much scrutiny. */
+export const AGENT_SCRUTINY = 30;
+/** After a case closes, no new one opens for this many days. */
+export const AGENT_COOLDOWN_DAYS = 180;
+
 /** Chance each month an agent opens a case, from government scrutiny. */
 export function agentVisitChance(state: GameState): number {
-  return state.scrutiny < 20 ? 0 : Math.min(0.5, ((state.scrutiny - 20) / 100) * approvalCheckMult(state));
+  if (state.scrutiny < AGENT_SCRUTINY || (state.govQuietUntil && state.date < state.govQuietUntil)) return 0;
+  return Math.min(0.2, ((state.scrutiny - AGENT_SCRUTINY) / 250) * approvalCheckMult(state));
 }
 
 /** How approval changes how often the government checks on you: ×1 at 50%, ×0.75 at 70%, ×1.25 at 30%. */
@@ -594,6 +600,7 @@ function govDay(state: GameState, next: GameState, date: string): void {
   const lowDays = progress < CASE_LOW ? c.lowDays + 1 : 0;
   if (lowDays >= CASE_LOW_DAYS) {
     next.govCase = null;
+    next.govQuietUntil = addDays(date, AGENT_COOLDOWN_DAYS);
     next.scrutiny = Math.max(0, next.scrutiny - 5);
     next.news = addNews(next, `Special Agent ${c.agent} has closed the case against ${state.companyName}. There wasn't enough.`);
     return;
@@ -663,6 +670,7 @@ function bribeAgentNow(state: GameState, amount: number): GameState {
     ...base,
     cash: state.cash - amount,
     govCase: null,
+    govQuietUntil: addDays(state.date, AGENT_COOLDOWN_DAYS),
     news: addNews(state, `Special Agent ${c.agent} took ${fmtMoney(amount)} and closed the case. Nobody will ever know.`),
   };
 }
@@ -806,7 +814,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 36;
+export const SAVE_VERSION = 37;
 
 export type AiField = Field;
 
@@ -822,6 +830,7 @@ export interface GameState {
   rivalHit: Record<string, string>; // rival id -> date its reputation recovers from your sabotage
   investigation: Investigation | null; // the university looking for what went missing
   govCase: GovCase | null; // a federal agent building a case against you
+  govQuietUntil: string | null; // no new case opens before this day
   chipDesign: number; // generations of chips your superintelligence has designed; your new chips are this much faster
   immortality: number; // 0, 1 once your AI has worked out consciousness, 2 once it can upload minds
   founderName: string;
@@ -1172,6 +1181,7 @@ export function createGame(
     rivalHit: {},
     investigation: null,
     govCase: null,
+    govQuietUntil: null,
     chipDesign: 0,
     immortality: 0,
     founderName,

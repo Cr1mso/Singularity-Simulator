@@ -70,7 +70,7 @@ Scrutiny is how closely the government is watching you.
 
 ### What scrutiny does
 
-- **A federal agent may open a case.** On the 1st of each month, chance `(scrutiny − 20)/100 × approvalCheckMult`, capped at 50%. Under 20 scrutiny it's zero. At 50 scrutiny and average approval that's 30% a month; at 80 scrutiny and approval 30 it's 50% (the cap).
+- **A federal agent may open a case.** On the 1st of each month, chance `(scrutiny − 30)/250 × approvalCheckMult`, capped at 20%. Under 30 scrutiny it's zero, and after a case closes (or an agent takes a bribe) no new one opens for 180 days. At 50 scrutiny and average approval that's 8% a month; at 80 scrutiny and approval 30 it's 20% (the cap).
 - **How far along the case starts:** `20 + scrutiny/2` percent, at most 80. Opening at 60 scrutiny means the case is already at 50%.
 - **How fast the case grows:** `scrutiny/50` a day (softened by lawyers), minus 2 a day on any day without new harm. So without new harm a case always shrinks, slowly if scrutiny is high: at scrutiny 80 it drops 0.4 a day, at 20 it drops 1.6 a day. After 14 days under 25% the agent leaves (and scrutiny drops 5). At 100% the government seizes the lab and you lose.
 - Going public needs scrutiny under 50 (going public is switched off for now, so this doesn't matter yet).
