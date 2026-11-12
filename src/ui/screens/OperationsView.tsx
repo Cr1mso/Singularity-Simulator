@@ -113,7 +113,6 @@ import {
 import { longDate, money } from "../format";
 import { DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
 import { ELITE_BY_ID } from "../../content/elites";
-import { AGENT_COOLDOWN_DAYS, AGENT_SCRUTINY, agentVisitChance, LOBBY_DAYS, lobbyCost, lobbyExpected, startLobby, whyNotLobby } from "../../engine/game";
 
 interface Props {
   game: GameState;
@@ -126,7 +125,6 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
   ["campus-card", "Your old campus card", campusCardOpen],
   ["university-case", "University investigation", investigationActive],
   ["gov-case", "Federal case", (g) => !!g.govCase],
-  ["washington", "Washington", () => true],
   ["superintelligence", "AGI", (g) => !!siModel(g)],
   ["ai-models", "AI models", () => true],
   ["data", "Data", () => true],
@@ -166,7 +164,6 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       {campusCardOpen(game) && <CampusCard game={game} update={update} />}
       {investigationActive(game) && <UniversityCase game={game} update={update} />}
       {game.govCase && <GovCaseSection game={game} update={update} />}
-      <WashingtonSection game={game} update={update} />
       {siModel(game) && <SuperintelligenceSection game={game} update={update} />}
 
       <section className="side-card" id="ai-models">
@@ -415,53 +412,6 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
         {op("trail")}
       </div>
       {inv.trails > 0 && <p className="muted small">{inv.trails === 1 ? "One false trail has" : `${inv.trails} false trails have`} worked so far.</p>}
-    </section>
-  );
-}
-
-/** Scrutiny, and the operation that lowers it: lobbying. */
-function WashingtonSection({ game, update }: Pick<Props, "game" | "update">) {
-  const l = game.lobby;
-  const quiet = game.govQuietUntil && game.date < game.govQuietUntil;
-  return (
-    <section className="side-card" id="washington">
-      <h3>Washington</h3>
-      <dl className="stat-grid compact">
-        <div title="How closely the government is watching you, 0 to 100.">
-          <dt>Scrutiny</dt>
-          <dd>{Math.round(game.scrutiny)}</dd>
-        </div>
-        {!game.govCase && (
-          <div title={`Each month a federal agent may open a case. Nothing happens under ${AGENT_SCRUTINY} scrutiny.`}>
-            <dt>Case chance a month</dt>
-            <dd>{Math.round(agentVisitChance(game) * 100)}%</dd>
-          </div>
-        )}
-      </dl>
-      <p className="muted small">
-        Releases, harm and approval under 40 raise scrutiny; it falls 2 on the 1st of each month. Under {AGENT_SCRUTINY} no agent opens a case
-        {quiet ? `, and after the last one closed none will before ${longDate(game.govQuietUntil!)}` : `, and after a case closes there's a ${Math.round(AGENT_COOLDOWN_DAYS / 30)}-month break`}. Image campaigns
-        lower it a little too.
-      </p>
-      <h4 className="sub-head">Lobbying</h4>
-      <TalentSlot game={game} update={update} task="law" label="law" />
-      <div className="op-row">
-        {l ? (
-          <div className="op-action">
-            <strong className="small">Lobbying Washington</strong>
-            <span className="muted small">
-              {l.daysLeft} days left, and it's {l.power >= 1.15 ? "going well" : l.power >= 0.85 ? "going about as hoped" : "going slowly"}.
-            </span>
-            <Meter value={l.days - l.daysLeft} max={l.days} />
-          </div>
-        ) : (
-          <div className="op-action">
-            <Action id="lobby" why={whyNotLobby(game)} onClick={() => update(startLobby)} label={`Lobby Washington · ${money(lobbyCost(game))}`}>
-              A month of meetings, donations and op-eds: scrutiny falls by about {Math.round(lobbyExpected(game))} over {LOBBY_DAYS} days. Lawyers and the Lobbyists skill make it work better.
-            </Action>
-          </div>
-        )}
-      </div>
     </section>
   );
 }

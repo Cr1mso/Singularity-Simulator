@@ -82,7 +82,6 @@ Scrutiny is how closely the government is watching you.
 - **Low approval:** below 40, +`(40 − approval)/200` a day.
 - **Fading:** −2 on the 1st of each month.
 - **Image campaign:** −0.15 × push a day while it runs (about −5 to −9 over the month).
-- **Lobbying** (Operations → Washington): costs $80,000 × (1 + company stage) and runs 30 days, one at a time. Takes off `15 × power × push` over the month, where power is rolled 0.6 to 1.4 and push is `(1 + min(1, lawyers × 0.1)) × 1.5 with Lobbyists`. So about −15 with nobody on law, up to about −45 with lots of lawyers and Lobbyists. Talent lent to law for it goes back when it ends.
 - An agent closing a case: −5. AGI manipulation: −25.
 
 ## How releasing models makes money

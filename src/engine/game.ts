@@ -814,7 +814,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 38;
+export const SAVE_VERSION = 39;
 
 export type AiField = Field;
 
@@ -899,7 +899,6 @@ export interface GameState {
   agents: Agent[]; // your spies working undercover at rival labs
   moles: Mole[]; // rival spies inside your lab (you don't see these)
   campaigns: Campaign[]; // marketing campaigns running now, at most one of each kind
-  lobby: Lobby | null; // lobbying Washington to lower scrutiny
   rivalRep: Record<string, RivalRep>; // rival id -> what your smear campaigns have done to its reputation
   rivalGrudge: Record<string, string>; // rival id -> until when it's out to get you, after catching you at something
   readyOn: Record<string, string>; // action key -> date it can be done again (events, reconnaissance)
@@ -1257,7 +1256,6 @@ export function createGame(
     agents: [],
     moles: [],
     campaigns: [],
-    lobby: null,
     rivalRep: {},
     rivalGrudge: {},
     readyOn: {},
@@ -3110,66 +3108,6 @@ function campaignDay(state: GameState, next: GameState): void {
   next.campaigns = state.campaigns.filter((c) => c.daysLeft > 1).map((c) => ({ ...c, daysLeft: c.daysLeft - 1 }));
   if (next.campaigns.length === 0) Object.assign(next, returnLoans(next, "pr")); // the last campaign is over: PR talent lent to it go back
   for (const c of state.campaigns) if (c.daysLeft <= 1) next.news = addNews(next, `Your ${CAMPAIGNS[c.kind].name.toLowerCase()} has wrapped up.`);
-}
-
-// ---------- Lobbying ----------
-// The clear way to lower scrutiny: a month of meetings, donations and op-eds in Washington.
-
-export interface Lobby {
-  days: number;
-  daysLeft: number;
-  power: number; // about 0.6 to 1.4: how well it's going
-}
-
-export const LOBBY_DAYS = 30;
-/** Scrutiny a lobbying month takes off at power 1 with nobody on law, before Lobbyists. */
-export const LOBBY_SCRUTINY = 15;
-
-export function lobbyCost(state: GameState): number {
-  return 80_000 * (1 + companyStage(state));
-}
-
-/** How hard lobbying pushes: lawyers (up to double) and the Lobbyists skill (×1.5). */
-export function lobbyPush(state: GameState): number {
-  return (1 + Math.min(1, effort(state).law * 0.1)) * (state.algorithms.includes("compliance2") ? 1.5 : 1);
-}
-
-/** Roughly how much scrutiny a lobbying month would take off, at average luck. */
-export function lobbyExpected(state: GameState): number {
-  return LOBBY_SCRUTINY * lobbyPush(state);
-}
-
-export function whyNotLobby(state: GameState): string | null {
-  if (state.lobby) return "You're already lobbying.";
-  if (state.scrutiny < 1) return "Nobody in Washington is watching you.";
-  if (state.cash < lobbyCost(state)) return "Not enough cash.";
-  return null;
-}
-
-export function startLobby(state: GameState): GameState {
-  if (whyNotLobby(state)) return state;
-  const [roll, seed] = rand(state.seed);
-  return {
-    ...state,
-    seed,
-    cash: state.cash - lobbyCost(state),
-    lobby: { days: LOBBY_DAYS, daysLeft: LOBBY_DAYS, power: 0.6 + roll * 0.8 },
-    news: addNews(state, `${state.companyName} has hired a lobbying firm in Washington.`),
-  };
-}
-
-/** A day of lobbying: scrutiny falls a little. When it's over, lawyers lent to it go back. */
-function lobbyDay(state: GameState, next: GameState): void {
-  const l = state.lobby;
-  if (!l) return;
-  next.scrutiny = Math.max(0, next.scrutiny - (LOBBY_SCRUTINY / LOBBY_DAYS) * l.power * lobbyPush(state));
-  if (l.daysLeft > 1) {
-    next.lobby = { ...l, daysLeft: l.daysLeft - 1 };
-    return;
-  }
-  next.lobby = null;
-  Object.assign(next, returnLoans(next, "law"));
-  next.news = addNews(next, `Your lobbying in Washington has wrapped up. Scrutiny is down to ${Math.round(next.scrutiny)}.`);
 }
 
 // Smear campaigns: amplify the worst stories about a rival lab. Their hype and approval fall, so fewer people
@@ -5070,7 +5008,6 @@ export function tick(state: GameState): GameState {
 
   // marketing campaigns work a little every day
   campaignDay(state, next);
-  lobbyDay(state, next);
 
   // what your smears did to rival labs wears off
   if (Object.keys(state.rivalRep ?? {}).length) {
