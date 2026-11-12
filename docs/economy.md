@@ -25,8 +25,8 @@ Gains:
 
 - **Releasing a model.** If it's worse than the best rival model, +2 to +6 (more the closer it is). If it's better, `6 + 30 × (lead − 1)`, capped at 30, where lead is your model's intelligence divided by the best rival's. A model 20% smarter than anything out there gives +12; 80% smarter gives the full +30. Marketing upgrades with `hypeMult` multiply this.
 - **People on public relations:** +0.04 a day per point of PR effort (× `hypeMult`).
-- **Hype campaign:** `0.5 × power × push` a day for 30 days, where power is rolled at 0.5 to 1.5 and push is `1 + min(1, PR effort × 0.05)` plus Brand storytelling. A typical campaign adds about +15 to +30 over its month, and costs 0.05 × power approval a day.
-- **Ad campaign:** +0.2 × power a day (about +6 over the month).
+- **Hype campaign:** `+2.5 × share` a day for 30 days (see Campaigns below), so about +40 over the month with two thirds of the voice. It costs 0.03 × share approval a day.
+- **Ad campaign:** +0.3 × share a day.
 - **Serving users:** `√(millions of users served) × 0.01` a day. 100 million users give +0.1 a day.
 - Fundraising event that lands: +2. Big AGI feats: +5 to +20.
 
@@ -59,10 +59,11 @@ Below 20 approval, fundraising events are refused outright.
 - **Soft limits at 30 and 70** (`moveApproval`): a change back towards 50 applies in full, but a change away from 50 is multiplied by `1 / (1 + (|approval − 50| / 15)⁴)`. That's ×0.83 at 40 or 60, ×0.5 at 35 or 65, ×0.24 at 30 or 70 and ×0.06 at 20 or 80. Big hits are applied a point at a time, so a −10 at 35% only takes you to about 31%. Every number below is before this.
 - It drifts back to its resting level every day: 0.7% of the gap closes each day. Resting is 50 plus whatever Image upgrades in Marketing add (`restingApproval`).
 - **Good deeds:** each released model does something good in public with a daily chance of `1 − exp(−√(millions served) × alignment/100 × 0.04)` (`helpfulChance`). Small ones are +0.5 or +1; smarter models can do bigger ones (+2 from intelligence 20, +3 from 35, +4 from 60, +5 from 100). Only +2 and up make the news.
-- **Image campaign:** `+0.4 × power × push` a day for 30 days, so about +12 over the month for a typical one, up to about +35 for a lucky one with a big PR team. It also lowers scrutiny.
+- **Image campaign:** `+1 × share` a day for 30 days, so about +20 over the month with two thirds of the voice (less past 70). It also lowers scrutiny.
+- **Rival smears against you:** −0.5 × their share a day of approval and −1.5 × their share of hype. Your image campaign's voice counts against theirs.
 - **Incidents:** a released model misbehaves with a daily chance of `1 − exp(−√(millions served) × (1 − alignment/100)² × 0.05)` (×3 if it's secretly misaligned). Each costs 0.5 to 10 points of approval (doubled for a misaligned model), and the worse ones also count as harm (see scrutiny). Only incidents that cost 3 or more, or cause harm, make the news.
 - Every incident and good deed is kept (`GameState.publicLog`, the last 300) and listed by the info button next to Approval.
-- Hype campaigns −0.05 × power a day. Getting caught smearing a rival −8, caught spying −6, losing a lawsuit −3, a leak about tipping off the government −5. Some talent raise it when they join.
+- Hype campaigns −0.03 × share a day. Getting caught smearing a rival −8, caught spying −6, losing a lawsuit −3, a leak about tipping off the government −5. Some talent raise it when they join.
 
 ## Government scrutiny (0 to 100)
 
@@ -79,7 +80,7 @@ Scrutiny is how closely the government is watching you. Only real harm raises it
 
 - **Harm:** incidents that do real damage (working malware 4, a financial scam 6, chemical weapon help 15, a model copying itself out 20; doubled for a misaligned model), being caught spying (8), sabotaging or smearing, a foreign spy found in your ranks (20), and AGI-era disasters. Embarrassing incidents (offensive answers, invented court cases, bad medical advice) cost approval only. With no case open, harm goes to scrutiny times `approvalCheckMult` (×1 at 50% approval, ×1.25 at 30%, ×0.75 at 70%); with a case open, it goes to the case instead. Lawyers and Law upgrades shrink harm.
 - **Fading:** −0.1 a day (`SCRUTINY_FADE`), about −3 a month.
-- **Image campaign:** −0.15 × push a day while it runs (about −5 to −9 over the month).
+- **Image campaign:** −0.2 × share a day while it runs.
 - AGI briefings −15, AGI infiltration −25; an AGI escaping +25.
 
 ## How releasing models makes money
@@ -115,8 +116,18 @@ share = your model's pull ÷ the pull of every released model (yours and every r
 
 - Intelligence is the number you see (the average person is 100), so pull grows with the **2.5th power of intelligence**. A model 10% smarter than a rival's pulls about 1.27× as many users; 25% smarter, about 1.75×; twice as smart, about 5.7×. Features, hype and GPUs matter as much as a small lead.
 - **Features** = size × product features × 0.5 for a base model. Size: Small ×0.6, Medium ×0.8, Large ×1, Huge ×1.15, Giant ×1.3. Product features: Chat interface ×1.5, Agentic AI ×1.5, Computer use ×1.3, Long-term memory ×1.3, Long context ×1.2, Vision ×1.2, Tool use ×1.15, Voice ×1.1, Developer API ×1.05.
-- **Taste** (yours) = `hypeTaste × approvalTaste × demand upgrades × ad campaign`. An ad campaign on that model adds `power × push` (×2 to ×3 for a typical one), and while it runs, people sign up for that model twice as fast.
-- Rivals' pull grows as the race goes on (up to ×2.5). Your smears shrink it (down to ×0.3), and a sabotaged rival is at ×0.6 for a while.
+- **Taste** (yours) = `hypeTaste × approvalTaste × demand upgrades × ad campaign`. An ad campaign on that model multiplies it by `1 + 3 × share` (up to ×4), and while it runs, people sign up for that model twice as fast.
+- Rivals' pull grows as the race goes on (up to ×2.5). Campaigns move it by `1 + (rep hype + rep approval / 2) / 100`: their own hype and image campaigns lift it (rep hype up to +40, approval up to +20), your smears drag it down (to ×0.3 at worst); their ad campaign adds `1 + 2 × share`. A sabotaged rival is at ×0.6 for a while.
+
+## Campaigns
+
+Hype, image, ad and smear campaigns each run 30 days, one of each kind at a time. Each is led by a talent who can do marketing (one campaign each), with marketing employees (people on public relations, each on one campaign at a time) and a budget paid up front.
+
+- **Voice** = budget × quality × luck. Quality = `(0.5 + lead's marketing skill / 10) × (1 + min(2, 0.1 × employees)) × (1 + Brand storytelling)`; luck is rolled at 0.6 to 1.4.
+- **Share of the voice** = `voice / (voice + market noise + rival voices)`. Market noise is `$60K × 1.6^(years since 2017)`: about $100K in 2018, $1M in 2023, $4M in 2026. Rival voices are their campaigns of the same kind (hype also competes with their ad campaigns); a smear competes with its target's image campaign. Budgets on offer are ½, 1, 2, 4 and 8 times the market noise.
+- **Rival labs** with a released model start campaigns on the 1st of each month: hype 35%, image 20%, ad 30%, and a smear against you 5% (60% while they hold a grudge), once you've released a model. Their budget is `market noise × (0.6 + 1.5 × race progress)`, ×1.6 for the leading lab, × 0.5 to 1.5.
+- **Smear campaigns** take `1.5 × share` hype and `0.8 × share` approval off the target a day (stronger with Opposition research and Astroturfing), and cost the leading lab about `0.12 × share` days a day, settled when it ends. Each day there's a small chance it's traced to you (about 5% to 30% over the month); then it ends, your approval falls 8, and they hold a grudge for six months.
+- An early marketing lead, Rex Calloway, turns up in your leads when your seed round closes: marketing, fundraising, security and covert work, 10% of the company, $30K a month.
 - Your own models compete with each other.
 
 The users a model is heading for = people using AI × its share.

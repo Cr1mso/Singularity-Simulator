@@ -55,6 +55,7 @@ export const ABILITIES: Record<string, TaskId[]> = {
   marta: ["fundraising", "recruiting", "law"],
   reinhold: ["fundraising", "recruiting"],
   jock: ["pr", "law"],
+  rex: ["pr", "recon", "fundraising", "security"],
 };
 
 export function abilitiesOf(id: string): TaskId[] {
@@ -83,6 +84,8 @@ export interface Elite {
   perkText?: string;
   perk?: Perk;
   salary: number; // per month
+  fixedSalary?: boolean; // the salary doesn't grow as talent gets pricier
+  equity?: number; // the stock they want, when it isn't set by their signing bonus
   signingBonus: number;
   availableFrom: string; // ISO date recruiters can first find them
 }
@@ -110,6 +113,22 @@ export const ELITES: Elite[] = [
     stats: { intelligence: 9, loyalty: 8, charisma: 2, creativity: 9, morality: 6 },
     bio: "Finished a math degree in two years, then turned down every big tech offer to sleep on your couch. Works for ramen, a share of the company and the chance to prove everyone wrong.",
     salary: 0,
+    signingBonus: 0,
+    availableFrom: "9999-12-31",
+  },
+
+  // ---------- After your seed round ----------
+  {
+    id: "rex",
+    name: "Rex Calloway",
+    origin: "United States",
+    title: "Your first marketing lead",
+    tags: ["Hustler", "Knows a guy", "Never sleeps"],
+    stats: { intelligence: 6, loyalty: 7, charisma: 8, creativity: 7, morality: 4 },
+    bio: "Heard about your seed round before the ink was dry and turned up with a pitch deck about you. Does marketing, fundraising, security and things he'd rather not put in writing. Wants a real piece of the company and barely any salary.",
+    salary: 30_000,
+    fixedSalary: true,
+    equity: 0.1,
     signingBonus: 0,
     availableFrom: "9999-12-31",
   },
@@ -434,6 +453,7 @@ export const ELITES: Elite[] = [
 /** Share of the company an executive takes when they join. Stars cost more stock. */
 export function eliteEquity(id: string): number {
   const e = ELITES.find((x) => x.id === id);
+  if (e?.equity) return e.equity;
   return e ? Math.min(0.06, Math.max(0.005, Math.round(e.signingBonus / 20_000) / 1000)) : 0;
 }
 

@@ -4,6 +4,7 @@ import { Action, Meter } from "../components/OpAction";
 import { AgiSection, agiOpen } from "./AgiSection";
 import { ApprovalStat } from "../components/PublicRecord";
 import { ScrutinyStat } from "../components/ScrutinyRecord";
+import { Campaigns } from "../components/Campaigns";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
 import { FoundCompanySection, InvestorsSection } from "./FundingView";
@@ -87,9 +88,6 @@ import {
   type GameState,
 } from "../../engine/game";
 import {
-  CAMPAIGNS,
-  campaignCost,
-  campaignLanding,
   companyValuation,
   fundEventChance,
   fundEventCost,
@@ -101,16 +99,8 @@ import {
   restingApproval,
   hypeTaste,
   approvalTaste,
-  rivalRep,
-  smearCaughtChance,
-  smearCost,
-  smearRival,
-  startCampaign,
-  whyNotCampaign,
   whyNotFundEvent,
   whyNotRecruitEvent,
-  whyNotSmear,
-  type CampaignKind,
 } from "../../engine/game";
 import { longDate, money } from "../format";
 import { DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
@@ -545,40 +535,7 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
 
 /** The Marketing Center's work: hype and approval, campaigns, smears against rival labs, and events. */
 function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
-  const released = game.models.filter((m) => m.released && m.serving > 0);
-  const [adModel, setAdModel] = useState<number | null>(null);
-  const adPick = released.some((m) => m.id === adModel) ? adModel! : released[0]?.id ?? -1;
-  const rivals = visibleRivals(game);
-  const [target, setTarget] = useState<string | null>(null);
-  const smearPick = rivals.some((r) => r.id === target) ? target! : rivals[0]?.id ?? "";
-  const grudges = rivals.filter((r) => (game.rivalGrudge[r.id] ?? "") > game.date);
   const fund = fundEventDeal(game);
-  const campaign = (kind: CampaignKind) => {
-    const running = game.campaigns.find((c) => c.kind === kind);
-    if (running)
-      return (
-        <div className="op-action" key={kind}>
-          <strong className="small">{CAMPAIGNS[kind].name}{running.modelId !== undefined ? ` for ${game.models.find((m) => m.id === running.modelId)?.name ?? "a model"}` : ""}</strong>
-          <span className="muted small">{running.daysLeft} days left, and it's {campaignLanding(running)}.</span>
-          <Meter value={running.days - running.daysLeft} max={running.days} />
-        </div>
-      );
-    const modelId = kind === "ad" ? adPick : undefined;
-    return (
-      <div className="op-action" key={kind}>
-        {kind === "ad" && released.length > 1 && (
-          <select className="assign-select" aria-label="Model to advertise" value={adPick} onChange={(e) => setAdModel(Number(e.target.value))}>
-            {released.map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
-            ))}
-          </select>
-        )}
-        <Action id={`campaign-${kind}`} why={whyNotCampaign(game, kind, modelId)} onClick={() => update((g) => startCampaign(g, kind, modelId))} label={`${CAMPAIGNS[kind].name} · ${money(campaignCost(game, kind))}`}>
-          {CAMPAIGNS[kind].description}
-        </Action>
-      </div>
-    );
-  };
   return (
     <section className="side-card" id="marketing">
       <h3>Marketing</h3>
@@ -601,28 +558,7 @@ function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
       </p>
 
       <h4 className="sub-head">Campaigns</h4>
-      <TalentSlot game={game} update={update} task="pr" label="public relations" />
-      <p className="muted small">Each runs for a month, one of each kind at a time. Not every campaign lands; more people on public relations push harder.</p>
-      <div className="op-row">{(["hype", "image", "ad"] as CampaignKind[]).map(campaign)}</div>
-
-      <h4 className="sub-head">Smear campaigns</h4>
-      <p className="muted small">
-        Amplify the worst stories about a rival lab: their hype and approval fall, so fewer people use their models, and the lab closest to AGI loses a few days.
-        {` ${pctText(smearCaughtChance(game))}`} chance it's traced back to you, and then they come after you.
-      </p>
-      {grudges.length > 0 && <p className="why small">{grudges.map((r) => r.name).join(" and ")} {grudges.length === 1 ? "knows" : "know"} what you did, and {grudges.length === 1 ? "is" : "are"} out to get you.</p>}
-      <div className="op-row">
-        <div className="op-action">
-          {rivals.length > 1 && (
-            <select className="assign-select" aria-label="Rival lab to smear" value={smearPick} onChange={(e) => setTarget(e.target.value)}>
-              {rivals.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}{rivalRep(game, r.id).hype < -1 ? ` (hype ${Math.round(rivalRep(game, r.id).hype)})` : ""}</option>
-              ))}
-            </select>
-          )}
-          <Action id="smear" why={smearPick ? whyNotSmear(game, smearPick) : "No rival labs yet."} onClick={() => update((g) => smearRival(g, smearPick))} label={`Smear ${rivals.find((r) => r.id === smearPick)?.name ?? "a rival"} · ${money(smearCost(game))}`} />
-        </div>
-      </div>
+      <Campaigns game={game} update={update} />
 
       <h4 className="sub-head">Events</h4>
       <TalentSlot game={game} update={update} task="fundraising" />

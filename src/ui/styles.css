@@ -867,6 +867,10 @@ html[data-skin="contrast"] {
 .spy-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--edge); }
 .spy-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .op-links { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.campaign-card { padding: 10px; border: 1px solid var(--edge); border-radius: 6px; }
+.campaign-field { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.campaign-field input { width: 4.5rem; }
+.rival-campaigns ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 
 /* Train and Deploy windows */
 .modal.wide-modal { width: min(64rem, 100%); }

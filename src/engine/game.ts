@@ -740,6 +740,7 @@ export function signingBonus(state: GameState, id: string): number {
 
 export function eliteSalary(state: GameState, id: string): number {
   const e = ELITE_BY_ID[id];
+  if (e?.fixedSalary) return e.salary;
   return e ? Math.round((e.salary * Math.sqrt(starCostMult(state))) / 100) * 100 : 0;
 }
 
@@ -813,16 +814,35 @@ export interface Mole {
   since: string;
 }
 
-/** A month-long marketing push. How well it lands (power) is rolled when it starts. */
+/**
+ * A month-long marketing push, led by a talent with a team of marketing employees and a budget. How loud it is
+ * (its voice) is budget × quality; what it does each day depends on its share of the voice against every other
+ * campaign of its kind, yours and the rival labs'.
+ */
 export interface Campaign {
   kind: CampaignKind;
   days: number;
   daysLeft: number;
-  power: number; // about 0.5 to 1.5: how well it's landing
+  power: number; // luck, about 0.6 to 1.4: how well it's landing
+  lead: string; // the talent running it
+  staff: number; // marketing employees working on it
+  budget: number; // what it costs, paid when it starts
+  share: number; // its share of the voice today, 0–1
   modelId?: number; // the model an advertising campaign is selling
+  target?: string; // the rival lab a smear campaign is aimed at
+  delay?: number; // days a smear has cost the leading lab so far
 }
 
-export type CampaignKind = "hype" | "image" | "ad";
+export type CampaignKind = "hype" | "image" | "ad" | "smear";
+
+/** A rival lab's own campaign. Its voice competes with yours, and a smear against you hurts you. */
+export interface RivalCampaign {
+  rival: string;
+  kind: CampaignKind;
+  daysLeft: number;
+  voice: number; // budget × quality
+  share: number; // its share of the voice today
+}
 
 /** How a rival lab's reputation stands against normal, after your smear campaigns: 0 is normal, below hurts. */
 export interface RivalRep {
@@ -850,7 +870,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 
 export type AiField = Field;
 
@@ -936,7 +956,8 @@ export interface GameState {
   poachReady: Record<string, string>; // rival id -> date you can try poaching from them again
   agents: Agent[]; // your spies working undercover at rival labs
   moles: Mole[]; // rival spies inside your lab (you don't see these)
-  campaigns: Campaign[]; // marketing campaigns running now, at most one of each kind
+  campaigns: Campaign[]; // marketing campaigns running now, at most one of each kind, each led by its own talent
+  rivalCampaigns: RivalCampaign[]; // rival labs' campaigns running now
   rivalRep: Record<string, RivalRep>; // rival id -> what your smear campaigns have done to its reputation
   rivalGrudge: Record<string, string>; // rival id -> until when it's out to get you, after catching you at something
   readyOn: Record<string, string>; // action key -> date it can be done again (events, reconnaissance)
@@ -1317,6 +1338,7 @@ export function createGame(
     agents: [],
     moles: [],
     campaigns: [],
+    rivalCampaigns: [],
     rivalRep: {},
     rivalGrudge: {},
     readyOn: {},
@@ -1354,8 +1376,8 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       const controversy = old.controversy ?? Math.max(0, Math.min(100, (60 - (old.publicTrust ?? 50)) / 2));
       game.approval = Math.round(Math.max(10, Math.min(65, 55 - controversy / 2)));
     }
-    if (saved.campaigns === undefined && old.campaign)
-      game.campaigns = [{ kind: old.campaign.kind === "hype" ? "hype" : "image", days: old.campaign.days, daysLeft: old.campaign.daysLeft, power: 1 }];
+    // version 43: campaigns are led by talent with a team and a budget; older ones simply end
+    game.campaigns = (game.campaigns ?? []).filter((c) => c.lead !== undefined);
     for (const k of ["publicTrust", "controversy", "campaign"]) delete (game as unknown as Record<string, unknown>)[k];
     const inv = saved.investigation as (Investigation & { charged?: boolean }) | null | undefined;
     if (inv && inv.opens === undefined)
@@ -2298,10 +2320,13 @@ export function whyNotHireElite(state: GameState, eliteId: string, free = false)
   if (state.elites.includes(eliteId)) return "Already on your team.";
   if (totalStaff(state) >= desks(state)) return "No free desk. Build more buildings or let someone go.";
   if (!free && state.cash < signingBonus(state, eliteId)) return "Not enough cash for the signing bonus.";
-  if (poolLeft(INVESTORS_ON ? state : topUpPool(state, eliteEquity(eliteId))) + 1e-9 < eliteEquity(eliteId))
+  if (!e.equity && poolLeft(INVESTORS_ON ? state : topUpPool(state, eliteEquity(eliteId))) + 1e-9 < eliteEquity(eliteId))
     return `Not enough stock in the pool: needs ${pctText(eliteEquity(eliteId))}, ${pctText(poolLeft(state))} left. Grow the pool under Investors in Operations.`;
   return null;
 }
+
+/** The marketing lead who turns up after your seed round. */
+export const EARLY_MARKETER = "rex";
 
 export function hireElite(start: GameState, eliteId: string, free = false): GameState {
   if (whyNotHireElite(start, eliteId, free)) return start;
@@ -2310,7 +2335,8 @@ export function hireElite(start: GameState, eliteId: string, free = false): Game
   return {
     ...state,
     cash: state.cash - (free ? 0 : signingBonus(state, eliteId)),
-    owners: grant(state.owners, { id: `elite:${eliteId}`, name: e.name, kind: "elite", share: eliteEquity(eliteId) }),
+    // talent who ask for a set stake get new shares when the pool can't cover it
+    owners: (e.equity && poolLeft(state) + 1e-9 < e.equity ? dilute : grant)(state.owners, { id: `elite:${eliteId}`, name: e.name, kind: "elite", share: eliteEquity(eliteId) }),
     elites: [...state.elites, eliteId],
     positions: { ...state.positions, [eliteId]: null },
     eliteTask: { ...state.eliteTask, [eliteId]: bestTaskFor(eliteId) },
@@ -3132,102 +3158,141 @@ export const CAMPAIGN_DAYS = 30;
 export const HYPE_FADE = 0.008;
 
 export const CAMPAIGNS: Record<CampaignKind, { name: string; description: string }> = {
-  hype: { name: "Hype campaign", description: "Raises hype. Every model's pull on users doubles with each 25 hype, and investors think you're worth more. Loud campaigns cost a little approval." },
-  image: { name: "Image campaign", description: "Raises approval. Every model's pull on users doubles with each 20 points of approval; you also get fewer government checks, more talent and better investor prices. Calms scrutiny too." },
-  ad: { name: "Ad campaign", description: "For a month, one released model pulls about two to three times as many users, who sign up twice as fast. A little hype too." },
+  hype: { name: "Hype campaign", description: "Raises hype: up to about +2.5 a day with the whole conversation to yourself. Every model's pull on users doubles with each 25 hype." },
+  image: { name: "Image campaign", description: "Raises approval, up to about +1 a day, and calms scrutiny. It also shields you from rival smears." },
+  ad: { name: "Ad campaign", description: "One released model pulls up to four times the users while it runs, and they sign up twice as fast." },
+  smear: { name: "Smear campaign", description: "A rival lab's hype and approval fall every day, so fewer people use its models. If it's traced back to you, your approval falls and they come after you." },
 };
 
-export function campaignCost(state: GameState, kind: CampaignKind): number {
-  return { hype: 100_000, image: 120_000, ad: 60_000 }[kind] * (1 + companyStage(state));
+export const CAMPAIGN_KINDS: CampaignKind[] = ["hype", "image", "ad", "smear"];
+
+/** What a campaign of one kind does at full share of the voice, a day. */
+const HYPE_PER_DAY = 2.5;
+const APPROVAL_PER_DAY = 1;
+const AD_BOOST = 3;
+const SMEAR_HYPE = 1.5;
+const SMEAR_APPROVAL = 0.8;
+
+/** How much everyone else is already saying about AI: the background every campaign has to be heard over. Grows every year. */
+export function marketNoise(state: Pick<GameState, "date">): number {
+  return 60_000 * 1.6 ** Math.max(0, yearsBetween("2017-01-01", state.date));
 }
 
-/** How hard a campaign pushes each day: more with more people on public relations, and with Brand storytelling. */
-export function campaignPush(state: GameState): number {
-  return 1 + Math.min(1, effort(state).pr * 0.05) + algoSum(state, "campaignPower");
+/** Budgets you can pick, as multiples of the market's background noise. */
+export const BUDGET_STEPS = [0.5, 1, 2, 4, 8];
+
+export function campaignBudgets(state: GameState): number[] {
+  return BUDGET_STEPS.map((m) => Math.round((marketNoise(state) * m) / 10_000) * 10_000);
+}
+
+/** Your marketing employees: everyone on public relations. */
+export function marketingStaff(state: GameState): number {
+  return state.staff.filter((p) => p.task === "pr").length;
+}
+
+/** Marketing employees not already working on a campaign. */
+export function freeMarketingStaff(state: GameState): number {
+  return Math.max(0, marketingStaff(state) - state.campaigns.reduce((n, c) => n + c.staff, 0));
+}
+
+/** Talent who can run a campaign: anyone who can do marketing and isn't running one already. */
+export function campaignLeads(state: GameState): string[] {
+  return state.elites.filter((id) => abilitiesOf(id).includes("pr") && !state.campaigns.some((c) => c.lead === id));
+}
+
+/** How good a campaign is, before luck: its lead's marketing skill, the size of the team, and Marketing skills. */
+export function campaignQuality(state: GameState, lead: string, staff: number): number {
+  return (0.5 + taskSkill(state, lead, "pr") / 10) * (1 + Math.min(2, staff * 0.1)) * (1 + algoSum(state, "campaignPower"));
+}
+
+/** Everyone else's voice that a campaign of this kind competes with. */
+function rivalVoice(state: GameState, kind: CampaignKind, target?: string): number {
+  return state.rivalCampaigns
+    .filter((r) => (kind === "smear" ? r.kind === "image" && r.rival === target : r.kind === kind || (kind === "hype" && r.kind === "ad")))
+    .reduce((n, r) => n + r.voice, 0);
+}
+
+/** A campaign's share of the voice: its voice over its own, the background noise and every competing campaign. */
+export function voiceShare(state: GameState, kind: CampaignKind, voice: number, target?: string): number {
+  return voice / (voice + marketNoise(state) + rivalVoice(state, kind, target));
+}
+
+/** The share a campaign would get if it started now, with average luck. */
+export function expectedShare(state: GameState, kind: CampaignKind, lead: string, staff: number, budget: number, target?: string): number {
+  return voiceShare(state, kind, budget * campaignQuality(state, lead, staff), target);
 }
 
 /** What a running ad campaign does for a model's demand: 1 when there's none. */
-export function adBoost(state: Pick<GameState, "campaigns">, modelId: number, push = 1): number {
+export function adBoost(state: Pick<GameState, "campaigns">, modelId: number): number {
   const c = state.campaigns.find((x) => x.kind === "ad" && x.modelId === modelId);
-  return c ? 1 + c.power * push : 1;
+  return c ? 1 + AD_BOOST * c.share : 1;
 }
 
-export function whyNotCampaign(state: GameState, kind: CampaignKind, modelId?: number): string | null {
+export interface CampaignPlan {
+  lead: string;
+  staff: number;
+  budget: number;
+  modelId?: number;
+  target?: string;
+}
+
+export function whyNotCampaign(state: GameState, kind: CampaignKind, plan: CampaignPlan): string | null {
   const why = whyNotMarketing(state, kind);
   if (why) return why;
   if (state.campaigns.some((c) => c.kind === kind)) return `Your ${CAMPAIGNS[kind].name.toLowerCase()} is still running.`;
-  if (effort(state).pr <= 0) return "Put someone on public relations first.";
+  if (!plan.lead) return campaignLeads(state).length ? "Pick someone to run it." : "Every talent who can do marketing is already running a campaign.";
+  if (!campaignLeads(state).includes(plan.lead)) return "They can't run this.";
+  if (plan.staff > freeMarketingStaff(state)) return "Not that many marketing employees free.";
   if (kind === "ad") {
-    const m = state.models.find((x) => x.id === modelId);
+    const m = state.models.find((x) => x.id === plan.modelId);
     if (!m || !m.released || m.serving === 0) return "Pick a released model that's serving users.";
   }
-  if (state.cash < campaignCost(state, kind)) return "Not enough cash.";
+  if (kind === "smear") {
+    const rival = plan.target ? RIVAL_BY_ID[plan.target] : null;
+    if (!rival || !visibleRivals(state).includes(rival)) return "Pick a rival lab.";
+  }
+  if (!(plan.budget > 0)) return "Pick a budget.";
+  if (state.cash < plan.budget) return "Not enough cash.";
   return null;
 }
 
-export function startCampaign(state: GameState, kind: CampaignKind, modelId?: number): GameState {
-  if (whyNotCampaign(state, kind, modelId)) return state;
+export function startCampaign(state: GameState, kind: CampaignKind, plan: CampaignPlan): GameState {
+  if (whyNotCampaign(state, kind, plan)) return state;
   const [roll, seed] = rand(state.seed);
-  const power = 0.5 + roll; // some campaigns catch on, some don't
-  const model = state.models.find((m) => m.id === modelId);
+  const power = 0.6 + 0.8 * roll; // some campaigns catch on, some don't
+  const model = state.models.find((m) => m.id === plan.modelId);
+  const rival = plan.target ? RIVAL_BY_ID[plan.target] : null;
   const text = {
     hype: `${state.companyName} launched a hype campaign: billboards, demos and a very confident keynote.`,
     image: `${state.companyName} launched an image campaign: safety reports, open audits and a lot of listening.`,
     ad: `${state.companyName} is advertising ${model?.name ?? "its model"} everywhere.`,
+    smear: `Unflattering stories about ${rival?.name ?? "a rival lab"} have started appearing everywhere. Nobody knows where they come from.`,
   }[kind];
-  return {
-    ...state,
-    seed,
-    cash: state.cash - campaignCost(state, kind),
-    campaigns: [...state.campaigns, { kind, days: CAMPAIGN_DAYS, daysLeft: CAMPAIGN_DAYS, power, ...(kind === "ad" ? { modelId } : {}) }],
-    news: addNews(state, text),
+  const lent = lendElite({ ...state, seed }, plan.lead, "pr");
+  const c: Campaign = {
+    kind,
+    days: CAMPAIGN_DAYS,
+    daysLeft: CAMPAIGN_DAYS,
+    power,
+    lead: plan.lead,
+    staff: Math.max(0, Math.floor(plan.staff)),
+    budget: plan.budget,
+    share: 0,
+    ...(kind === "ad" ? { modelId: plan.modelId } : {}),
+    ...(kind === "smear" ? { target: plan.target, delay: 0 } : {}),
   };
+  c.share = voiceShare(lent, kind, c.budget * campaignQuality(lent, c.lead, c.staff) * power, c.target);
+  return { ...lent, cash: state.cash - plan.budget, campaigns: [...state.campaigns, c], news: addNews(state, text) };
 }
 
 /** How a running campaign is landing, in a word. */
 export function campaignLanding(c: Campaign): string {
-  return c.power >= 1.2 ? "landing well" : c.power >= 0.8 ? "doing about what you hoped" : "falling flat";
+  return c.power >= 1.15 ? "landing well" : c.power >= 0.85 ? "doing about what you hoped" : "falling flat";
 }
 
-/** A day of every running campaign. */
-function campaignDay(state: GameState, next: GameState): void {
-  if (!state.campaigns.length) return;
-  const push = campaignPush(state);
-  for (const c of state.campaigns) {
-    if (c.kind === "hype") {
-      next.hype = Math.min(100, next.hype + push * c.power * 0.5 * levelPerks(state).hype);
-      next.approval = moveApproval(next.approval, -(0.05 * c.power));
-    } else if (c.kind === "image") {
-      next.approval = moveApproval(next.approval, push * c.power * 0.4);
-      next.scrutiny = Math.max(0, next.scrutiny - push * 0.15);
-    } else next.hype = Math.min(100, next.hype + 0.2 * c.power);
-  }
-  next.campaigns = state.campaigns.filter((c) => c.daysLeft > 1).map((c) => ({ ...c, daysLeft: c.daysLeft - 1 }));
-  if (next.campaigns.length === 0) Object.assign(next, returnLoans(next, "pr")); // the last campaign is over: PR talent lent to it go back
-  for (const c of state.campaigns) if (c.daysLeft <= 1) next.news = addNews(next, `Your ${CAMPAIGNS[c.kind].name.toLowerCase()} has wrapped up.`);
-}
-
-// Smear campaigns: amplify the worst stories about a rival lab. Their hype and approval fall, so fewer people
-// use their models (and the lab closest to superintelligence loses a few days). If they trace it back to you,
-// it's your approval that falls, and they come after you for months.
-
-export function smearCost(state: GameState): number {
-  return 150_000 * (1 + companyStage(state));
-}
-
-/** Chance a smear campaign gets traced back to you. */
+/** Chance a smear campaign gets traced back to you over its month. */
 export function smearCaughtChance(state: GameState): number {
   return Math.max(0.05, 0.3 - effort(state).pr * 0.004 - algoSum(state, "smearStealth"));
-}
-
-export function whyNotSmear(state: GameState, rivalId: string): string | null {
-  const why = whyNotMarketing(state, "smear");
-  if (why) return why;
-  const rival = RIVAL_BY_ID[rivalId];
-  if (!rival || !visibleRivals(state).includes(rival)) return "That lab doesn't exist yet.";
-  if (effort(state).pr <= 0) return "Put someone on public relations first.";
-  if (state.cash < smearCost(state)) return "Not enough cash.";
-  return readyText(state, `smear:${rivalId}`);
 }
 
 /** Someone caught you at something: they're out to get you for six months. */
@@ -3235,37 +3300,111 @@ function grudge(state: GameState, rivalId: string): Record<string, string> {
   return { ...state.rivalGrudge, [rivalId]: addDays(state.date, 180) };
 }
 
-/** A rival lab's reputation against normal: 0 hype and 0 approval is how it would be without your smears. */
+/** A rival lab's reputation against normal: 0 hype and 0 approval is how it would be without anyone's campaigns. */
 export function rivalRep(state: Pick<GameState, "rivalRep">, rivalId: string): RivalRep {
   return state.rivalRep?.[rivalId] ?? { hype: 0, approval: 0 };
 }
 
-function smearRivalNow(state: GameState, rivalId: string): GameState {
-  if (whyNotSmear(state, rivalId)) return state;
-  const rival = RIVAL_BY_ID[rivalId];
-  let [luck, seed] = rand(state.seed);
-  let caught: number;
-  [caught, seed] = rand(seed);
-  const base: GameState = { ...state, seed, cash: state.cash - smearCost(state), readyOn: { ...state.readyOn, [`smear:${rivalId}`]: addDays(state.date, 60) } };
-  const strength = (0.6 + 0.8 * luck) * (1 + algoSum(state, "smearPower"));
-  const rep = rivalRep(state, rivalId);
-  const hit = { hype: Math.max(-60, rep.hype - 15 * strength), approval: Math.max(-40, rep.approval - 10 * strength) };
-  const lead = rivalId === state.race.lead && state.date < state.race.siDate;
-  const days = lead ? Math.round(3 * strength) : 0;
-  const out: GameState = {
-    ...base,
-    rivalRep: { ...state.rivalRep, [rivalId]: hit },
-    race: days ? { ...state.race, siDate: addDays(state.race.siDate, days) } : state.race,
-    news: addNews(state, `Stories about ${rival.name} are everywhere, and people are switching to other models.${days ? ` Their best people are leaving: they've lost about ${days} days.` : ""}`),
+/** What a rival lab spends on a campaign: more the further along the race and the closer to the lead it is. */
+export function rivalCampaignBudget(state: GameState, rivalId: string): number {
+  const lead = rivalId === state.race.lead ? 1.6 : 1;
+  return marketNoise(state) * lead * (0.6 + 1.5 * raceProgress(state));
+}
+
+/** Rival labs start campaigns of their own, a few a month. Labs out to get you smear you. */
+function rivalCampaignMonth(state: GameState, next: GameState): void {
+  const youReleased = state.models.some((m) => m.released);
+  for (const r of visibleRivals(state)) {
+    if (!rivalModel(state, r).score) continue;
+    const grudging = (state.rivalGrudge?.[r.id] ?? "") > state.date;
+    const odds: Record<CampaignKind, number> = { hype: 0.35, image: 0.2, ad: 0.3, smear: youReleased ? (grudging ? 0.6 : 0.05) : 0 };
+    for (const kind of CAMPAIGN_KINDS) {
+      if (next.rivalCampaigns.some((c) => c.rival === r.id && c.kind === kind)) continue;
+      let roll: number, luck: number;
+      [roll, next.seed] = rand(next.seed);
+      if (roll >= odds[kind]) continue;
+      [luck, next.seed] = rand(next.seed);
+      next.rivalCampaigns = [...next.rivalCampaigns, { rival: r.id, kind, daysLeft: CAMPAIGN_DAYS, voice: rivalCampaignBudget(state, r.id) * (0.5 + luck), share: 0 }];
+      if (kind === "smear") next.news = addNews(next, `${r.name} has started a smear campaign against ${state.companyName}. An image campaign of your own would blunt it.`);
+    }
+  }
+}
+
+/** A day of every campaign, yours and the rival labs'. */
+function campaignDay(state: GameState, next: GameState, date: string): void {
+  if (date.endsWith("-01")) rivalCampaignMonth(state, next);
+  const perks = levelPerks(state).hype;
+  const rep: Record<string, RivalRep> = { ...next.rivalRep };
+  const bump = (id: string, hype: number, approval: number) => {
+    const v = rep[id] ?? { hype: 0, approval: 0 };
+    rep[id] = { hype: Math.max(-60, Math.min(40, v.hype + hype)), approval: Math.max(-40, Math.min(20, v.approval + approval)) };
   };
-  if (caught >= smearCaughtChance(state)) return out;
-  return {
-    ...out,
-    approval: moveApproval(state.approval, -8),
-    hype: Math.max(0, state.hype - 3),
-    rivalGrudge: grudge(state, rivalId),
-    news: addNews(out, `Reporters traced the stories about ${rival.name} back to ${state.companyName}. Approval −8, and ${rival.name} is out for revenge.`),
-  };
+  const yourVoice = (kind: CampaignKind) => next.campaigns.filter((c) => c.kind === kind).reduce((n, c) => n + c.budget * campaignQuality(state, c.lead, c.staff) * c.power, 0);
+
+  // rival campaigns: theirs compete with each other and with yours
+  next.rivalCampaigns = (next.rivalCampaigns ?? []).map((rc) => {
+    const others =
+      rc.kind === "smear"
+        ? yourVoice("image")
+        : rc.kind === "image"
+          ? 0
+          : next.rivalCampaigns.filter((o) => o !== rc && (o.kind === rc.kind || (rc.kind === "hype" && o.kind === "ad"))).reduce((n, o) => n + o.voice, 0) + yourVoice(rc.kind);
+    const share = rc.voice / (rc.voice + marketNoise(state) + others);
+    if (rc.kind === "hype") bump(rc.rival, 1.5 * share, 0);
+    else if (rc.kind === "image") bump(rc.rival, 0, 0.6 * share);
+    else if (rc.kind === "ad") bump(rc.rival, 0.3 * share, 0);
+    else {
+      next.hype = Math.max(0, next.hype - SMEAR_HYPE * share);
+      next.approval = moveApproval(next.approval, -SMEAR_APPROVAL * share * 0.6);
+    }
+    return { ...rc, share, daysLeft: rc.daysLeft - 1 };
+  });
+  next.rivalCampaigns = next.rivalCampaigns.filter((rc) => rc.daysLeft > 0);
+
+  // your campaigns
+  const lead = state.race.lead;
+  const ended: Campaign[] = [];
+  const running: Campaign[] = [];
+  for (const c of next.campaigns) {
+    const share = voiceShare(next, c.kind, c.budget * campaignQuality(state, c.lead, c.staff) * c.power, c.target);
+    const cur: Campaign = { ...c, share, daysLeft: c.daysLeft - 1 };
+    if (c.kind === "hype") {
+      next.hype = Math.min(100, next.hype + HYPE_PER_DAY * share * perks);
+      next.approval = moveApproval(next.approval, -0.03 * share);
+    } else if (c.kind === "image") {
+      next.approval = moveApproval(next.approval, APPROVAL_PER_DAY * share);
+      next.scrutiny = Math.max(0, next.scrutiny - 0.2 * share);
+    } else if (c.kind === "ad") next.hype = Math.min(100, next.hype + 0.3 * share);
+    else if (c.target) {
+      const strength = share * (1 + algoSum(state, "smearPower"));
+      bump(c.target, -SMEAR_HYPE * strength, -SMEAR_APPROVAL * strength);
+      if (c.target === lead && date < state.race.siDate) cur.delay = (c.delay ?? 0) + 0.12 * strength;
+      let roll: number;
+      [roll, next.seed] = rand(next.seed);
+      if (roll < 1 - (1 - smearCaughtChance(state)) ** (1 / CAMPAIGN_DAYS)) {
+        const rival = RIVAL_BY_ID[c.target];
+        next.approval = moveApproval(next.approval, -8);
+        next.hype = Math.max(0, next.hype - 3);
+        next.rivalGrudge = grudge(next, c.target);
+        next.news = addNews(next, `Reporters traced the stories about ${rival.name} back to ${state.companyName}. The smear campaign is over, approval −8, and ${rival.name} is out for revenge.`);
+        cur.daysLeft = 0;
+      }
+    }
+    (cur.daysLeft > 0 ? running : ended).push(cur);
+  }
+  next.rivalRep = rep;
+  next.campaigns = running;
+  for (const c of ended) {
+    if (c.kind === "smear" && c.delay && c.delay >= 1 && c.target === lead) {
+      const days = Math.round(c.delay);
+      next.race = { ...next.race, siDate: addDays(next.race.siDate, days) };
+      next.news = addNews(next, `The stories about ${RIVAL_BY_ID[c.target].name} cost it people and momentum: about ${days} days.`);
+    }
+    if (c.daysLeft === 0 && !(c.kind === "smear" && next.rivalGrudge[c.target!] === addDays(date, 180)))
+      next.news = addNews(next, `Your ${CAMPAIGNS[c.kind].name.toLowerCase()} has wrapped up.`);
+    // its lead goes back to what they were doing, unless they're running another
+    if (next.eliteLoans?.[c.lead]?.to === "pr" && !running.some((x) => x.lead === c.lead)) Object.assign(next, returnElite(next, c.lead));
+  }
 }
 
 // Events: recruiting events find talent, fundraising events sell a little of the company.
@@ -3945,7 +4084,7 @@ export function approvalTaste(approval: number): number {
 
 /** How much people like this product of yours: your hype and approval, upgrades that make every model more wanted, and any ad campaign for it. */
 export function yourTaste(state: GameState, m: Model): number {
-  return hypeTaste(state.hype) * approvalTaste(state.approval) * algoProduct(state, "demandAll") * adBoost(state, m.id, campaignPush(state));
+  return hypeTaste(state.hype) * approvalTaste(state.approval) * algoProduct(state, "demandAll") * adBoost(state, m.id);
 }
 
 /** A model's pull on users: intelligence^K × features × taste. Its share of the market is its pull over everyone's. */
@@ -3956,9 +4095,10 @@ export function modelPull(state: GameState, m: Model): number {
 /** Rival products gain features too as the race goes on. */
 function rivalPull(state: GameState, r: Rival): number {
   const hit = (state.rivalHit?.[r.id] ?? "") > state.date ? 0.6 : 1;
-  const rep = rivalRep(state, r.id); // your smears: less hype and approval, fewer users
+  const rep = rivalRep(state, r.id); // campaigns: their own lift them, your smears drag them down
   const smeared = Math.max(0.3, 1 + (rep.hype + rep.approval / 2) / 100);
-  return toIq(rivalModel(state, r).score) ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared;
+  const ad = state.rivalCampaigns?.find((c) => c.rival === r.id && c.kind === "ad");
+  return toIq(rivalModel(state, r).score) ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared * (ad ? 1 + 2 * ad.share : 1);
 }
 
 /** Everyone's pull together: your releases and every rival's best model. */
@@ -5093,8 +5233,8 @@ export function tick(state: GameState): GameState {
   // hype fades by itself (about half in three months) unless people keep it going
   next.hype = Math.max(0, Math.min(100, state.hype * (1 - HYPE_FADE) + r.hype));
 
-  // marketing campaigns work a little every day
-  campaignDay(state, next);
+  // marketing campaigns, yours and the rival labs', work a little every day
+  campaignDay(state, next, date);
 
   // what your smears did to rival labs wears off
   if (Object.keys(state.rivalRep ?? {}).length) {
@@ -5215,6 +5355,11 @@ export function tick(state: GameState): GameState {
       next.raising = null;
       next.hype = Math.min(100, next.hype + 5);
       next.news = addNews(next, `${round.name} closed: ${fmtMoney(rz.amount)} at a ${fmtMoney(rz.valuation)} valuation.`);
+      // word gets around: an early marketing lead turns up after the seed round
+      if (rz.round === 0 && !next.elites.includes(EARLY_MARKETER) && !next.candidates.some((c) => c.kind === "elite" && c.eliteId === EARLY_MARKETER)) {
+        next.candidates = [...next.candidates, { kind: "elite", id: next.nextPersonId++, eliteId: EARLY_MARKETER, expires: addDays(date, 90), free: true }];
+        next.popups = [...next.popups, { kind: "event", title: "Someone wants in", text: `${ELITE_BY_ID[EARLY_MARKETER].name} heard about your seed round and wants to run your marketing. He can also fundraise, handle security and do covert work. He asks for ${pctText(eliteEquity(EARLY_MARKETER))} of the company and only ${fmtMoney(ELITE_BY_ID[EARLY_MARKETER].salary)} a month. He's in your leads for the next 90 days.` }];
+      }
     }
   }
 
@@ -5607,11 +5752,6 @@ export const caseOp = returnsLoans("recon", caseOpNow);
 export const reconAgent = returnsLoans("recon", reconAgentNow);
 export const bribeAgent = returnsLoans("recon", bribeAgentNow);
 export const testAlignment = returnsLoans("alignment", testAlignmentNow);
-/** A smear is quick: PR talent lent to it goes back right away, unless a campaign still needs them. */
-export function smearRival(state: GameState, rivalId: string): GameState {
-  const out = smearRivalNow(state, rivalId);
-  return out === state || out.campaigns.length ? out : returnLoans(out, "pr");
-}
 export const hostRecruitEvent = returnsLoans("recruiting", hostRecruitEventNow);
 export const hostFundEvent = returnsLoans("fundraising", hostFundEventNow);
 export const plantAgent = returnsLoans("recon", plantAgentNow);
