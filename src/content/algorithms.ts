@@ -87,6 +87,7 @@ export interface Algorithm {
   cost: number; // research points
   researchMult?: number; // multiplies research points earned in its field
   requires?: string[]; // upgrades from other branches needed as well as the parent
+  effect?: string; // what it does, when that lives in engine code rather than in the keys above
   stage?: "pre" | "post"; // picked for pretraining runs or for post-training; the rest work on their own
   description: string;
 }
@@ -176,7 +177,7 @@ type Draft = Omit<Algorithm, "branch" | "field" | "rarity" | "cost"> & { cost?: 
 // Each branch's upgrades, root first; every other upgrade names its parent.
 const BY_BRANCH: Record<string, Draft[]> = {
   frontier: [
-    { id: "labauto", year: 2027, cost: 100_000, name: "Automated laboratories", description: "Robot arms, pipettes and an AGI running the experiments around the clock. The start of real science at machine speed." },
+    { id: "labauto", year: 2027, cost: 100_000, name: "Automated laboratories", effect: "opens the frontier labs (bio, physics, robotics, chip foundry), which open the Science skill", description: "Robot arms, pipettes and an AGI running the experiments around the clock. The start of real science at machine speed." },
     { id: "biolab", parent: "labauto", year: 2027, cost: 150_000, name: "Biology Laboratories", unlock: "build:bio_lab", description: "Sequencers, synthesizers and sealed rooms. Opens the Biology trees in Science." },
     { id: "physlab", parent: "labauto", year: 2027, cost: 150_000, name: "Physics Laboratories", unlock: "build:physics_lab", description: "Clean rooms, cryostats and a small accelerator. Opens the Physics trees in Science." },
     { id: "robolab", parent: "labauto", year: 2027, cost: 150_000, name: "Robotics Laboratories", unlock: "build:robotics_lab", description: "Test floors full of machines learning to walk. Opens the Robotics tree in Science." },
@@ -185,29 +186,29 @@ const BY_BRANCH: Record<string, Draft[]> = {
   physics: [
     { id: "superconductors", year: 2028, name: "Room-temperature superconductors", computeEff: 1.5, description: "Wires with no resistance, at room temperature. Everything electrical gets cheaper and faster." },
     { id: "fusion", parent: "superconductors", year: 2029, name: "Fusion power", costMult: 0.85, description: "A star in a bottle, small enough for your campus. Power is nearly free." },
-    { id: "quantumcomp", parent: "fusion", year: 2030, name: "Quantum computing", description: "Error-corrected, at scale. Models in recursive self-improvement grow 30% faster." },
+    { id: "quantumcomp", parent: "fusion", year: 2030, name: "Quantum computing", effect: "models in recursive self-improvement grow 30% faster", description: "Error-corrected, at scale. Models in recursive self-improvement grow 30% faster." },
   ],
   nano: [
     { id: "molecular", requires: ["superconductors"], year: 2031, name: "Molecular manufacturing", buildSpeed: 2, description: "Building things atom by atom. Construction takes half as long." },
-    { id: "nanotech", parent: "molecular", year: 2033, name: "Nanotechnology", description: "Machines the size of a virus that do what they're told." },
+    { id: "nanotech", parent: "molecular", year: 2033, name: "Nanotechnology", effect: "leads to self-replicating assemblers (grey goo)", description: "Machines the size of a virus that do what they're told." },
     { id: "assemblers", parent: "nanotech", year: 2041, name: "Self-replicating assemblers", unlock: "op:ecophagy", description: "Nanomachines that build copies of themselves out of whatever is nearby. Release them and the other labs have a week to stop them, or you win. Nothing anyone ever made has been this hard." },
   ],
   robotics: [
-    { id: "dexterity", year: 2028, name: "Dexterous hands", description: "Robot hands as good as a person's. The rest follows." },
+    { id: "dexterity", year: 2028, name: "Dexterous hands", effect: "leads to humanoid robots and the robot army", description: "Robot hands as good as a person's. The rest follows." },
     { id: "humanoids", parent: "dexterity", year: 2029, name: "General-purpose humanoids", costMult: 0.9, description: "Robots that do any job a person can. Your monthly costs fall." },
     { id: "lightsout", parent: "humanoids", year: 2030, name: "Lights-out factories", buildSpeed: 1.5, description: "Factories with nobody in them. Construction is faster." },
     { id: "robotarmy", parent: "lightsout", year: 2031, name: "Robot army", unlock: "op:robots", description: "Build robot factories in Operations. With a million robots you can take on the government, and with enough, the other labs." },
   ],
   chipdesign: [
-    { id: "chip1", year: 2028, name: "Custom AI accelerators", description: "Chips made for your models alone. New GPUs you install are twice as fast, and self-improvement is 25% faster." },
-    { id: "chip2", parent: "chip1", year: 2029, name: "3D chip stacking", description: "Memory and compute in one block. Your chips are three times Envy's, and self-improvement another 25% faster." },
-    { id: "chip3", parent: "chip2", year: 2031, name: "Photonic chips", description: "Computing with light. Your chips are four times Envy's, and self-improvement another 25% faster." },
-    { id: "chip4", parent: "chip3", year: 2033, name: "Neuromorphic chips", description: "Chips that work like neurons. Your chips are five times Envy's, and self-improvement another 25% faster." },
+    { id: "chip1", year: 2028, name: "Custom AI accelerators", effect: "new GPUs you install are 2× as fast; self-improvement +25%", description: "Chips made for your models alone. New GPUs you install are twice as fast, and self-improvement is 25% faster." },
+    { id: "chip2", parent: "chip1", year: 2029, name: "3D chip stacking", effect: "new GPUs you install are 3× as fast; self-improvement another +25%", description: "Memory and compute in one block. Your chips are three times Envy's, and self-improvement another 25% faster." },
+    { id: "chip3", parent: "chip2", year: 2031, name: "Photonic chips", effect: "new GPUs you install are 4× as fast; self-improvement another +25%", description: "Computing with light. Your chips are four times Envy's, and self-improvement another 25% faster." },
+    { id: "chip4", parent: "chip3", year: 2033, name: "Neuromorphic chips", effect: "new GPUs you install are 5× as fast; self-improvement another +25%", description: "Chips that work like neurons. Your chips are five times Envy's, and self-improvement another 25% faster." },
   ],
   biology: [
     { id: "proteins", year: 2028, name: "Protein design", approvalBase: 3, description: "Any protein you can imagine, made to order. New drugs, and people like you more for them." },
-    { id: "connectomics", parent: "proteins", year: 2030, name: "Connectomics", description: "A full map of a human brain, and how consciousness lives in it. The step before uploading." },
-    { id: "uploading", parent: "connectomics", year: 2032, name: "Mind uploading", description: "Copy a living mind into a machine. If your lab is ever destroyed, by a virus or a robot army, you and your models live on." },
+    { id: "connectomics", parent: "proteins", year: 2030, name: "Connectomics", effect: "leads to mind uploading", description: "A full map of a human brain, and how consciousness lives in it. The step before uploading." },
+    { id: "uploading", parent: "connectomics", year: 2032, name: "Mind uploading", effect: "you survive losing your lab to a virus or a robot army (your campus is lost); leads to full-dive VR", description: "Copy a living mind into a machine. If your lab is ever destroyed, by a virus or a robot army, you and your models live on." },
     { id: "fdvr", parent: "uploading", year: 2035, name: "Full-dive virtual reality", unlock: "op:matrix", description: "A world as real as this one, better in every way, for minds that live in machines. Upload all of humanity into it and you win, if no lab stops you in the month it takes." },
   ],
   pathogens: [
@@ -233,7 +234,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "hybrid", parent: "longctx", requires: ["flash2"], year: 2025, name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, description: "Mix attention with faster memory layers. Scale keeps paying off." },
   ],
   scaling: [
-    { id: "scaling", requires: ["webcorpus"], family: "scaling", year: 2020, name: "Scaling laws I", stage: "pre", scoreMult: 1.15, description: "Predict how smart a model will be before you train it. Shows a range for each run." },
+    { id: "scaling", requires: ["webcorpus"], family: "scaling", year: 2020, name: "Scaling laws I", stage: "pre", scoreMult: 1.15, effect: "shows a range for each run's intelligence before it starts", description: "Predict how smart a model will be before you train it. Shows a range for each run." },
     { id: "scaling2", parent: "scaling", family: "scaling", year: 2022, name: "Scaling laws II", stage: "pre", scoreMult: 1.25, dataCap: 3, description: "Compute-optimal training: the right size for the data you have." },
     { id: "dedup", parent: "scaling", year: 2021, name: "Data deduplication", stage: "pre", scoreMult: 1.1, description: "Stop training on the same web page a thousand times." },
     { id: "curriculum", parent: "dedup", year: 2024, name: "Curriculum learning", stage: "pre", scoreMult: 1.1, dataCap: 3, description: "Finish training on the very best data. Easy things first, hard things last." },
@@ -254,8 +255,8 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "fp8", parent: "flash2", family: "precision", year: 2023, name: "Low-precision training", computeEff: 1.5, description: "Train in 8 bits. Every chip does far more." },
   ],
   serving: [
-    { id: "int8", requires: ["mixed"], year: 2018, name: "Quantization", description: "Unlocks quantization in post-training: a copy of a model in fewer bits serves twice the users on each GPU, and is a little less smart." },
-    { id: "distill", parent: "int8", year: 2019, name: "Distillation", description: "Unlocks distillation in post-training: a big model teaches a smaller one, which keeps most of its intelligence and is far cheaper to run." },
+    { id: "int8", requires: ["mixed"], year: 2018, name: "Quantization", effect: "unlocks quantization: a copy serves 2× the users per GPU, about 3% less smart", description: "Unlocks quantization in post-training: a copy of a model in fewer bits serves twice the users on each GPU, and is a little less smart." },
+    { id: "distill", parent: "int8", year: 2019, name: "Distillation", effect: "unlocks distillation: a smaller student keeps 70–85% of its teacher's intelligence", description: "Unlocks distillation in post-training: a big model teaches a smaller one, which keeps most of its intelligence and is far cheaper to run." },
     { id: "specdec", parent: "distill", year: 2022, name: "Speculative decoding", serveMult: 1.5, description: "A tiny model guesses, the big one checks. More users per GPU." },
   ],
   clusters: [
@@ -280,7 +281,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
   feedback: [
     { id: "rlhf", year: 2019, name: "Learning from human feedback", stage: "post", scoreMult: 1.15, alignBonus: 10, description: "People rate answers and the model learns what they like." },
     { id: "instruct", parent: "rlhf", year: 2021, name: "Instruction tuning", stage: "post", scoreMult: 1.2, alignBonus: 5, description: "Teach the model to follow instructions instead of rambling." },
-    { id: "iterated", parent: "instruct", year: 2022, name: "Iterated post-training", description: "Unlocks more rounds of post-training for a model that's had its first. Each round adds less than the last: about +5% intelligence, then +2%, then +1%, then almost nothing." },
+    { id: "iterated", parent: "instruct", year: 2022, name: "Iterated post-training", effect: "unlocks more rounds of post-training: about +5%, +2%, +1% intelligence", description: "Unlocks more rounds of post-training for a model that's had its first. Each round adds less than the last: about +5% intelligence, then +2%, then +1%, then almost nothing." },
     { id: "dpo", parent: "instruct", year: 2023, name: "Direct preference optimization", stage: "post", scoreMult: 1.08, alignBonus: 4, description: "Learn straight from which answer people preferred. No reward model, no RL loop." },
   ],
   reasoning: [
@@ -296,8 +297,8 @@ const BY_BRANCH: Record<string, Draft[]> = {
   ],
   selfimprove: [
     { id: "researchagents", year: 2025, name: "AI research agents", researchMult: 3, description: "Agents run experiments around the clock for your researchers." },
-    { id: "continual", parent: "researchagents", year: 2026, name: "Continual learning", stage: "post", description: "Post-train a model with it and it keeps learning on the job: a little smarter every day it serves users or does research." },
-    { id: "rsi", parent: "continual", year: 2027, name: "Recursive self-improvement", description: "Better scaffolding for models rewriting themselves. Models in recursive self-improvement (Operations, AGI) grow 50% faster." },
+    { id: "continual", parent: "researchagents", year: 2026, name: "Continual learning", stage: "post", effect: "models post-trained with it grow 0.05% smarter each day they serve or research (about +20% a year)", description: "Post-train a model with it and it keeps learning on the job: a little smarter every day it serves users or does research." },
+    { id: "rsi", parent: "continual", year: 2027, name: "Recursive self-improvement", effect: "models in recursive self-improvement grow 50% faster", description: "Better scaffolding for models rewriting themselves. Models in recursive self-improvement (Operations, AGI) grow 50% faster." },
     { id: "autoresearch", parent: "researchagents", year: 2028, name: "Automated AI research", researchMult: 10, riskMult: 1.2, description: "The models do the research now. Your people mostly check their work." },
   ],
   beyond: [
@@ -323,7 +324,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
   ],
   values: [
     { id: "valuelearning", year: 2017, name: "Value learning", stage: "post", alignBonus: 2, description: "Infer what people want from what they do." },
-    { id: "aligntune", parent: "valuelearning", year: 2021, name: "Alignment post-training", description: "Unlocks alignment post-training: a round of training on safety alone. It may raise a model's alignment, and costs a little intelligence. You can repeat it." },
+    { id: "aligntune", parent: "valuelearning", year: 2021, name: "Alignment post-training", effect: "unlocks alignment post-training: may raise alignment, costs about 4% intelligence", description: "Unlocks alignment post-training: a round of training on safety alone. It may raise a model's alignment, and costs a little intelligence. You can repeat it." },
     { id: "charter", parent: "aligntune", year: 2022, name: "Training on a written charter", stage: "post", alignBonus: 8, riskMult: 0.8, description: "Give the model principles in plain language and let it critique itself." },
     { id: "character", parent: "charter", year: 2024, name: "Character training", stage: "post", alignBonus: 6, riskMult: 0.85, description: "Shape a model that is curious, honest and kind, not just obedient." },
   ],

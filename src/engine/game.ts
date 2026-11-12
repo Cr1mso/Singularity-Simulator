@@ -2601,13 +2601,20 @@ export function algoProduct(
   return activeAlgorithms(state).reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.[key] ?? 1), 1);
 }
 
+function plural(name: string): string {
+  return /s$/.test(name) ? (/(quarters)$/i.test(name) ? name : `${name}es`) : /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`;
+}
+
 export function describeAlgorithm(a: Algorithm): string {
   const parts: string[] = [];
   if (a.starting) parts.push("the foundation everything else builds on");
+  if (a.effect) parts.push(a.effect);
+  if (a.researchMult) parts.push(a.researchMult >= 2 ? `${a.researchMult}× ${FIELD_NAMES[a.field]} points` : `+${Math.round((a.researchMult - 1) * 100)}% ${FIELD_NAMES[a.field]} points`);
+  if (a.feature) parts.push("a product feature you add in post-training");
   if (a.scoreMult) parts.push(`models ${Math.round((a.scoreMult - 1) * 100)}% stronger`);
   if (a.smallMult) parts.push(`small and medium models ${Math.round((a.smallMult - 1) * 100)}% stronger`);
   if (a.serveMult) parts.push(`each GPU serves ${a.serveMult}× the users`);
-  if (a.demandMult) parts.push(`feature: ${Math.round((a.demandMult - 1) * 100)}% more demand for new models`);
+  if (a.demandMult) parts.push(`${Math.round((a.demandMult - 1) * 100)}% more demand for models that have it`);
   if (a.revenueMult) parts.push(`${Math.round((a.revenueMult - 1) * 100)}% more money per user`);
   if (a.alignBonus) parts.push(`${a.alignBonus > 0 ? "+" : ""}${a.alignBonus}% alignment`);
   if (a.riskMult) parts.push(`misalignment risk ${a.riskMult < 1 ? "down" : "up"} ${Math.round(Math.abs(1 - a.riskMult) * 100)}%`);
@@ -2633,9 +2640,15 @@ export function describeAlgorithm(a: Algorithm): string {
   if (a.valuationMult) parts.push(`investor offers ${Math.round((a.valuationMult - 1) * 100)}% higher`);
   if (a.costMult) parts.push(`monthly costs ${Math.round((1 - a.costMult) * 100)}% lower`);
   if (a.bribeShield) parts.push(`a refused bribe hurts ${Math.round((1 - a.bribeShield) * 100)}% less`);
-  if (a.unlock && AGI_UNLOCK_TEXT[a.unlock]) parts.push(AGI_UNLOCK_TEXT[a.unlock]);
+  if (a.unlock && AGI_UNLOCK_TEXT[a.unlock]) parts.push(`unlocks ${AGI_UNLOCK_TEXT[a.unlock]}`);
   else if (a.unlock?.startsWith("op:")) parts.push(`lets your Marketing Center run ${OP_UNLOCK_TEXT[a.unlock] ?? "a new operation"}`);
-  if (a.unlock?.startsWith("build:")) parts.push(`lets you build ${BUILDINGS[a.unlock.slice(6) as BuildingType]?.name ?? "a new building"}s`);
+  if (a.unlock?.startsWith("farm:")) parts.push(`lets you ${a.unlock === "farm:small" ? "build" : "upgrade data centers to"} ${plural(FARM_BY_KIND[a.unlock.slice(5) as FarmKind]?.name ?? "bigger data center")}`);
+  else if (a.unlock && /^[a-z_]+:\d$/.test(a.unlock)) {
+    const [type, tier] = a.unlock.split(":");
+    parts.push(`lets you upgrade ${plural(BUILDINGS[type as BuildingType]?.name ?? "building")} to tier ${TIER_NAMES[Number(tier) - 1].trim()}`);
+  }
+  if (a.unlock?.startsWith("build:")) parts.push(`lets you build ${plural(BUILDINGS[a.unlock.slice(6) as BuildingType]?.name ?? "new building")}`);
+  for (const src of DATA_SOURCES) if (src.needs === a.id) parts.push(`unlocks “${src.name}” in Operations → Data`);
   if (a.approvalBase) parts.push(`approval settles ${a.approvalBase} points higher`);
   if (a.smearPower) parts.push(`smear campaigns hit ${Math.round(a.smearPower * 100)}% harder`);
   if (a.smearStealth) parts.push(`smear campaigns ${Math.round(a.smearStealth * 100)} points less likely to be traced to you`);
@@ -2643,7 +2656,7 @@ export function describeAlgorithm(a: Algorithm): string {
   if (a.fundEventMult) parts.push(`fundraising events raise ${Math.round((a.fundEventMult - 1) * 100)}% more`);
   if (a.campaignPower) parts.push(`campaigns ${Math.round(a.campaignPower * 100)}% stronger`);
   if (a.poachBonus) parts.push(`+${Math.round(a.poachBonus * 100)}% chance poaching lands someone`);
-  if (a.sabotagePower) parts.push(a.sabotagePower === 1 ? "you can sabotage rival labs" : `sabotage ${a.sabotagePower}× as strong`);
+  if (a.sabotagePower) parts.push(a.sabotagePower === 1 ? "you can sabotage rival labs" : a.sabotagePower < 1 ? `sabotage ${Math.round(a.sabotagePower * 100)}% stronger` : `sabotage ${a.sabotagePower}× as strong`);
   if (a.family && ALGORITHMS.findIndex((x) => x.family === a.family) < ALGORITHMS.indexOf(a)) parts.push("replaces the tier below");
   return parts.join(", ");
 }
