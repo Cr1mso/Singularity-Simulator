@@ -72,45 +72,6 @@ export function TextBubble({ text }: { text: PhoneText }) {
 
 type Item = { kind: "twid"; item: Twid } | { kind: "text"; item: PhoneText };
 
-// ---------- the buzz of a phone vibrating on a desk, made with Web Audio ----------
-let audio: AudioContext | null = null;
-function vibrateSound() {
-  try {
-    audio = audio ?? new AudioContext();
-    if (audio.state === "suspended") void audio.resume();
-  } catch {
-    return;
-  }
-  const ac = audio;
-  const t = ac.currentTime + 0.02;
-  const filter = ac.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 420;
-  filter.connect(ac.destination);
-  for (const start of [0, 0.5]) {
-    const at = t + start;
-    const end = at + 0.32;
-    const o = ac.createOscillator();
-    o.type = "sawtooth";
-    o.frequency.value = 155;
-    const rattle = ac.createOscillator(); // the case rattling against the desk
-    rattle.frequency.value = 28;
-    const depth = ac.createGain();
-    depth.gain.value = 0.035;
-    const g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.linearRampToValueAtTime(0.06, at + 0.02);
-    g.gain.setValueAtTime(0.06, end - 0.04);
-    g.gain.linearRampToValueAtTime(0.0001, end);
-    rattle.connect(depth).connect(g.gain);
-    o.connect(g).connect(filter);
-    o.start(at);
-    rattle.start(at);
-    o.stop(end + 0.02);
-    rattle.stop(end + 0.02);
-  }
-}
-
 const MUTE_KEY = "ss-phone-muted";
 function loadMuted(): boolean {
   try {
@@ -136,7 +97,6 @@ export function TwiddlePhone({ game }: { game: GameState }) {
   const [muted, setMuted] = useState(loadMuted);
   const last = useRef(latest);
   const timer = useRef<number | undefined>(undefined);
-  const lastBuzz = useRef(0);
 
   useEffect(() => {
     if (latest <= last.current) {
@@ -144,14 +104,9 @@ export function TwiddlePhone({ game }: { game: GameState }) {
       return;
     }
     last.current = latest;
-    if (muted) return; // notifications off: no pop-up, no shake, no buzz; the badge still counts
+    if (muted) return; // notifications off: no pop-up, no shake; the badge still counts
     setShown(newest);
     setBuzz((b) => b + 1);
-    const now = Date.now();
-    if (now - lastBuzz.current > 1200) {
-      lastBuzz.current = now;
-      vibrateSound();
-    }
     try {
       navigator.vibrate?.(newest?.kind === "text" ? [120, 80, 120] : 180);
     } catch {
