@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TWID_RATES } from "../../content/twids";
-import { saveGame } from "../save";
+import { saveArena, saveGame } from "../save";
+import { labScore, updateLab, worldTick, YOU, type World } from "../../engine/arena";
 import { useSettings } from "../settings";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
@@ -37,15 +38,27 @@ interface Props {
   resumed: boolean; // continuing a saved game: skip the briefing
   onQuit: () => void;
   onRestart: (founder: string, company: string, difficulty: DifficultyId) => void;
-  onReload: (game: GameState) => void; // back to the loading screen, then this game again
+  onReload: (game: GameState, world: World | null) => void; // back to the loading screen, then this game again
+  initialWorld?: World; // an equal-start game: every lab, yours (if any) and the AI labs'
 }
 
-export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onReload }: Props) {
-  const [game, setGame] = useState(initialGame);
+export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, onRestart, onReload }: Props) {
+  const [solo, setSolo] = useState(initialGame);
+  const [world, setWorld] = useState<World | null>(initialWorld ?? null);
+  const human = world?.labs.find((l) => l.seat === "human") ?? null;
+  const [viewLab, setViewLab] = useState(human?.id ?? world?.labs[0].id ?? YOU);
+  const [keepWatching, setKeepWatching] = useState(false);
+  const viewed = world?.labs.find((l) => l.id === viewLab) ?? null;
+  const watching = !!world && viewed?.seat !== "human"; // looking at an AI lab: look, don't touch
+  // the lab on screen, and your own lab (the one popups, sounds and game over are about)
+  const game = viewed ? viewed.state : solo;
+  const me = world ? (human?.state ?? game) : solo;
+  const setGame = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && !watching ? updateLab(w, viewLab, fn) : w)) : setSolo(fn));
+  const setMe = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && human ? updateLab(w, human.id, fn) : w)) : setSolo(fn));
   const [view, setView] = useState<View>({ kind: "map" });
   const [speed, setSpeed] = useState(1); // 1–5
   const [paused, setPaused] = useState(true);
-  const [briefingOpen, setBriefingOpen] = useState(!resumed);
+  const [briefingOpen, setBriefingOpen] = useState(!resumed && (!world || !!human));
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
@@ -54,8 +67,9 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
   const [modelsOpen, setModelsOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const popup = game.popups[0] ?? null;
-  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || debugOpen || !!popup || !!game.gameOver;
+  const popup = world && !human ? null : (me.popups[0] ?? null);
+  const over = world ? (world.over ? { ...world.over, won: !!human && world.over.winner === human.id } : human?.state.gameOver && !keepWatching ? human.state.gameOver : null) : solo.gameOver;
+  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || debugOpen || !!popup || !!over;
   const running = !paused && !blocked;
 
   // Autosave (unless turned off in Settings): after every action you take, at the start of each game
@@ -66,14 +80,23 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
   const autosaveRef = useRef(autosave);
   autosaveRef.current = autosave;
   const latestGame = useRef(game);
-  const savedGame = useRef<GameState | null>(null);
+  const latestWorld = useRef(world);
+  const savedGame = useRef<GameState | World | null>(null);
   const actionPending = useRef(false);
   latestGame.current = game;
+  latestWorld.current = world;
+  const save = () => {
+    const w = latestWorld.current;
+    const what = w ?? latestGame.current;
+    if (savedGame.current === what) return;
+    if (w) saveArena(w);
+    else saveGame(latestGame.current);
+    savedGame.current = what;
+  };
   useEffect(() => {
     const flush = () => {
-      if (autosaveRef.current === "off" || savedGame.current === latestGame.current) return;
-      saveGame(latestGame.current);
-      savedGame.current = latestGame.current;
+      if (autosaveRef.current === "off") return;
+      save();
     };
     flush();
     const onHide = () => document.visibilityState === "hidden" && flush();
@@ -93,23 +116,24 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
     const newPeriod = autosave === "yearly" ? prev.slice(0, 4) !== game.date.slice(0, 4) : prev.slice(0, 7) !== game.date.slice(0, 7);
     if (actionPending.current || newPeriod) {
       actionPending.current = false;
-      saveGame(game);
-      savedGame.current = game;
+      save();
     }
-  }, [game, autosave]);
+  }, [game, world, autosave]);
 
   useEffect(() => {
     if (!running) return;
-    const id = window.setInterval(() => setGame((g) => tick(g.twidRate === twidRateRef.current ? g : { ...g, twidRate: twidRateRef.current })), SPEED_MS[speed - 1]);
+    const rate = (g: GameState) => (g.twidRate === twidRateRef.current ? g : { ...g, twidRate: twidRateRef.current });
+    const id = window.setInterval(() => (world ? setWorld((w) => w && worldTick(w.labs.some((l) => l.seat === "human") ? updateLab(w, YOU, rate) : w)) : setSolo((g) => tick(rate(g)))), SPEED_MS[speed - 1]);
     return () => window.clearInterval(id);
-  }, [running, speed]);
+  }, [running, speed, !!world]);
 
   // Sounds for things that happen in the world.
-  const prevGame = useRef(game);
+  const prevGame = useRef(me);
   useEffect(() => {
+    const game = me;
     const p = prevGame.current;
     prevGame.current = game;
-    if (p === game) return;
+    if (p === game || !(world ? human : true)) return;
     if (game.algorithms.length > p.algorithms.length) {
       const rarity = ALGORITHM_BY_ID[game.algorithms[game.algorithms.length - 1]]?.rarity;
       playSfx(rarity === "legendary" ? "discovery-legendary" : rarity === "rare" ? "discovery-rare" : "discovery");
@@ -123,10 +147,11 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
     const incidents = (s: GameState) => s.models.reduce((n, m) => n + m.incidents, 0);
     if (incidents(game) > incidents(p)) playSfx("incident");
     if (TASKS.some((t) => taskLevel(game, t.id) > taskLevel(p, t.id))) playSfx("levelup");
-  }, [game]);
+  }, [me]);
 
   // Player actions: anything that spends money makes a purchase sound.
   const act = (fn: (g: GameState) => GameState) => {
+    if (watching) return; // another lab's view: look, don't touch
     const before = latestGame.current;
     if (fn(before).cash < before.cash) playSfx("purchase");
     actionPending.current = true;
@@ -190,7 +215,11 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
     ...GOVERNMENTS.map(
       (g): Marker => ({ id: g.id, lon: g.seat.lon, lat: g.seat.lat, label: g.id === "us" ? "The Pentagon" : "Zhongnanhai", kind: "place", color: "#b0b8c4", onClick: () => setView({ kind: "place", id: g.id }) }),
     ),
-    { id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) },
+    ...(world
+      ? world.labs.map(
+          (l): Marker => ({ id: `lab-${l.id}`, lon: l.state.hq.lon, lat: l.state.hq.lat, label: l.name, kind: l.id === viewLab ? "player" : "rival", color: l.color, onClick: () => (l.id === viewLab ? setView({ kind: "hq" }) : setViewLab(l.id)) }),
+        )
+      : [{ id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) } as Marker]),
     ...visibleRivals(game).map(
       (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),
     ),
@@ -221,7 +250,27 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
         </button>
       </nav>
 
+      {world && (
+        <nav className="arena-strip" aria-label="Labs">
+          {[...world.labs]
+            .sort((a, b) => labScore(b) - labScore(a))
+            .map((l) => {
+              const b = bestModel(l.state, true);
+              return (
+                <button key={l.id} id={`lab-${l.id}`} className={`arena-lab ${l.id === viewLab ? "is-on" : ""} ${l.state.gameOver && !l.state.gameOver.won ? "is-out" : ""}`} onClick={() => setViewLab(l.id)} title={l.seat === "human" ? "Your lab" : `AI lab (${l.seat}). Click to see it from their side.`}>
+                  <span className="arena-dot" style={{ background: l.color }} aria-hidden="true" />
+                  <span className="arena-name">{l.name}</span>
+                  <span className="arena-meta mono">
+                    {l.seat === "human" ? "you" : l.seat} · {b ? iqText(b.score) : "no model"} · {money(l.state.cash)}
+                    {l.state.gameOver ? (l.state.gameOver.won ? " · won" : " · out") : ""}
+                  </span>
+                </button>
+              );
+            })}
+        </nav>
+      )}
       <div className="view">
+        {watching && viewed && <div className="watch-banner">Watching {viewed.name} ({viewed.seat} AI). You can look around but not change anything{human ? "; click your lab above to go back" : ""}.</div>}
         {view.kind === "map" && <WorldMap markers={markers} />}
         {view.kind === "hq" && <HqView game={game} update={act} />}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
@@ -322,7 +371,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
         </div>
       </header>
 
-      {popup && !game.gameOver && !briefingOpen && (
+      {popup && !over && !briefingOpen && (
         <div className="modal-scrim">
           {popup.kind === "letter" ? (
             <section className={`modal letter letter-${popup.style ?? "plain"}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
@@ -349,7 +398,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
                 ) : (
                   <p className="letter-signoff">{popup.signoff}</p>
                 ))}
-              <button id="popup-ok" className="letter-btn" autoFocus onClick={() => setGame(dismissPopup)}>
+              <button id="popup-ok" className="letter-btn" autoFocus onClick={() => setMe(dismissPopup)}>
                 {popup.cash && popup.cash > 0 ? `Cash the check (${money(popup.cash)})` : popup.cash ? `Pay ${money(-popup.cash)}` : "Fold it up"}
               </button>
             </section>
@@ -363,7 +412,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               <h2 id="popup-title" className="paper-headline">{popup.title}</h2>
               {popup.deck && <p className="paper-deck">{popup.deck}</p>}
               <p className="paper-body">{popup.text}</p>
-              <button id="popup-ok" className="paper-btn" autoFocus onClick={() => setGame(dismissPopup)}>
+              <button id="popup-ok" className="paper-btn" autoFocus onClick={() => setMe(dismissPopup)}>
                 Put down the paper
               </button>
             </section>
@@ -372,24 +421,29 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
               <p className="eyebrow">{popup.kind === "chip" ? "Envy" : "World news"} · {longDate(game.date)}</p>
               <h2 id="popup-title">{popup.title}</h2>
               <p>{popup.text}</p>
-              <button id="popup-ok" className="primary-btn" autoFocus onClick={() => setGame(dismissPopup)}>
+              <button id="popup-ok" className="primary-btn" autoFocus onClick={() => setMe(dismissPopup)}>
                 {popup.kind === "chip" ? "Noted" : "Understood"}
               </button>
             </section>
           )}
         </div>
       )}
-      {game.gameOver && (
+      {over && (
         <div className="modal-scrim">
           <section className="modal briefing" role="dialog" aria-modal="true" aria-labelledby="over-title">
-            <p className="eyebrow">{longDate(game.gameOver.date)}</p>
-            <h2 id="over-title">{game.gameOver.won ? "You won" : "Game over"}</h2>
-            <p>{game.gameOver.text}</p>
-            <p className="muted small">Difficulty: {DIFFICULTY_BY_ID[game.race.difficulty].name}.</p>
+            <p className="eyebrow">{longDate(over.date)}</p>
+            <h2 id="over-title">{over.won ? "You won" : world && !human ? "The race is over" : "Game over"}</h2>
+            <p>{over.text}</p>
+            {!world && <p className="muted small">Difficulty: {DIFFICULTY_BY_ID[game.race.difficulty].name}.</p>}
             <div className="btn-row">
-              <button id="over-restart" className="primary-btn" autoFocus onClick={() => onRestart(game.founderName, game.companyName, game.race.difficulty)}>
-                Try again
+              <button id="over-restart" className="primary-btn" autoFocus onClick={() => onRestart(me.founderName, me.companyName, me.race.difficulty)}>
+                {world && !human ? "Watch a new race" : "Try again"}
               </button>
+              {world && !world.over && (
+                <button id="over-watch" className="secondary-btn" onClick={() => setKeepWatching(true)}>
+                  Keep watching
+                </button>
+              )}
               <button id="over-quit" className="secondary-btn" onClick={onQuit}>Quit to menu</button>
             </div>
           </section>
@@ -434,9 +488,9 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
             </button>
             {confirmRestart ? (
               <div className="confirm-box">
-                <p className="small">Start this run over from the beginning, as {game.founderName} at {game.companyName}? Your current progress will be lost.</p>
+                <p className="small">Start this run over from the beginning{world && !human ? "" : `, as ${me.founderName} at ${me.companyName}`}? Your current progress will be lost.</p>
                 <div className="btn-row">
-                  <button id="menu-restart-yes" className="primary-btn" onClick={() => onRestart(game.founderName, game.companyName, game.race.difficulty)}>
+                  <button id="menu-restart-yes" className="primary-btn" onClick={() => onRestart(me.founderName, me.companyName, me.race.difficulty)}>
                     Restart
                   </button>
                   <button className="secondary-btn" onClick={() => setConfirmRestart(false)}>
@@ -460,7 +514,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
         </div>
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
-      {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current)} onClose={() => setDebugOpen(false)} />}
+      {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current, latestWorld.current)} onClose={() => setDebugOpen(false)} />}
       {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onOpenModels={() => setModelsOpen(true)} onClose={() => setMoneyOpen(false)} />}
       {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
     </main>

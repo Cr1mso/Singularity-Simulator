@@ -835,6 +835,26 @@ export interface Campaign {
 
 export type CampaignKind = "hype" | "image" | "ad" | "smear";
 
+/** Another lab in an equal-start game, as everyone else sees it. */
+export interface PeerLab {
+  id: string;
+  name: string;
+  color: string;
+  best: { name: string; score: number } | null; // its smartest released model
+  pull: number; // its released models' pull on users, together
+  users: number; // people using its models
+  hype: number;
+  approval: number;
+  out: boolean; // bankrupt, seized or destroyed
+}
+
+/** An equal-start game, from one lab's side: no scripted rivals, only the other labs. */
+export interface ArenaInfo {
+  self: string; // this lab's id
+  peers: PeerLab[];
+  taken: string[]; // talent working at another lab
+}
+
 /** A rival lab's own campaign. Its voice competes with yours, and a smear against you hurts you. */
 export interface RivalCampaign {
   rival: string;
@@ -870,7 +890,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 43;
+export const SAVE_VERSION = 44;
 
 export type AiField = Field;
 
@@ -958,6 +978,7 @@ export interface GameState {
   moles: Mole[]; // rival spies inside your lab (you don't see these)
   campaigns: Campaign[]; // marketing campaigns running now, at most one of each kind, each led by its own talent
   rivalCampaigns: RivalCampaign[]; // rival labs' campaigns running now
+  arena: ArenaInfo | null; // in an equal-start game: the other labs, as this lab sees them (set by the world each day)
   rivalRep: Record<string, RivalRep>; // rival id -> what your smear campaigns have done to its reputation
   rivalGrudge: Record<string, string>; // rival id -> until when it's out to get you, after catching you at something
   readyOn: Record<string, string>; // action key -> date it can be done again (events, reconnaissance)
@@ -1101,6 +1122,7 @@ function initialXp(eliteId: string): Partial<Record<Aspect, number>> {
 }
 
 export function visibleRivals(state: GameState): Rival[] {
+  if (state.arena) return []; // the other labs are real players here, not scripted
   return RIVALS.filter((r) => rivalAppeared(state, r, state.date) && !(state.takenLabs ?? []).includes(r.id));
 }
 
@@ -1186,7 +1208,7 @@ export function aiUseShare(state: GameState): number {
 /** Smartest released model anywhere, yours or a rival's (raw). */
 export function bestReleasedAnywhere(state: GameState): number {
   const mine = bestModel(state, true)?.score ?? 0;
-  return Math.max(mine, ...visibleRivals(state).map((r) => rivalModel(state, r).score));
+  return Math.max(mine, ...visibleRivals(state).map((r) => rivalModel(state, r).score), ...peerModels(state).map((p) => p.score));
 }
 
 /** Early, mid or late game, by the smartest released model anywhere. */
@@ -1339,6 +1361,7 @@ export function createGame(
     moles: [],
     campaigns: [],
     rivalCampaigns: [],
+    arena: null,
     rivalRep: {},
     rivalGrudge: {},
     readyOn: {},
@@ -2318,6 +2341,7 @@ export function whyNotHireElite(state: GameState, eliteId: string, free = false)
   const e = ELITE_BY_ID[eliteId];
   if (!e) return "Unknown person.";
   if (state.elites.includes(eliteId)) return "Already on your team.";
+  if ((state.arena?.taken ?? []).includes(eliteId)) return "Another lab hired them first.";
   if (totalStaff(state) >= desks(state)) return "No free desk. Build more buildings or let someone go.";
   if (!free && state.cash < signingBonus(state, eliteId)) return "Not enough cash for the signing bonus.";
   if (!e.equity && poolLeft(INVESTORS_ON ? state : topUpPool(state, eliteEquity(eliteId))) + 1e-9 < eliteEquity(eliteId))
@@ -2350,7 +2374,7 @@ export function hireElite(start: GameState, eliteId: string, free = false): Game
 
 /** Executives who could still join you: available by now and not already yours or on your lead list. */
 export function elitePool(state: GameState): string[] {
-  return ELITES.filter((x) => x.availableFrom <= state.date && !state.elites.includes(x.id) && !state.candidates.some((c) => c.kind === "elite" && c.eliteId === x.id)).map(
+  return ELITES.filter((x) => x.availableFrom <= state.date && !state.elites.includes(x.id) && !(state.arena?.taken ?? []).includes(x.id) && !state.candidates.some((c) => c.kind === "elite" && c.eliteId === x.id)).map(
     (x) => x.id,
   );
 }
@@ -4040,11 +4064,12 @@ export function smartestRival(state: GameState): { owner: string; name: string; 
     const m = rivalModel(state, r);
     if (m.score > 0 && (!top || m.score > top.score)) top = { owner: r.name, name: m.name, score: m.score };
   }
+  for (const p of peerModels(state)) if (!top || p.score > top.score) top = { owner: p.owner, name: p.name, score: p.score };
   return top;
 }
 
 export function bestRivalScore(state: GameState): number {
-  return visibleRivals(state).reduce((m, r) => Math.max(m, rivalModel(state, r).score), 1);
+  return Math.max(visibleRivals(state).reduce((m, r) => Math.max(m, rivalModel(state, r).score), 1), ...peerModels(state).map((p) => p.score));
 }
 
 // ---------- Serving released models ----------
@@ -4101,10 +4126,20 @@ function rivalPull(state: GameState, r: Rival): number {
   return toIq(rivalModel(state, r).score) ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared * (ad ? 1 + 2 * ad.share : 1);
 }
 
+/** In an equal-start game: the other labs' released models' pull together. */
+function peerPull(state: GameState): number {
+  return (state.arena?.peers ?? []).reduce((n, p) => n + (p.out ? 0 : p.pull), 0);
+}
+
+/** The other labs' best released models, in an equal-start game. */
+export function peerModels(state: GameState): { id: string; name: string; owner: string; score: number; color: string; pull: number }[] {
+  return (state.arena?.peers ?? []).filter((p) => p.best && !p.out).map((p) => ({ id: p.id, name: p.best!.name, owner: p.name, score: p.best!.score, color: p.color, pull: p.pull }));
+}
+
 /** Everyone's pull together: your releases and every rival's best model. */
 function marketPull(state: GameState, extra?: Model): number {
   const live = state.models.filter((m) => m.released || m.id === extra?.id);
-  return live.reduce((n, m) => n + modelPull(state, m), 0) + visibleRivals(state).reduce((n, r) => n + rivalPull(state, r), 0);
+  return live.reduce((n, m) => n + modelPull(state, m), 0) + visibleRivals(state).reduce((n, r) => n + rivalPull(state, r), 0) + peerPull(state);
 }
 
 /** A model's share of everyone using AI: its pull over the whole market's. */
@@ -4139,7 +4174,7 @@ export function nextUsers(state: GameState, m: Model): number {
 /** The best intelligence anyone has released: yours or a rival's. */
 export function bestAvailableIq(state: GameState): number {
   const mine = state.models.filter((m) => m.released).reduce((n, m) => Math.max(n, m.score), 0);
-  const theirs = visibleRivals(state).reduce((n, r) => Math.max(n, rivalModel(state, r).score), 0);
+  const theirs = Math.max(visibleRivals(state).reduce((n, r) => Math.max(n, rivalModel(state, r).score), 0), ...peerModels(state).map((p) => p.score));
   return toIq(Math.max(mine, theirs));
 }
 
@@ -4168,7 +4203,8 @@ export function marketModels(state: GameState): MarketModel[] {
     const m = rivalModel(state, r);
     return { key: r.id, name: m.name, owner: r.name, score: m.score, users: (state.aiUsers * 1e6 * rivalPull(state, r)) / total, mine: false, color: r.color };
   });
-  return [...mine, ...rivals].sort((a, b) => b.score - a.score);
+  const peers = peerModels(state).map((p) => ({ key: p.id, name: p.name, owner: p.owner, score: p.score, users: (state.aiUsers * 1e6 * p.pull) / total, mine: false, color: p.color }));
+  return [...mine, ...rivals, ...peers].sort((a, b) => b.score - a.score);
 }
 
 /** A model you know about: public releases, your own unreleased ones, and rivals' internal ones your spies have seen. */
@@ -5117,7 +5153,7 @@ function twidDay(state: GameState, next: GameState, date: string): void {
   const ivanYours = state.elites.includes("ivan");
   const used = new Set(next.twidsUsed ?? []);
   let postedReal = false;
-  for (const t of DATED_TWIDS) {
+  for (const t of state.arena ? [] : DATED_TWIDS) {
     if (t.date <= state.date || t.date > date || used.has(t.id) || (t.skipIfIvanYours && ivanYours) || !authorActive(t.author, t.date)) continue;
     let keep: number;
     [keep, next.seed] = rand(next.seed);
@@ -5422,13 +5458,14 @@ export function tick(state: GameState): GameState {
   // what really happened in AI, on the day it happened
   for (const h of HISTORY) {
     if (h.date <= state.date || h.date > date) continue;
+    if (state.arena && !h.unlock) continue; // in an equal-start game, only the papers everyone builds on
     next.news = addNews(next, h.text);
     if (h.paper) next.popups = [...next.popups, { kind: "paper", paper: PAPERS[next.popups.length % PAPERS.length], title: h.paper.headline, deck: h.paper.deck, text: h.text }];
     if (h.unlock && !next.algorithms.includes(h.unlock)) next.algorithms = [...next.algorithms, h.unlock];
   }
 
   // new rivals enter the race, and release models when the real labs did (then extrapolated)
-  for (const rival of RIVALS) {
+  for (const rival of state.arena ? [] : RIVALS) {
     const told = (text: string) => HISTORY.some((h) => h.date === date && h.text.includes(text));
     if (rivalAppeared(state, rival, date) && !rivalAppeared(state, rival, state.date) && !told(rival.name))
       next.news = addNews(next, RIVAL_ARRIVALS[rival.id] ?? `New competitor: ${rival.name} (${rival.hq.city}) has entered the AI race.`);

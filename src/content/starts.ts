@@ -257,3 +257,33 @@ export const STARTS: StartCondition[] = [
     weaknesses: ["Rivals are years ahead", "GPUs are scarce and expensive"],
   },
 ];
+
+/** The equal start: every lab in an arena game begins with exactly this, on the day the transformer paper comes out. */
+export const ARENA_START: StartCondition = {
+  id: "arena",
+  name: "Level Playing Field",
+  tagline: "Every lab starts with the same money, people and GPUs. Envy's chips arrive on schedule. The rest is up to you.",
+  difficulty: "Normal",
+  startDate: "2017-06-12",
+  hq: { city: "San Francisco", lon: -122.42, lat: 37.77 },
+  cash: 5_000_000,
+  unlocked: true,
+  overhead: 20_000,
+  land: 2,
+  buildings: ["hq"],
+  team: { ml: [1], data: [1], training: [1], alignment: [1] },
+  elites: ["you"],
+  work: { you: "training" },
+  gpus: 16,
+  approval: 50,
+  scrutiny: 0,
+  companyNameSuggestion: "Lantern Labs",
+  briefingTitle: "Everyone starts equal",
+  briefing: [
+    "This morning Moodol's researchers published the transformer paper. Every lab in this game read it at the same moment.",
+    "{company} has what every other lab has: $5 million, sixteen GPUs, four employees and you. There is no history to lean on. The other labs are run by AI players that learned this game by playing it against themselves, and they will not wait for you.",
+    "Envy releases its chips on schedule. The first lab whose AI ascends wins.",
+  ],
+  strengths: ["Exactly what everyone else has"],
+  weaknesses: ["Exactly what everyone else has"],
+};

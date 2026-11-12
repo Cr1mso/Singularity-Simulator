@@ -10,11 +10,12 @@ interface Props {
   saved: GameState | null;
   onContinue: () => void;
   onSingleplayer: () => void;
+  onArena: () => void;
   onShowLoading: (quoteIndex?: number) => void;
   onBrowseQuotes: () => void;
 }
 
-export function HomeScreen({ saved, onContinue, onSingleplayer, onShowLoading, onBrowseQuotes }: Props) {
+export function HomeScreen({ saved, onContinue, onSingleplayer, onArena, onShowLoading, onBrowseQuotes }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settings = useSettings();
 
@@ -37,6 +38,10 @@ export function HomeScreen({ saved, onContinue, onSingleplayer, onShowLoading, o
           )}
           <button id="menu-singleplayer" className="menu-item" onClick={onSingleplayer} autoFocus={!saved}>
             {saved ? "New game" : "Singleplayer"}
+          </button>
+          <button id="menu-arena" className="menu-item" onClick={onArena}>
+            Level Playing Field
+            <span className="tag">Against AI labs, or watch them</span>
           </button>
           <button id="menu-multiplayer" className="menu-item" disabled aria-describedby="mp-soon">
             Multiplayer

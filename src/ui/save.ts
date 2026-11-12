@@ -1,5 +1,6 @@
 // Autosave: one saved game, kept in this browser's local storage.
-import { STARTS } from "../content/starts";
+import { ARENA_START, STARTS } from "../content/starts";
+import type { World } from "../engine/arena";
 import { SAVE_VERSION, upgradeSave, type GameState } from "../engine/game";
 
 const KEY = "sis.save";
@@ -30,5 +31,47 @@ export function saveGame(game: GameState) {
     localStorage.setItem(KEY, JSON.stringify(file));
   } catch {
     // Storage unavailable (private window etc.): the game still plays, it just won't be saved.
+  }
+}
+
+// Equal-start games save separately, so they never replace your singleplayer run.
+const ARENA_KEY = "sis.arena";
+
+interface ArenaFile {
+  version: number;
+  savedAt: string;
+  world: World;
+}
+
+export function loadArena(): World | null {
+  try {
+    const raw = localStorage.getItem(ARENA_KEY);
+    if (!raw) return null;
+    const file = JSON.parse(raw) as ArenaFile;
+    if (!file.world?.labs?.length) return null;
+    if (file.version === SAVE_VERSION) return file.world;
+    // older saves: upgrade every lab, or drop the game if any can't be
+    const labs = file.world.labs.map((l) => ({ ...l, state: upgradeSave(ARENA_START, l.state, file.version) }));
+    if (labs.some((l) => !l.state)) return null;
+    return { ...file.world, labs: labs.map((l) => ({ ...l, state: { ...l.state!, arena: l.state!.arena ?? { self: l.id, peers: [], taken: [] } } })) };
+  } catch {
+    return null;
+  }
+}
+
+export function saveArena(world: World) {
+  try {
+    const file: ArenaFile = { version: SAVE_VERSION, savedAt: new Date().toISOString(), world };
+    localStorage.setItem(ARENA_KEY, JSON.stringify(file));
+  } catch {
+    // no storage: it still plays
+  }
+}
+
+export function clearArena() {
+  try {
+    localStorage.removeItem(ARENA_KEY);
+  } catch {
+    // nothing to clear
   }
 }

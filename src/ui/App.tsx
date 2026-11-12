@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSettings } from "./settings";
-import { STARTS, type StartCondition } from "../content/starts";
+import { ARENA_START, STARTS, type StartCondition } from "../content/starts";
 import { createGame, type GameState } from "../engine/game";
 import { LoadingScreen } from "./screens/LoadingScreen";
 import { HomeScreen } from "./screens/HomeScreen";
@@ -8,7 +8,9 @@ import { QuoteBrowser } from "./screens/QuoteBrowser";
 import { StartSelectScreen } from "./screens/StartSelectScreen";
 import { SetupScreen } from "./screens/SetupScreen";
 import { GameScreen } from "./screens/GameScreen";
-import { loadGame } from "./save";
+import { ArenaSetupScreen } from "./screens/ArenaSetupScreen";
+import { clearArena, loadArena, loadGame } from "./save";
+import { createWorld, setupOf, type World } from "../engine/arena";
 
 type Screen =
   | { name: "loading"; quote?: number }
@@ -17,7 +19,10 @@ type Screen =
   | { name: "starts" }
   | { name: "setup"; start: StartCondition }
   | { name: "game"; start: StartCondition; game: GameState; resumed: boolean }
-  | { name: "reload"; start: StartCondition; game: GameState };
+  | { name: "reload"; start: StartCondition; game: GameState }
+  | { name: "arena-setup" }
+  | { name: "arena"; world: World; resumed: boolean }
+  | { name: "arena-reload"; world: World };
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
@@ -36,6 +41,36 @@ export function App() {
       return <LoadingScreen quoteIndex={screen.quote} onDone={() => setScreen({ name: "home" })} />;
     case "reload":
       return <LoadingScreen onDone={() => setScreen({ name: "game", start: screen.start, game: screen.game, resumed: true })} />;
+    case "arena-reload":
+      return <LoadingScreen onDone={() => setScreen({ name: "arena", world: screen.world, resumed: true })} />;
+    case "arena-setup":
+      return (
+        <ArenaSetupScreen
+          saved={loadArena()}
+          onBack={() => setScreen({ name: "home" })}
+          onResume={(world) => setScreen({ name: "arena", world, resumed: true })}
+          onStart={(setup) => {
+            clearArena();
+            setScreen({ name: "arena", world: createWorld(setup), resumed: false });
+          }}
+        />
+      );
+    case "arena":
+      return (
+        <GameScreen
+          key={run}
+          start={ARENA_START}
+          initialGame={screen.world.labs[0].state}
+          initialWorld={screen.world}
+          resumed={screen.resumed}
+          onQuit={() => setScreen({ name: "home" })}
+          onReload={(_game, world) => world && setScreen({ name: "arena-reload", world })}
+          onRestart={() => {
+            setRun((n) => n + 1);
+            setScreen({ name: "arena", world: createWorld(setupOf(screen.world)), resumed: false });
+          }}
+        />
+      );
     case "quotes":
       return <QuoteBrowser onClose={() => setScreen({ name: "home" })} />;
     case "home":
@@ -48,6 +83,7 @@ export function App() {
             setScreen({ name: "game", start, game: saved, resumed: true });
           }}
           onSingleplayer={() => setScreen({ name: "starts" })}
+          onArena={() => setScreen({ name: "arena-setup" })}
           onShowLoading={(quote) => setScreen({ name: "loading", quote })}
           onBrowseQuotes={() => setScreen({ name: "quotes" })}
         />
