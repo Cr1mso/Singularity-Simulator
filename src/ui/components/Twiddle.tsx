@@ -147,10 +147,11 @@ export function TwiddlePhone({ game }: { game: GameState }) {
       return;
     }
     last.current = latest;
+    if (muted) return; // notifications off: no pop-up, no shake, no sound; the badge still counts
     setShown(newest);
     setBuzz((b) => b + 1);
     const now = Date.now();
-    if (!muted && now - lastSound.current > 700) {
+    if (now - lastSound.current > 700) {
       lastSound.current = now;
       if (newest?.kind === "text") ding();
       else chirp();
@@ -175,6 +176,7 @@ export function TwiddlePhone({ game }: { game: GameState }) {
       } catch {
         // only a convenience
       }
+      if (!m) setShown(null);
       return !m;
     });
 
@@ -195,7 +197,7 @@ export function TwiddlePhone({ game }: { game: GameState }) {
               </button>
             </span>
             <span className="twiddle-head-btns">
-              <button id="phone-mute" className="link-btn" aria-label={muted ? "Turn phone sounds on" : "Mute the phone"} title={muted ? "Sounds off" : "Sounds on"} onClick={toggleMute}>
+              <button id="phone-mute" className="link-btn" aria-label={muted ? "Turn notifications on" : "Turn notifications off"} title={muted ? "Notifications off" : "Notifications on"} onClick={toggleMute}>
                 {muted ? "🔕" : "🔔"}
               </button>
               <button id="twiddle-close" className="link-btn" aria-label="Close the phone" onClick={() => setOpen(null)}>
