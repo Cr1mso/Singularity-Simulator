@@ -51,7 +51,7 @@ export const GPU_DAYS_PER_TB = 40; // 2017-GPU-days to pass one TB (about 250 bi
 export const MAX_PASSES = 4; // how many times a run can go over its data
 
 /** Incidents: daily chance ≈ users served (GPUs) × (1 − alignment)² × this. */
-export const INCIDENT_RATE = 0.05; // per square root of millions of users served, per day, at zero alignment
+export const INCIDENT_RATE = 0.0165; // per square root of millions of users served, per day, at zero alignment
 export const HELPFUL_RATE = 0.04; // good deeds: per square root of millions served, per day, at full alignment
 
 // Serving released models.
