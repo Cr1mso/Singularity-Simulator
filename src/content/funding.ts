@@ -13,7 +13,7 @@ export interface FundingRound {
 // model pays more, in proportion to intelligence, up to twice as much.
 export const ROUNDS: FundingRound[] = [
   { name: "Seed round", minIq: 6, baseValuation: 4_000_000, stake: 0.15, closeDays: 30 },
-  { name: "Series A", minIq: 20, baseValuation: 40_000_000, stake: 0.2, closeDays: 45 },
+  { name: "Series A", minIq: 16, baseValuation: 40_000_000, stake: 0.2, closeDays: 45 },
 ];
 
 /** How big the company counts as, for prices that grow with it: one step per intelligence your best released model has passed. */
@@ -69,7 +69,7 @@ export const PRICE_TIERS: PriceTier[] = [
   { id: "extreme", name: "Extreme capabilities", minIq: 100, price: 0.08, detail: "Human level or better. People and companies pay a lot for it." },
   { id: "high", name: "High capabilities", minIq: 50, price: 0.03, detail: "OI-4 level or better: good enough that people pay for it every month." },
   { id: "mid", name: "Mid capabilities", minIq: 20, price: 0.012, detail: "OI-3 level or better: useful, and people will pay a little." },
-  { id: "low", name: "Low capabilities", minIq: 0, price: 0.004, detail: "A curiosity. Hardly anyone will pay for it." },
+  { id: "low", name: "Low capabilities", minIq: 0, price: 0.008, detail: "A curiosity. Hardly anyone will pay for it." },
 ];
 
 /** How fast people take up AI: the share of the gap to where usage is heading that closes each day. */

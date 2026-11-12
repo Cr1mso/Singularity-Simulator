@@ -157,7 +157,8 @@ function burn(s: GameState, extra = 0): number {
 
 /** Cash it won't touch: some months of what it's losing. */
 function reserve(s: GameState, b: Brain, extra = 0): number {
-  return burn(s, extra) * b.reserveMonths;
+  // before the Series A there's little revenue to count on, so it keeps twice as much
+  return burn(s, extra) * b.reserveMonths * (s.fundingStage < 2 ? 2 : 1);
 }
 
 function spare(s: GameState, b: Brain): number {
@@ -226,7 +227,8 @@ function models(s: GameState, b: Brain): GameState {
   // an older model keeps serving until the newest has more users than it
   for (const m of g.models) if (m.released && top && m.id !== top.id && m.serving > 0 && (top.users ?? 0) >= (m.users ?? 0)) g = setServing(g, m.id, 0);
   if (top) {
-    const want = gpusToServe(g, top);
+    // once it's big, a third of its compute stays free for training and research
+    const want = Math.min(gpusToServe(g, top), g.gpus < 5000 ? Infinity : Math.floor(g.gpus * 0.65));
     const cur = g.models.find((m) => m.id === top.id)!.serving;
     if (want > cur) g = setServing(g, top.id, cur + Math.min(want - cur, Math.floor(freeGpus(g))));
     else if (want < cur * 0.8) g = setServing(g, top.id, want);
@@ -236,13 +238,14 @@ function models(s: GameState, b: Brain): GameState {
   // a model out there doing harm gets alignment post-training before anything else; how much harm it puts up
   // with is its safety. A new model is judged as if it already had the current one's users.
   const tolerable = 0.05 + 0.6 * (1 - b.safety);
+  const alignable = (m: Model) => m.alignment < 80 + 15 * b.safety; // past this, more alignment training barely helps and costs intelligence
   const monthlyRisk = (m: Model) => {
     const asServed = m.released ? m : { ...m, released: true, serving: top?.serving ?? 1, users: top?.users ?? 0 };
     return 1 - (1 - incidentChance(g, asServed)) ** 30;
   };
   const alignGpus = Math.floor(freeGpus(g));
   const risky = g.models.filter((m) => m.released && m.serving > 0).sort((x, y) => monthlyRisk(y) - monthlyRisk(x))[0];
-  if (risky && alignGpus >= 1 && monthlyRisk(risky) > tolerable && !whyNotProtocol(g, risky.id, "align", alignGpus)) return startProtocol(g, risky.id, "align", alignGpus);
+  if (risky && alignGpus >= 1 && alignable(risky) && monthlyRisk(risky) > tolerable && !whyNotProtocol(g, risky.id, "align", alignGpus)) return startProtocol(g, risky.id, "align", alignGpus);
 
   // the newest unreleased model: post-train it, release it, or set it aside
   const fresh = g.models.filter((m) => !m.released && !m.flagged).sort((a, x) => x.score - a.score)[0];
@@ -256,7 +259,7 @@ function models(s: GameState, b: Brain): GameState {
         if (next !== g) return next;
       }
     }
-    if (alignGpus >= 1 && monthlyRisk(fresh) > tolerable && !whyNotProtocol(g, fresh.id, "align", alignGpus)) return startProtocol(g, fresh.id, "align", alignGpus);
+    if (alignGpus >= 1 && alignable(fresh) && monthlyRisk(fresh) > tolerable && !whyNotProtocol(g, fresh.id, "align", alignGpus)) return startProtocol(g, fresh.id, "align", alignGpus);
     const gpus = Math.max(1, Math.min(Math.floor(freeGpus(g)), gpusToServe(g, fresh)));
     if (!whyNotRelease(g, fresh.id, gpus)) g = releaseModel(g, fresh.id, gpus);
   }
@@ -265,8 +268,10 @@ function models(s: GameState, b: Brain): GameState {
   const best = bestModel(g);
   if (best && b.aiResearch > 0.05) {
     if (g.deployedModelId !== best.id) g = deployModel(g, best.id);
-    const free = Math.floor(freeGpus(g) * b.aiResearch * 0.5);
-    if (free > 0) g = setAiGpus(g, "ml", g.aiSplit.ml + free);
+    // a share of all its compute, not more: training needs the rest
+    const target = Math.floor(g.gpus * b.aiResearch * 0.25);
+    if (g.aiSplit.ml < target) g = setAiGpus(g, "ml", Math.min(target, g.aiSplit.ml + Math.floor(freeGpus(g) * 0.5)));
+    else if (g.aiSplit.ml > target * 1.3) g = setAiGpus(g, "ml", target);
   }
 
   // a new pretraining run: the biggest model it can finish in the time it's willing to wait

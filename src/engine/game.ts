@@ -3482,7 +3482,7 @@ export function fundEventCost(state: GameState): number {
 }
 
 export function fundEventChance(state: GameState): number {
-  return Math.max(0.05, Math.min(0.8, 0.15 + effort(state).fundraising * 0.01 + state.hype / 300 + (state.approval - 50) / 250));
+  return Math.max(0.2, Math.min(0.95, 4 * (0.15 + effort(state).fundraising * 0.01 + state.hype / 300 + (state.approval - 50) / 250)));
 }
 
 /** What investors at a fundraising event would put in, and for how much of the company. */
@@ -4329,6 +4329,9 @@ export function incidentChanceMonthly(state: GameState, m: Model): number | null
   if (m.tested === null) return null;
   return 1 - (1 - incidentChance(state, m, m.tested, m.flagged)) ** 30;
 }
+
+/** Incidents do half the damage in the table below, to approval and to scrutiny or a case. */
+export const INCIDENT_DAMAGE = 0.5;
 
 /** How bad incidents get. Hurt feelings barely register; real harm adds to the government's case. */
 const INCIDENTS = [
@@ -5589,16 +5592,16 @@ export function tick(state: GameState): GameState {
     const inc = options[Math.floor((roll / p) * options.length) % options.length];
     const text = inc.text.replace("{model}", m.name);
     const mult = m.misaligned ? 2 : 1;
-    const c = Math.round(inc.hit * mult * levelPerks(state).incidentShield * 10) / 10;
+    const c = Math.round(inc.hit * INCIDENT_DAMAGE * mult * levelPerks(state).incidentShield * 10) / 10;
     const before = next.approval;
     next.approval = moveApproval(next.approval, -c);
     const moved = Math.round((next.approval - before) * 10) / 10;
     next.hype = Math.max(0, next.hype - c / 4);
     next.models = next.models.map((x) => (x.id === m.id ? { ...x, incidents: x.incidents + 1 } : x));
     log.push({ date, model: m.name, text, approval: moved, kind: "incident" });
-    if (c >= 2) twidEvent(next, "incident", { model: m.name });
-    if (inc.harm || c >= 3) next.news = addNews(next, `Incident: ${text} Approval ${moved.toFixed(1)}.`);
-    if (inc.harm) Object.assign(next, harm(next, inc.harm * mult, undefined, text));
+    if (c >= 2 * INCIDENT_DAMAGE) twidEvent(next, "incident", { model: m.name });
+    if (inc.harm || c >= 3 * INCIDENT_DAMAGE) next.news = addNews(next, `Incident: ${text} Approval ${moved.toFixed(1)}.`);
+    if (inc.harm) Object.assign(next, harm(next, inc.harm * INCIDENT_DAMAGE * mult, undefined, text));
   }
 
   // released models do good in public too: the more people they serve and the better aligned, the more often

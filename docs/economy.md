@@ -61,7 +61,7 @@ Below 20 approval, fundraising events are refused outright.
 - **Good deeds:** each released model does something good in public with a daily chance of `1 − exp(−√(millions served) × alignment/100 × 0.04)` (`helpfulChance`). Small ones are +0.5 or +1; smarter models can do bigger ones (+2 from intelligence 20, +3 from 35, +4 from 60, +5 from 100). Only +2 and up make the news.
 - **Image campaign:** `+1 × share` a day for 30 days, so about +20 over the month with two thirds of the voice (less past 70). It also lowers scrutiny.
 - **Rival smears against you:** −0.5 × their share a day of approval and −1.5 × their share of hype. Your image campaign's voice counts against theirs.
-- **Incidents:** a released model misbehaves with a daily chance of `1 − exp(−√(millions served) × (1 − alignment/100)² × 0.05)` (×3 if it's secretly misaligned). Each costs 0.5 to 10 points of approval (doubled for a misaligned model), and the worse ones also count as harm (see scrutiny). Only incidents that cost 3 or more, or cause harm, make the news.
+- **Incidents:** a released model misbehaves with a daily chance of `1 − exp(−√(millions served) × (1 − alignment/100)² × 0.05)` (×3 if it's secretly misaligned). Each costs 0.25 to 5 points of approval (half the table in `INCIDENTS`, `INCIDENT_DAMAGE`; doubled for a misaligned model), and the worse ones also count as harm (see scrutiny). Only incidents that cost 1.5 or more, or cause harm, make the news.
 - Every incident and good deed is kept (`GameState.publicLog`, the last 300) and listed by the info button next to Approval.
 - Hype campaigns −0.03 × share a day. Getting caught smearing a rival −8, caught spying −6, losing a lawsuit −3, a leak about tipping off the government −5. Some talent raise it when they join.
 
@@ -78,7 +78,7 @@ Scrutiny is how closely the government is watching you. Only real harm raises it
 
 ### How scrutiny moves
 
-- **Harm:** incidents that do real damage (working malware 4, a financial scam 6, chemical weapon help 15, a model copying itself out 20; doubled for a misaligned model), being caught spying (8), sabotaging or smearing, a foreign spy found in your ranks (20), and AGI-era disasters. Embarrassing incidents (offensive answers, invented court cases, bad medical advice) cost approval only. With no case open, harm goes to scrutiny times `approvalCheckMult` (×1 at 50% approval, ×1.25 at 30%, ×0.75 at 70%); with a case open, it goes to the case instead. Lawyers and Law upgrades shrink harm.
+- **Harm:** incidents that do real damage (working malware 2, a financial scam 3, chemical weapon help 7.5, a model copying itself out 10, all halved by `INCIDENT_DAMAGE`; doubled for a misaligned model), being caught spying (8), sabotaging or smearing, a foreign spy found in your ranks (20), and AGI-era disasters. Embarrassing incidents (offensive answers, invented court cases, bad medical advice) cost approval only. With no case open, harm goes to scrutiny times `approvalCheckMult` (×1 at 50% approval, ×1.25 at 30%, ×0.75 at 70%); with a case open, it goes to the case instead. Lawyers and Law upgrades shrink harm.
 - **Fading:** −0.1 a day (`SCRUTINY_FADE`), about −3 a month.
 - **Image campaign:** −0.2 × share a day while it runs.
 - AGI briefings −15, AGI infiltration −25; an AGI escaping +25.
@@ -155,7 +155,7 @@ revenue per user a day = price tier × revenue features
 
 | Tier | Intelligence | Per user a day |
 |---|---|---|
-| Low capabilities | any | $0.004 |
+| Low capabilities | any | $0.008 |
 | Mid capabilities | 20+ (OI-3 level) | $0.012 |
 | High capabilities | 50+ (OI-4 level) | $0.03 |
 | Extreme capabilities | 100+ (human level) | $0.08 |
@@ -177,11 +177,11 @@ It's 2024 and the best released model is at 52, so 350 million people use AI. Yo
 
 ### What else earns money
 
-- **Fundraising events** (Marketing): sell 3% of the company at its valuation. Valuation is the bigger of `$2.5M × (intelligence/6)^1.6` for your best released model and 12 years of today's revenue, at least $2M, times hype `(0.5 + hype/100)`, approval `(0.5 + approval/100)` and Finance upgrades. Chance it works: 15% + 1 point per fundraising effort + hype/300 + (approval − 50)/250, between 5% and 80%.
+- **Fundraising events** (Marketing): sell 3% of the company at its valuation. Valuation is the bigger of `$2.5M × (intelligence/6)^1.6` for your best released model and 12 years of today's revenue, at least $2M, times hype `(0.5 + hype/100)`, approval `(0.5 + approval/100)` and Finance upgrades. Chance it works: 4 × (15% + 1 point per fundraising effort + hype/300 + (approval − 50)/250), between 20% and 95%.
 - Interest on cash, once Finance upgrades with a yield are learned (paid monthly).
 - An AGI's science work (patents).
 - **Funding rounds** (Investors in Operations): just two for now. Someone has to be on fundraising to sign.
   - **Seed round** sells 15%. It needs a released model with intelligence 6, or, while nothing out there is that smart, one smarter than every public model. It pays about $600K.
-  - **Series A** sells 20%. It needs intelligence 20 and pays about $8M.
+  - **Series A** sells 20%. It needs intelligence 16 and pays about $8M.
   - Each amount is for a model right at the requirement, 50 hype and 50% approval. It scales with your model's intelligence over the requirement (up to ×2), with hype `(0.5 + hype/100)`, with approval `(0.5 + approval/100)`, with your fundraisers' pitch (up to ×1.3) and with Finance upgrades. The money arrives after due diligence (30 and 45 days).
 - The IPO is switched off for now (`IPO_ON`).
