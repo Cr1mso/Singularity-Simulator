@@ -166,8 +166,7 @@ export function ResearchView({ game, update }: Props) {
         ) : sel ? (
           <div className="node-detail side-card">
             <h3>{sel.name} <span className="muted small">{sel.year > LAST_REAL_YEAR ? "· theoretical" : `· ${sel.year}`}</span></h3>
-            <p>{sel.description}</p>
-            {describeAlgorithm(sel) && <p className="small"><strong>Effect:</strong> {describeAlgorithm(sel)}.</p>}
+            <p>{capitalize(describeAlgorithm(sel))}.</p>
             {sel.parent && shownNeeds(sel.id).length > 0 && (
               <p className="small muted">Also needs {shownNeeds(sel.id).map((r) => `${ALGORITHM_BY_ID[r].name} (${FIELD_NAMES[ALGORITHM_BY_ID[r].field]})`).join(" and ")}.</p>
             )}
@@ -236,4 +235,8 @@ function gateShort(gate: Gate): string {
     case "agent":
       return "A spy at a rival";
   }
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
