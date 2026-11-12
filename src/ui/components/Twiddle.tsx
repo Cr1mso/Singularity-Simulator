@@ -96,16 +96,7 @@ function tone(ac: AudioContext, at: number, from: number, to: number, dur: numbe
   o.start(at);
   o.stop(at + dur + 0.02);
 }
-/** A little bird chirp, for a twid. */
-function chirp() {
-  const ac = ctx();
-  if (!ac) return;
-  const t = ac.currentTime + 0.02;
-  tone(ac, t, 2400, 3900, 0.07, 0.12);
-  tone(ac, t + 0.09, 2700, 4300, 0.07, 0.12);
-  tone(ac, t + 0.2, 3000, 2200, 0.09, 0.08);
-}
-/** A bright two-note ding, for a text. */
+/** A bright two-note ding, for a twid or a text. */
 function ding() {
   const ac = ctx();
   if (!ac) return;
@@ -153,8 +144,7 @@ export function TwiddlePhone({ game }: { game: GameState }) {
     const now = Date.now();
     if (now - lastSound.current > 700) {
       lastSound.current = now;
-      if (newest?.kind === "text") ding();
-      else chirp();
+      ding();
     }
     try {
       navigator.vibrate?.(newest?.kind === "text" ? [120, 80, 120] : 180);
