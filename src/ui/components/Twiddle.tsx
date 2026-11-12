@@ -72,39 +72,45 @@ export function TextBubble({ text }: { text: PhoneText }) {
 
 type Item = { kind: "twid"; item: Twid } | { kind: "text"; item: PhoneText };
 
-const MUTE_KEY = "ss-phone-muted";
-function loadMuted(): boolean {
+type App = "twiddle" | "messages";
+type Muted = Record<App, boolean>;
+const MUTE_KEY = "ss-phone-muted"; // "1" was the old mute-everything
+function loadMuted(): Muted {
   try {
-    return localStorage.getItem(MUTE_KEY) === "1";
+    const v = localStorage.getItem(MUTE_KEY);
+    if (v === "1") return { twiddle: true, messages: true };
+    const m = v ? JSON.parse(v) : null;
+    return { twiddle: !!m?.twiddle, messages: !!m?.messages };
   } catch {
-    return false;
+    return { twiddle: false, messages: false };
   }
 }
+const appOf = (i: Item): App => (i.kind === "text" ? "messages" : "twiddle");
 
 /** The phone in the bottom bar: its screen shows Twiddle (or a new text), it buzzes when something
  * arrives, shows it above the phone, and opens Twiddle and Messages when clicked. */
 export function TwiddlePhone({ game }: { game: GameState }) {
   const twids = game.twids ?? [];
   const texts = game.texts ?? [];
-  const newest: Item | null =
-    (texts[0]?.id ?? 0) > (twids[0]?.id ?? 0) ? { kind: "text", item: texts[0] } : twids[0] ? { kind: "twid", item: twids[0] } : null;
-  const latest = newest?.item.id ?? 0;
+  const latest = Math.max(texts[0]?.id ?? 0, twids[0]?.id ?? 0);
   const [seenTwid, setSeenTwid] = useState(twids[0]?.id ?? 0); // anything from before this session isn't news
   const [seenText, setSeenText] = useState(texts[0]?.id ?? 0);
   const [shown, setShown] = useState<Item | null>(null);
   const [buzz, setBuzz] = useState(0);
-  const [open, setOpen] = useState<null | "twiddle" | "messages">(null);
+  const [open, setOpen] = useState<null | App>(null);
   const [muted, setMuted] = useState(loadMuted);
   const last = useRef(latest);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    if (latest <= last.current) {
-      last.current = latest;
-      return;
-    }
+    const before = last.current;
     last.current = latest;
-    if (muted) return; // notifications off: no pop-up, no shake; the badge still counts
+    if (latest <= before) return;
+    // the newest arrival from an app that isn't muted; a muted app gets no pop-up or shake, only the badge
+    const t = muted.messages ? undefined : texts.find((x) => x.id > before);
+    const w = muted.twiddle ? undefined : twids.find((x) => x.id > before);
+    const newest: Item | null = t && (!w || t.id > w.id) ? { kind: "text", item: t } : w ? { kind: "twid", item: w } : null;
+    if (!newest) return;
     setShown(newest);
     setBuzz((b) => b + 1);
     try {
@@ -114,21 +120,22 @@ export function TwiddlePhone({ game }: { game: GameState }) {
     }
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setShown(null), SHOW_MS);
-  }, [latest, newest, muted]);
+  }, [latest, twids, texts, muted]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
     if (open === "twiddle") setSeenTwid(twids[0]?.id ?? 0);
     if (open === "messages") setSeenText(texts[0]?.id ?? 0);
   }, [open, twids, texts]);
-  const toggleMute = () =>
+  const toggleMute = (app: App) =>
     setMuted((m) => {
+      const next = { ...m, [app]: !m[app] };
       try {
-        localStorage.setItem(MUTE_KEY, m ? "0" : "1");
+        localStorage.setItem(MUTE_KEY, JSON.stringify(next));
       } catch {
         // only a convenience
       }
-      if (!m) setShown(null);
-      return !m;
+      if (next[app]) setShown((s) => (s && appOf(s) === app ? null : s));
+      return next;
     });
 
   const newTwids = twids.filter((t) => t.id > seenTwid).length;
@@ -148,8 +155,14 @@ export function TwiddlePhone({ game }: { game: GameState }) {
               </button>
             </span>
             <span className="twiddle-head-btns">
-              <button id="phone-mute" className="link-btn" aria-label={muted ? "Turn notifications on" : "Turn notifications off"} title={muted ? "Notifications off" : "Notifications on"} onClick={toggleMute}>
-                {muted ? "🔕" : "🔔"}
+              <button
+                id="phone-mute"
+                className="link-btn"
+                aria-label={`${muted[open] ? "Turn on" : "Turn off"} ${open === "twiddle" ? "Twiddle" : "Messages"} notifications`}
+                title={`${open === "twiddle" ? "Twiddle" : "Messages"} notifications ${muted[open] ? "off" : "on"}`}
+                onClick={() => toggleMute(open)}
+              >
+                {muted[open] ? "🔕" : "🔔"}
               </button>
               <button id="twiddle-close" className="link-btn" aria-label="Close the phone" onClick={() => setOpen(null)}>
                 ×
