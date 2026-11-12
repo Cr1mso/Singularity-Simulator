@@ -71,7 +71,7 @@ import { aiUsersOn, HISTORY, REAL_END, worldPopulation } from "../content/histor
 import { FARM_BY_KIND, FARM_SITES, FARMS, OLD_FARM_KINDS, type FarmKind } from "../content/farms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
 import { EX_ANGRY, EX_ANGRY_DAYS, EX_CASH, EX_COFFEE, EX_TWID, EX_TWID_DAYS, GRAMPA_GAP_DAYS, GRAMPA_TEXTS } from "../content/texts";
-import { AMBIENT_TWIDS, AMBIENT_WEIGHT, DATED_TWIDS, EVENT_TWIDS, TWID_AUTHOR_BY_ID, TWID_CHANCE_PER_DAY, type TwidEvent } from "../content/twids";
+import { AMBIENT_TWIDS, ambientWeight, authorActive, DATED_TWIDS, EVENT_TWIDS, presidentOn, TWID_AUTHOR_BY_ID, TWID_CHANCE_PER_DAY, type TwidEvent } from "../content/twids";
 import { WORLD_EVENTS, type WorldEvent } from "../content/events";
 import { DATA_SOURCE_BY_ID, DATA_SOURCES } from "../content/datasources";
 import {
@@ -817,7 +817,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 40;
+export const SAVE_VERSION = 41;
 
 export type AiField = Field;
 
@@ -889,6 +889,7 @@ export interface GameState {
   twidsUsed: string[]; // dated and everyday twids already posted
   nextTwidId: number; // twids and texts share it, so the newest of either has the highest id
   texts: PhoneText[]; // text messages to you, newest first
+  twidRate: number; // how often people post: the Twiddle setting (TWID_RATES), copied in by the UI
   exStage: number; // Carolyne: 0 not yet, 1 asked for coffee, 2 got angry, 3 twidded about you
   exNext: string | null; // when she writes next
   grampaAfter: string; // Grampa won't write again before this day
@@ -919,6 +920,7 @@ export interface GameState {
   govFallen: boolean; // your robots took Washington
   bio: BioState; // your virus and vaccine
   goo: { daysLeft: number } | null; // self-replicating assemblers loose
+  matrix: { days: number; daysLeft: number } | null; // humanity being uploaded
 }
 
 /** The AI race: when Moodol will reach superintelligence. */
@@ -1250,6 +1252,7 @@ export function createGame(
     twidsUsed: [],
     nextTwidId: 1,
     texts: [],
+    twidRate: 1,
     exStage: 0,
     exNext: null,
     grampaAfter: start.startDate,
@@ -1274,6 +1277,7 @@ export function createGame(
     govFallen: false,
     bio: emptyBio(),
     goo: null,
+    matrix: null,
     poachReady: {},
     agents: [],
     moles: [],
@@ -3047,6 +3051,7 @@ export const AGI_UNLOCK_TEXT: Record<string, string> = {
   "op:virus": "designing a virus and sending it to a rival lab, in Operations",
   "op:vaccine": "a vaccine for your virus, in Operations",
   "op:ecophagy": "releasing grey goo, in Operations",
+  "op:matrix": "uploading all of humanity into a world your AGI builds, in Operations",
 };
 
 export const OP_UNLOCK_TEXT: Record<string, string> = {
@@ -4879,6 +4884,7 @@ function fillTwid(state: GameState, text: string, vars: { model?: string; lab?: 
 
 /** Add a twid to the feed. Changes `s` in place: use it on a state being built. */
 function pushTwid(s: GameState, author: string, text: string, key?: string): void {
+  if ((s.twidRate ?? 1) <= 0 && author !== "carolyne") return;
   let r: number, r2: number;
   [r, s.seed] = rand(s.seed);
   [r2, s.seed] = rand(s.seed);
@@ -4892,7 +4898,8 @@ function pushTwid(s: GameState, author: string, text: string, key?: string): voi
 
 /** Someone reacts to something that happened: `count` different accounts, from twids not used yet where possible. */
 function twidEvent(s: GameState, event: TwidEvent, vars: { model?: string; lab?: string } = {}, count = 1): void {
-  const pool = EVENT_TWIDS.map((t, i) => ({ t, key: `ev:${event}:${i}` })).filter(({ t }) => t.event === event && (!t.from || s.date >= t.from) && (!t.to || s.date <= t.to));
+  if ((s.twidRate ?? 1) <= 0) return;
+  const pool = EVENT_TWIDS.map((t, i) => ({ t, key: `ev:${event}:${i}` })).filter(({ t }) => t.event === event && twidFits(s, t.author, t));
   const fresh = pool.filter((x) => !(s.twidsUsed ?? []).includes(x.key));
   const from = fresh.length >= count ? fresh : pool;
   const authors = new Set<string>();
@@ -4907,13 +4914,30 @@ function twidEvent(s: GameState, event: TwidEvent, vars: { model?: string; lab?:
   }
 }
 
+/** Can this account post this twid today: its dates, its account (Duck's ban), whether its author is president,
+ * and whether the leading lab has AGI yet. */
+function twidFits(s: GameState, author: string, t: { from?: string; to?: string; office?: boolean; agi?: boolean }): boolean {
+  if ((t.from && s.date < t.from) || (t.to && s.date > t.to) || !authorActive(author, s.date)) return false;
+  if (t.office !== undefined && (presidentOn(s.date) === author) !== t.office) return false;
+  if (t.agi !== undefined && (s.date >= s.race.siDate) !== t.agi) return false;
+  return true;
+}
+
 /** A day on Twiddle: real twids on their day, labs' releases, and now and then someone posting about whatever. */
 function twidDay(state: GameState, next: GameState, date: string): void {
+  const rate = next.twidRate ?? 1;
+  if (rate <= 0) return;
   const ivanYours = state.elites.includes("ivan");
   const used = new Set(next.twidsUsed ?? []);
   let postedReal = false;
   for (const t of DATED_TWIDS) {
-    if (t.date <= state.date || t.date > date || used.has(t.id) || (t.skipIfIvanYours && ivanYours)) continue;
+    if (t.date <= state.date || t.date > date || used.has(t.id) || (t.skipIfIvanYours && ivanYours) || !authorActive(t.author, t.date)) continue;
+    let keep: number;
+    [keep, next.seed] = rand(next.seed);
+    if (keep >= rate) {
+      next.twidsUsed = [...(next.twidsUsed ?? []), t.id]; // a lower rate skips some real ones too
+      continue;
+    }
     pushTwid(next, t.author, fillTwid(next, t.text), t.id);
     postedReal = true;
   }
@@ -4925,16 +4949,17 @@ function twidDay(state: GameState, next: GameState, date: string): void {
     if (!now.name || now.name === before || now.score <= 0) continue;
     let roll: number;
     [roll, next.seed] = rand(next.seed);
-    if (r.id === "openintel" && !postedReal) twidEvent(next, "oiRelease", { model: now.name, lab: r.name });
-    else if (r.id !== "openintel" && roll < 0.5) twidEvent(next, "rivalRelease", { model: now.name, lab: r.name });
+    if (r.id === "openintel" && !postedReal && roll < 0.6 * rate) twidEvent(next, "oiRelease", { model: now.name, lab: r.name });
+    else if (r.id !== "openintel" && roll < 0.3 * rate) twidEvent(next, "rivalRelease", { model: now.name, lab: r.name });
   }
   // everyday chatter
   let roll: number;
   [roll, next.seed] = rand(next.seed);
-  if (postedReal || roll >= TWID_CHANCE_PER_DAY) return;
-  const open = AMBIENT_TWIDS.filter((t) => !used.has(t.id) && (!t.from || date >= t.from) && (!t.to || date <= t.to) && (!t.needsCompany || state.incorporated) && !(t.author === "ivan" && ivanYours));
+  if (postedReal || roll >= TWID_CHANCE_PER_DAY * rate) return;
+  const open = AMBIENT_TWIDS.filter((t) => !used.has(t.id) && twidFits(next, t.author, t) && (!t.needsCompany || state.incorporated) && !(t.author === "ivan" && ivanYours));
   if (!open.length) return;
-  const weight = (a: string) => AMBIENT_WEIGHT[a] ?? 1;
+  const agi = date >= next.race.siDate;
+  const weight = (a: string) => ambientWeight(a, date, agi);
   const authors = [...new Set(open.map((t) => t.author))];
   const total = authors.reduce((n, a) => n + weight(a), 0);
   let pick: number;
@@ -5249,8 +5274,10 @@ export function tick(state: GameState): GameState {
   }
   // once the lead rival reaches superintelligence, its AI improves itself; when it ascends, you've lost
   const lead = leadRival(state);
-  if (state.date < state.race.siDate && date >= state.race.siDate)
+  if (state.date < state.race.siDate && date >= state.race.siDate) {
     next.news = addNews(next, `${lead.name} has built an AGI. Its AI is now improving itself, and turning on rival labs.`);
+    if (BIG_THREE.includes(lead.id)) twidEvent(next, lead.id === "openintel" ? "agiOpenintel" : lead.id === "humane" ? "agiHumane" : "agiMoodol", {}, 2);
+  }
   if (date >= ascendDate(state)) {
     const text = `${lead.name}'s AI has ascended, reaching intelligence 1,000,000. The future belongs to it now, and ${state.companyName} didn't get there first.`;
     next.gameOver = { date, text, won: false };

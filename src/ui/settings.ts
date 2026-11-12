@@ -1,18 +1,19 @@
 // Player settings, saved in this browser. Read with useSettings(); change with updateSettings().
 import { useSyncExternalStore } from "react";
+import type { TwidRate } from "../content/twids";
 
 export type DateFormat = "dmy" | "mdy" | "iso";
 export type Theme = "dark" | "light" | "color" | "parchment" | "contrast";
 export type Autosave = "off" | "monthly" | "yearly";
 
 export interface Settings {
-  general: { autoPauseOnEvents: boolean; tutorialTips: boolean; autosave: Autosave; language: "en" };
+  general: { autoPauseOnEvents: boolean; tutorialTips: boolean; autosave: Autosave; language: "en"; twidRate: TwidRate };
   audio: { master: number; music: number; effects: number; muteInBackground: boolean };
   visual: { theme: Theme; animatedBackground: boolean; dateFormat: DateFormat; countryNamesOnHover: boolean };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  general: { autoPauseOnEvents: true, tutorialTips: true, autosave: "monthly", language: "en" },
+  general: { autoPauseOnEvents: true, tutorialTips: true, autosave: "monthly", language: "en", twidRate: "normal" },
   audio: { master: 80, music: 70, effects: 80, muteInBackground: true },
   visual: { theme: "parchment", animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true },
 };

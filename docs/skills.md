@@ -523,5 +523,5 @@ The Frontier labs branch in Company expansion opens once you own a model at inte
 | Nanotechnology | Molecular manufacturing (2031, needs superconductors), Nanotechnology (2033), Self-replicating assemblers (2041) | construction ×2 speed; assemblers open grey goo (ecophagy) |
 | Robotics | Dexterous hands (2028), General-purpose humanoids (2029), Lights-out factories (2030), Robot army (2031) | costs ×0.9; construction ×1.5; robot factories and robot wars |
 | Chip design | Custom AI accelerators (2028), 3D chip stacking (2029), Photonic chips (2031), Neuromorphic chips (2033) | each: new GPUs one Envy chip faster (`chipDesign`), self-improvement +25% |
-| Biology | Protein design (2028), Connectomics (2030), Mind uploading (2032) | approval settles 3 higher; uploading means losing your lab isn't the end |
+| Biology | Protein design (2028), Connectomics (2030), Mind uploading (2032), Full-dive virtual reality (2035) | approval settles 3 higher; uploading means losing your lab isn't the end; full-dive VR lets you upload humanity (a victory) |
 | Pathogens | Engineered pathogens (2029), Rapid vaccines (2029) | design a virus; a vaccine and vaccinating your people |

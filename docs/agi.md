@@ -58,7 +58,19 @@ Solve open problems and prove theorems always. Brief the government (−15 scrut
 
 ## Grey goo
 
-Self-replicating assemblers (Physics) let you release them. Each day, each lab stops them with chance `(4% with an AGI, else 1%) × clamp(2 × their iq / yours, 0.1, 1)`. After 7 days unstopped, you win.
+Self-replicating assemblers (Physics) let you release them. Each day, each lab stops them with chance `(2% with an AGI, else 0.5%) × clamp(2 × their iq / yours, 0.1, 1)`. After 7 days unstopped, you win.
+
+## Upload humanity (the Matrix)
+
+Full-dive virtual reality (Biology, after Mind uploading) lets you upload everyone, for $100B over 30 days. Each day, each lab stops it with chance `(1.2% with an AGI, else 0.3%) × clamp(2 × their iq / yours, 0.1, 1)`. If one does, approval falls 40 and it counts as big harm. After 30 days, you win.
+
+## Three victories
+
+- **Robots** (easiest to reach, least powerful): take every rival lab with your robot army, after taking Washington if you like. Robot army is a 2031 Science skill.
+- **Biology**: upload humanity into full-dive VR. Full-dive VR is a 2035 skill, and the upload has a month in which labs can stop it.
+- **Physics** (hardest to reach, most powerful): grey goo. Self-replicating assemblers are a 2041 skill, and the labs get only a week, at the lowest odds.
+
+Ascending (a model reaching 1,000,000 while aligned) still wins too.
 
 ## Losing your lab, and winning
 

@@ -208,6 +208,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "proteins", year: 2028, name: "Protein design", approvalBase: 3, description: "Any protein you can imagine, made to order. New drugs, and people like you more for them." },
     { id: "connectomics", parent: "proteins", year: 2030, name: "Connectomics", description: "A full map of a human brain, and how consciousness lives in it. The step before uploading." },
     { id: "uploading", parent: "connectomics", year: 2032, name: "Mind uploading", description: "Copy a living mind into a machine. If your lab is ever destroyed, by a virus or a robot army, you and your models live on." },
+    { id: "fdvr", parent: "uploading", year: 2035, name: "Full-dive virtual reality", unlock: "op:matrix", description: "A world as real as this one, better in every way, for minds that live in machines. Upload all of humanity into it and you win, if no lab stops you in the month it takes." },
   ],
   pathogens: [
     { id: "pathogensk", year: 2029, name: "Engineered pathogens", unlock: "op:virus", description: "Design a virus in Operations, and send it to a rival lab. Make sure you have a vaccine first." },

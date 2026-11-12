@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TWID_RATES } from "../../content/twids";
 import { saveGame } from "../save";
 import { useSettings } from "../settings";
 import type { StartCondition } from "../../content/starts";
@@ -60,6 +61,8 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
   // Autosave (unless turned off in Settings): after every action you take, at the start of each game
   // month or year (your choice in Settings), and when you quit or close the page.
   const autosave = useSettings().general.autosave;
+  const twidRateRef = useRef<number>(TWID_RATES[useSettings().general.twidRate] ?? 1);
+  twidRateRef.current = TWID_RATES[useSettings().general.twidRate] ?? 1;
   const autosaveRef = useRef(autosave);
   autosaveRef.current = autosave;
   const latestGame = useRef(game);
@@ -97,7 +100,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
 
   useEffect(() => {
     if (!running) return;
-    const id = window.setInterval(() => setGame((g) => tick(g)), SPEED_MS[speed - 1]);
+    const id = window.setInterval(() => setGame((g) => tick(g.twidRate === twidRateRef.current ? g : { ...g, twidRate: twidRateRef.current })), SPEED_MS[speed - 1]);
     return () => window.clearInterval(id);
   }, [running, speed]);
 

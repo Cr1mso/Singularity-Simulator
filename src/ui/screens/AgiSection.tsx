@@ -16,6 +16,10 @@ import {
   inRsi,
   iqDoublingDays,
   labsLeft,
+  MATRIX_COST,
+  MATRIX_DAYS,
+  startMatrix,
+  whyNotMatrix,
   oversightLimit,
   releaseGoo,
   releaseVirus,
@@ -96,6 +100,7 @@ export function AgiSection({ game, update }: Props) {
       {siModel(game) && <JobsPart game={game} update={update} />}
       {hasUnlock(game, "op:robots") && <RobotPart game={game} update={update} />}
       {hasUnlock(game, "op:virus") && <BioPart game={game} update={update} />}
+      {hasUnlock(game, "op:matrix") && <MatrixPart game={game} update={update} />}
       {hasUnlock(game, "op:ecophagy") && <GooPart game={game} update={update} />}
       {(game.takenLabs ?? []).length > 0 && (
         <p className="small muted">Out of the game: {game.takenLabs.map((id) => RIVAL_BY_ID[id]?.name ?? id).join(", ")}.</p>
@@ -350,6 +355,26 @@ function BioPart({ game, update }: Props) {
           <Meter value={o.days - o.daysLeft} max={o.days} danger />
         </div>
       ))}
+    </>
+  );
+}
+
+function MatrixPart({ game, update }: Props) {
+  const m = game.matrix;
+  return (
+    <>
+      <h4 className="sub-head">Upload humanity</h4>
+      {m ? (
+        <div className="op-action">
+          <strong className="small">Uploading everyone</strong>
+          <span className="muted small">{m.daysLeft} days left. Any lab could still break in and stop it.</span>
+          <Meter value={m.days - m.daysLeft} max={m.days} />
+        </div>
+      ) : (
+        <Action id="matrix" why={whyNotMatrix(game)} onClick={() => update(startMatrix)} label={`Upload humanity · ${money(MATRIX_COST)}`}>
+          Everyone goes into a world your AGI builds. It takes {MATRIX_DAYS} days, and the other labs will try to stop it, harder if they have an AGI. If nobody does, you win.
+        </Action>
+      )}
     </>
   );
 }

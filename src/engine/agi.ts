@@ -295,7 +295,9 @@ function knockOut(next: GameState, lab: string, how: string): void {
     }
   }
   if (labsLeft(next).length === 0 && !next.gameOver) {
-    const text = `Every rival lab is gone. ${next.companyName} is the only one left building minds, and nobody can stop what comes next.`;
+    const text = next.govFallen
+      ? `Your robots hold Washington and every rival lab. ${next.companyName} runs the world now, at least the parts with roads.`
+      : `Every rival lab is gone. ${next.companyName} is the only one left building minds, and nobody can stop what comes next.`;
     next.gameOver = { date: next.date, text, won: true };
     next.news = addNews(next, text);
   }
@@ -445,7 +447,7 @@ export const GOO_DAYS = 7;
 export function gooStopChance(state: GameState, lab: string): number {
   const theirs = rivalModel(state, RIVAL_BY_ID[lab]).score;
   const mine = bestModel(state)?.score ?? SUPERINTELLIGENCE;
-  const base = theirs >= SUPERINTELLIGENCE ? 0.04 : 0.01;
+  const base = theirs >= SUPERINTELLIGENCE ? 0.02 : 0.005;
   return base * Math.max(0.1, Math.min(1, (2 * toIq(theirs)) / toIq(mine)));
 }
 
@@ -465,6 +467,61 @@ export function releaseGoo(state: GameState): GameState {
   };
 }
 
+// ---------- The Matrix: everyone uploaded into full-dive VR ----------
+// The biology victory: between the robot army and grey goo in how hard it is to reach and how hard to stop.
+
+export const MATRIX_DAYS = 30;
+export const MATRIX_COST = 100_000_000_000;
+
+/** Chance a day one rival lab breaks into the upload and stops it. */
+export function matrixStopChance(state: GameState, lab: string): number {
+  const theirs = rivalModel(state, RIVAL_BY_ID[lab]).score;
+  const mine = bestModel(state)?.score ?? SUPERINTELLIGENCE;
+  const base = theirs >= SUPERINTELLIGENCE ? 0.012 : 0.003;
+  return base * Math.max(0.1, Math.min(1, (2 * toIq(theirs)) / toIq(mine)));
+}
+
+export function whyNotMatrix(state: GameState): string | null {
+  if (!hasUnlock(state, "op:matrix")) return "Needs Full-dive virtual reality from the Science skill.";
+  if (state.matrix) return "The upload is already under way.";
+  if (state.cash < MATRIX_COST) return "Not enough cash.";
+  return null;
+}
+
+export function startMatrix(state: GameState): GameState {
+  if (whyNotMatrix(state)) return state;
+  return {
+    ...state,
+    cash: state.cash - MATRIX_COST,
+    matrix: { days: MATRIX_DAYS, daysLeft: MATRIX_DAYS },
+    popups: [...state.popups, { kind: "event", title: "The upload has begun", text: `Upload centers are opening in every city, and people are lining up to go inside a world your AGI built for them. In ${MATRIX_DAYS} days everyone will be in, unless another lab stops it.` }],
+    news: addNews(state, `${state.companyName} has begun uploading humanity.`),
+  };
+}
+
+function matrixDay(next: GameState, date: string): void {
+  if (!next.matrix) return;
+  for (const id of labsLeft(next)) {
+    let r: number;
+    [r, next.seed] = rand(next.seed);
+    if (r < matrixStopChance(next, id)) {
+      next.matrix = null;
+      next.approval = moveApproval(next.approval, -40);
+      Object.assign(next, harm(next, 60));
+      next.popups = [...next.popups, { kind: "event", title: "The upload has been stopped", text: `${RIVAL_BY_ID[id].name} broke into the upload network and shut it down. The people already inside are fine. Everyone else is furious with you.` }];
+      next.news = addNews(next, `${RIVAL_BY_ID[id].name} stopped ${next.companyName}'s upload of humanity.`);
+      return;
+    }
+  }
+  if (next.matrix.daysLeft > 1) {
+    next.matrix = { ...next.matrix, daysLeft: next.matrix.daysLeft - 1 };
+    return;
+  }
+  const text = `Everyone is inside. Eight billion minds live in the world ${next.companyName}'s AGI built: no hunger, no death, and every dream real. Outside, the machines hum, and they answer to you.`;
+  next.gameOver = { date, text, won: true };
+  next.news = addNews(next, text);
+}
+
 // ---------- A day after AGI ----------
 
 /** Everything above, one day at a time. Called from tick; changes `next` in place. */
@@ -479,6 +536,8 @@ export function agiDay(state: GameState, next: GameState, date: string): void {
   bioDay(next);
   if (next.gameOver) return;
   gooDay(next, date);
+  if (next.gameOver) return;
+  matrixDay(next, date);
   // science results that are just there once learned
   const chips = ["chip1", "chip2", "chip3", "chip4"].filter((id) => next.algorithms.includes(id)).length;
   if (chips > (next.chipDesign ?? 0)) next.chipDesign = chips;
@@ -793,7 +852,7 @@ function gooDay(next: GameState, date: string): void {
     next.goo = { daysLeft: next.goo.daysLeft - 1 };
     return;
   }
-  const text = `Nobody stopped the assemblers. In a week they ate every other lab, and most of everything else. ${next.companyName} is all that's left.`;
+  const text = `Nobody stopped the assemblers. In a week they had eaten every other lab and most of everything else, and rebuilt it as more of themselves. Every atom of the Earth now answers to your AGI, and your AGI answers to you.`;
   next.gameOver = { date, text, won: true };
   next.news = addNews(next, text);
 }

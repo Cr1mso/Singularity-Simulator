@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { TwidRate } from "../../content/twids";
 import { QUOTES } from "../../content/quotes";
 import { resetSettings, updateSettings, useSettings, type Autosave, type DateFormat, type Theme } from "../settings";
 
@@ -103,6 +104,14 @@ export function SettingsModal({ onClose, onShowLoading, onBrowseQuotes }: Props)
                 </Row>
                 <Row label="Pause when an event appears" hint="Events pop up as decision windows." htmlFor="set-autopause">
                   <Toggle id="set-autopause" checked={s.general.autoPauseOnEvents} onChange={(v) => updateSettings("general", { autoPauseOnEvents: v })} />
+                </Row>
+                <Row label="Twiddle posts" hint="How often people post on Twiddle, the social network on your phone." htmlFor="set-twids">
+                  <select id="set-twids" value={s.general.twidRate} onChange={(e) => updateSettings("general", { twidRate: e.target.value as TwidRate })}>
+                    <option value="lots">More</option>
+                    <option value="normal">Normal</option>
+                    <option value="few">Fewer</option>
+                    <option value="off">Off</option>
+                  </select>
                 </Row>
                 <Row label="Tutorial tips" htmlFor="set-tips">
                   <Toggle id="set-tips" checked={s.general.tutorialTips} onChange={(v) => updateSettings("general", { tutorialTips: v })} />
