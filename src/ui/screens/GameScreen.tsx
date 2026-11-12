@@ -14,6 +14,7 @@ import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
 import { DebugMenu } from "../components/DebugMenu";
+import { TwiddlePhone } from "../components/Twiddle";
 import { fill, longDate, money } from "../format";
 import { HqView } from "./HqView";
 import { RivalView } from "./RivalView";
@@ -250,6 +251,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
             {toast}
           </div>
         )}
+        {!briefingOpen && <TwiddlePhone game={game} />}
       </div>
 
       <header className="topbar">

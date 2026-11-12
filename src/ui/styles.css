@@ -1078,3 +1078,55 @@ html[data-skin="contrast"] {
 /* leader lines for map labels pushed out of a crowd */
 .marker-leader { stroke: var(--marker, var(--muted)); stroke-width: 1; opacity: 0.8; }
 .known-tag { display: block; font-size: 11px; font-style: italic; opacity: 0.85; }
+
+/* Twiddle: the phone above Menu, its pop-up twid and its feed */
+.twiddle { position: absolute; right: var(--gutter-r); bottom: 12px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
+.twiddle > * { pointer-events: auto; }
+.twiddle-phone {
+  position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: var(--panel); color: var(--text); border: 1px solid var(--brass-dim); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.twiddle-phone:hover { border-color: var(--brass); color: var(--brass); }
+.twiddle-phone.is-buzzing svg { animation: twiddle-buzz 0.7s ease-in-out 2; }
+@keyframes twiddle-buzz {
+  0%, 100% { transform: rotate(0); }
+  10%, 30%, 50%, 70% { transform: rotate(-14deg) translateX(-1px); }
+  20%, 40%, 60%, 80% { transform: rotate(14deg) translateX(1px); }
+}
+.twiddle-badge {
+  position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--bad); color: #fff; font: 600 11px/18px var(--f-body); text-align: center;
+}
+.twiddle-pop {
+  display: block; width: min(24rem, calc(100vw - 32px)); padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit;
+  background: var(--panel); border: 1px solid var(--brass-dim); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  animation: twiddle-in 0.3s ease-out;
+}
+@keyframes twiddle-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.twiddle-feed {
+  width: min(26rem, calc(100vw - 32px)); max-height: min(70vh, 34rem); display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--brass-dim); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); overflow: hidden;
+}
+.twiddle-feed-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--edge); }
+.twiddle-logo { font: 700 18px var(--f-display); letter-spacing: 0.04em; color: var(--brass); }
+.twiddle-feed-head .link-btn { font-size: 20px; line-height: 1; }
+.twiddle-feed-list { overflow-y: auto; }
+.twiddle-feed-list .twid + .twid { border-top: 1px solid var(--edge); }
+.twiddle-empty { padding: 14px; margin: 0; }
+.twid { display: flex; gap: 10px; padding: 12px 14px; }
+.twid-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 600 13px var(--f-body); }
+.twid-body { min-width: 0; flex: 1; }
+.twid-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 13px; }
+.twid-name { color: var(--text); }
+.twid-check { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: #1d9bf0; color: #fff; font-size: 9px; font-weight: 700; }
+.twid-handle { color: var(--muted); }
+.twid-text { margin: 4px 0 6px; font-size: 14px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
+.twid-foot { display: flex; gap: 18px; color: var(--muted); font-size: 12px; }
+.twiddle-tabs { display: flex; gap: 4px; }
+.twiddle-tab { background: none; border: 0; padding: 4px 8px; border-radius: 6px; cursor: pointer; color: var(--muted); font: 600 15px var(--f-display); letter-spacing: 0.04em; }
+.twiddle-tab.is-on { color: var(--brass); background: var(--panel-2); }
+.ptext { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.twiddle-feed-list .ptext + .ptext { border-top: 1px solid var(--edge); }
+.ptext-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.ptext-avatar { width: 26px; height: 26px; font-size: 11px; }
+.ptext-bubble { margin: 0; align-self: flex-start; max-width: 92%; padding: 8px 12px; border-radius: 16px 16px 16px 4px; background: #e9e9eb; color: #111; font-size: 14px; line-height: 1.4; white-space: pre-line; }

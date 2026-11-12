@@ -69,6 +69,8 @@ import { BIG_THREE, RIVAL_BY_ID, RIVALS, type Rival } from "../content/rivals";
 import { aiUsersOn, HISTORY, REAL_END, worldPopulation } from "../content/history";
 import { FARM_BY_KIND, FARM_SITES, FARMS, OLD_FARM_KINDS, type FarmKind } from "../content/farms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
+import { EX_ANGRY, EX_ANGRY_DAYS, EX_CASH, EX_COFFEE, EX_TWID, EX_TWID_DAYS, GRAMPA_GAP_DAYS, GRAMPA_TEXTS } from "../content/texts";
+import { AMBIENT_TWIDS, AMBIENT_WEIGHT, DATED_TWIDS, EVENT_TWIDS, TWID_AUTHOR_BY_ID, TWID_CHANCE_PER_DAY, type TwidEvent } from "../content/twids";
 import { WORLD_EVENTS, type WorldEvent } from "../content/events";
 import { DATA_SOURCE_BY_ID, DATA_SOURCES } from "../content/datasources";
 import {
@@ -518,10 +520,13 @@ export interface GovCase {
   amenable: number; // hidden: chance the agent takes a bribe
   price: number; // hidden: the least they'd take
   intel: boolean; // you've looked into them
+  warned?: boolean; // you've been told the case is close to complete
 }
 
 export const CASE_LOW = 25;
 export const CASE_LOW_DAYS = 14;
+/** How far along a federal case is when you're warned it's nearly done. */
+export const CASE_WARN = 75;
 export const CASE_DROP = 2;
 
 const AGENT_NAMES = ["Dana Whitfield", "Marcus Hale", "Renee Castillo", "Tom Brennan", "Grace Okonkwo", "Paul Lindqvist", "Sara Mendel", "Victor Ames"];
@@ -567,6 +572,15 @@ function govDay(state: GameState, next: GameState, date: string): void {
     const price = Math.round(((150_000 + p * 850_000) * (1 + companyStage(state))) / 10_000) * 10_000;
     next.govCase = { agent, opened: date, progress: Math.min(80, 20 + state.scrutiny / 2), lowDays: 0, lastHarm: date, amenable: a, price, intel: false };
     next.news = addNews(next, `Special Agent ${agent} has opened a federal case against ${state.companyName}. It's in Operations.`);
+    next.popups = [
+      ...next.popups,
+      {
+        kind: "event",
+        title: "The government is investigating you",
+        text: `Special Agent ${agent} has opened a federal case against ${state.companyName}, starting at ${Math.round(next.govCase.progress)}%. If it reaches 100%, the government seizes your lab and you lose. Anything harmful adds to it; otherwise it drops ${CASE_DROP} a day, and the agent leaves after ${CASE_LOW_DAYS} days under ${CASE_LOW}%. Lawyers slow it down. You can look into the agent, or try a bribe, in Operations.`,
+      },
+    ];
+    twidEvent(next, "govCase");
     return;
   }
   let progress = c.progress + casePressure(next) - (c.lastHarm === date ? 0 : CASE_DROP);
@@ -584,7 +598,19 @@ function govDay(state: GameState, next: GameState, date: string): void {
     next.news = addNews(next, `Special Agent ${c.agent} has closed the case against ${state.companyName}. There wasn't enough.`);
     return;
   }
-  next.govCase = { ...c, progress, lowDays };
+  next.govCase = { ...c, progress, lowDays, warned: c.warned && progress >= CASE_WARN - 10 };
+  if (progress >= CASE_WARN && !c.warned) {
+    next.govCase.warned = true;
+    next.popups = [
+      ...next.popups,
+      {
+        kind: "event",
+        title: "The federal case is almost complete",
+        text: `Special Agent ${c.agent}'s case against ${state.companyName} is at ${Math.round(progress)}%. At 100% the government seizes your lab and the game is over. Stop anything harmful, put lawyers on it, or deal with the agent in Operations.`,
+      },
+    ];
+    twidEvent(next, "caseNear");
+  }
 }
 
 export function agentReconCost(state: GameState): number {
@@ -780,7 +806,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 36;
 
 export type AiField = Field;
 
@@ -847,6 +873,13 @@ export interface GameState {
   chipsLeft: number; // Envy GPUs still on the market for you until the next launch
   chipShock: number; // price multiplier from supply shocks; 1 is normal
   popups: Popup[]; // boxes waiting to be shown, oldest first
+  twids: Twid[]; // posts on Twiddle, newest first
+  twidsUsed: string[]; // dated and everyday twids already posted
+  nextTwidId: number; // twids and texts share it, so the newest of either has the highest id
+  texts: PhoneText[]; // text messages to you, newest first
+  exStage: number; // Carolyne: 0 not yet, 1 asked for coffee, 2 got angry, 3 twidded about you
+  exNext: string | null; // when she writes next
+  grampaAfter: string; // Grampa won't write again before this day
   raised: { round: number; amount: number; valuation: number; date: string }[]; // round: index into ROUNDS, -1 a fundraising event, -2 the angel check
   news: NewsItem[]; // newest first
   hq: StartCondition["hq"];
@@ -1191,6 +1224,13 @@ export function createGame(
     chips: [{ gen: chipGenAt(start.startDate), count: start.gpus }],
     chipsLeft: marketShare(chipGenAt(start.startDate)),
     chipShock: 1,
+    twids: [],
+    twidsUsed: [],
+    nextTwidId: 1,
+    texts: [],
+    exStage: 0,
+    exNext: null,
+    grampaAfter: start.startDate,
     popups: (start.letters ?? []).map((l): Popup => {
       const fill = (t: string) => t.replace(/{founder}/g, founderName.split(/\s+/)[0] || "you").replace(/{company}/g, companyName);
       const paragraphs = l.text.map(fill);
@@ -3968,7 +4008,7 @@ export function releaseModel(state: GameState, modelId: number, gpus: number): G
   if (whyNotRelease(state, modelId, gpus)) return state;
   const m = state.models.find((x) => x.id === modelId)!;
   const boost = releaseHype(state, m);
-  return {
+  const out: GameState = {
     ...state,
     models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus, users: 0 } : x)),
     hype: Math.min(100, state.hype + boost),
@@ -3976,6 +4016,10 @@ export function releaseModel(state: GameState, modelId: number, gpus: number): G
     news: addNews(state, `${state.companyName} released ${m.name} to the public.`),
     popups: [...state.popups, ...releasePaper(state, m)],
   };
+  const lead = m.score > bestRivalScore(state);
+  twidEvent(out, lead ? "releaseLead" : "release", { model: m.name }, lead ? 2 : 1);
+  grampaText(out, m.name, lead);
+  return out;
 }
 
 /** A newspaper story when a release reaches a level of capability none of your earlier releases had. */
@@ -4783,6 +4827,150 @@ function applyWorldEvent(state: GameState, ev: WorldEvent): Partial<GameState> {
   return out;
 }
 
+
+// ---------- Twiddle ----------
+// People in the AI world post twids. Some are real history, on their day; some react to what happens in your game;
+// the rest are everyday chatter, posted at random. Text is in src/content/twids.ts.
+
+export interface Twid {
+  id: number;
+  author: string; // TWID_AUTHORS id
+  text: string;
+  date: string;
+  likes: number;
+  retwids: number;
+}
+
+const MAX_TWIDS = 60;
+
+function fillTwid(state: GameState, text: string, vars: { model?: string; lab?: string } = {}): string {
+  return text
+    .split("{company}").join(state.incorporated ? state.companyName : `${state.founderName}'s startup`)
+    .split("{founder}").join(state.founderName)
+    .split("{model}").join(vars.model ?? "")
+    .split("{lab}").join(vars.lab ?? "")
+    .split("{leader}").join(RIVAL_BY_ID[state.race.lead]?.name ?? "OpenIntelligence");
+}
+
+/** Add a twid to the feed. Changes `s` in place: use it on a state being built. */
+function pushTwid(s: GameState, author: string, text: string, key?: string): void {
+  let r: number, r2: number;
+  [r, s.seed] = rand(s.seed);
+  [r2, s.seed] = rand(s.seed);
+  const fame = TWID_AUTHOR_BY_ID[author]?.fame ?? 1000;
+  const likes = Math.round(fame * (0.3 + r * 1.4));
+  const twid: Twid = { id: s.nextTwidId ?? 1, author, text, date: s.date, likes, retwids: Math.round(likes * (0.05 + r2 * 0.2)) };
+  s.twids = [twid, ...(s.twids ?? [])].slice(0, MAX_TWIDS);
+  s.nextTwidId = twid.id + 1;
+  if (key) s.twidsUsed = [...(s.twidsUsed ?? []), key];
+}
+
+/** Someone reacts to something that happened: `count` different accounts, from twids not used yet where possible. */
+function twidEvent(s: GameState, event: TwidEvent, vars: { model?: string; lab?: string } = {}, count = 1): void {
+  const pool = EVENT_TWIDS.map((t, i) => ({ t, key: `ev:${event}:${i}` })).filter(({ t }) => t.event === event && (!t.from || s.date >= t.from) && (!t.to || s.date <= t.to));
+  const fresh = pool.filter((x) => !(s.twidsUsed ?? []).includes(x.key));
+  const from = fresh.length >= count ? fresh : pool;
+  const authors = new Set<string>();
+  for (let n = 0; n < count && from.length; n++) {
+    const left = from.filter((x) => !authors.has(x.t.author));
+    if (!left.length) break;
+    let r: number;
+    [r, s.seed] = rand(s.seed);
+    const pick = left[Math.floor(r * left.length)];
+    authors.add(pick.t.author);
+    pushTwid(s, pick.t.author, fillTwid(s, pick.t.text, vars), fresh.includes(pick) ? pick.key : undefined);
+  }
+}
+
+/** A day on Twiddle: real twids on their day, labs' releases, and now and then someone posting about whatever. */
+function twidDay(state: GameState, next: GameState, date: string): void {
+  const ivanYours = state.elites.includes("ivan");
+  const used = new Set(next.twidsUsed ?? []);
+  let postedReal = false;
+  for (const t of DATED_TWIDS) {
+    if (t.date <= state.date || t.date > date || used.has(t.id) || (t.skipIfIvanYours && ivanYours)) continue;
+    pushTwid(next, t.author, fillTwid(next, t.text), t.id);
+    postedReal = true;
+  }
+  // the big labs' new models
+  for (const r of visibleRivals(state)) {
+    if (!["openintel", "infini", "humane", "vantage"].includes(r.id)) continue;
+    const before = rivalModel(state, r).name;
+    const now = rivalModel(next, r);
+    if (!now.name || now.name === before || now.score <= 0) continue;
+    let roll: number;
+    [roll, next.seed] = rand(next.seed);
+    if (r.id === "openintel" && !postedReal) twidEvent(next, "oiRelease", { model: now.name, lab: r.name });
+    else if (r.id !== "openintel" && roll < 0.5) twidEvent(next, "rivalRelease", { model: now.name, lab: r.name });
+  }
+  // everyday chatter
+  let roll: number;
+  [roll, next.seed] = rand(next.seed);
+  if (postedReal || roll >= TWID_CHANCE_PER_DAY) return;
+  const open = AMBIENT_TWIDS.filter((t) => !used.has(t.id) && (!t.from || date >= t.from) && (!t.to || date <= t.to) && (!t.needsCompany || state.incorporated) && !(t.author === "ivan" && ivanYours));
+  if (!open.length) return;
+  const weight = (a: string) => AMBIENT_WEIGHT[a] ?? 1;
+  const authors = [...new Set(open.map((t) => t.author))];
+  const total = authors.reduce((n, a) => n + weight(a), 0);
+  let pick: number;
+  [pick, next.seed] = rand(next.seed);
+  let x = pick * total;
+  const author = authors.find((a) => (x -= weight(a)) < 0) ?? authors[authors.length - 1];
+  const theirs = open.filter((t) => t.author === author);
+  [pick, next.seed] = rand(next.seed);
+  const t = theirs[Math.floor(pick * theirs.length)];
+  pushTwid(next, t.author, fillTwid(next, t.text), t.id);
+}
+
+
+/** A text message to you, on the phone. */
+export interface PhoneText {
+  id: number;
+  from: string; // TEXTERS id
+  text: string;
+  date: string;
+}
+
+function pushText(s: GameState, from: string, text: string): void {
+  const t: PhoneText = { id: s.nextTwidId ?? 1, from, text, date: s.date };
+  s.texts = [t, ...(s.texts ?? [])].slice(0, MAX_TWIDS);
+  s.nextTwidId = t.id + 1;
+}
+
+/** Grampa writes after a release, now and then, and always when it's the smartest model in the world. */
+function grampaText(s: GameState, model: string, lead: boolean): void {
+  if (s.date < (s.grampaAfter ?? "")) return;
+  let r: number;
+  [r, s.seed] = rand(s.seed);
+  if (!lead && r > 0.5) return;
+  const used = new Set(s.twidsUsed ?? []);
+  const pool = GRAMPA_TEXTS.map((t, i) => ({ t, key: `grampa:${i}` })).filter(({ t, key }) => (lead || !t.lead) && !used.has(key));
+  const fresh = pool.length ? pool : GRAMPA_TEXTS.map((t, i) => ({ t, key: `grampa:${i}` })).filter(({ t }) => lead || !t.lead);
+  [r, s.seed] = rand(s.seed);
+  const pick = fresh[Math.floor(r * fresh.length)];
+  pushText(s, "grampa", fillTwid(s, pick.t.text, { model }));
+  s.twidsUsed = [...(s.twidsUsed ?? []), pick.key];
+  s.grampaAfter = addDays(s.date, GRAMPA_GAP_DAYS);
+}
+
+/** Carolyne, your ex: coffee once you're rich, anger two weeks later, and a month after that, a twid about you. */
+function exDay(s: GameState, date: string): void {
+  const stage = s.exStage ?? 0;
+  if (stage === 0 && s.cash >= EX_CASH) {
+    pushText(s, "carolyne", EX_COFFEE);
+    s.exStage = 1;
+    s.exNext = addDays(date, EX_ANGRY_DAYS);
+  } else if (stage === 1 && s.exNext && date >= s.exNext) {
+    pushText(s, "carolyne", EX_ANGRY);
+    s.exStage = 2;
+    s.exNext = addDays(date, EX_TWID_DAYS);
+  } else if (stage === 2 && s.exNext && date >= s.exNext) {
+    pushTwid(s, "carolyne", fillTwid(s, EX_TWID));
+    s.exStage = 3;
+    s.exNext = null;
+  }
+}
+
 export function tick(state: GameState): GameState {
   const date = addDays(state.date, 1);
   if (state.gameOver) return state;
@@ -5078,6 +5266,9 @@ export function tick(state: GameState): GameState {
   if (date.endsWith("-01")) rivalSabotageMonth(state, next);
   if (date.endsWith("-01")) talentPoachMonth(state, next);
 
+  twidDay(state, next, date);
+  exDay(next, date);
+
   // world events: the real ones on their day, made-up ones only after real history
   for (const ev of WORLD_EVENTS) {
     if (ev.date && ev.date > state.date && ev.date <= date && !next.eventsFired.includes(ev.id)) Object.assign(next, applyWorldEvent(next, ev));
@@ -5140,6 +5331,7 @@ export function tick(state: GameState): GameState {
     next.hype = Math.max(0, next.hype - c / 4);
     next.models = next.models.map((x) => (x.id === m.id ? { ...x, incidents: x.incidents + 1 } : x));
     log.push({ date, model: m.name, text, approval: moved, kind: "incident" });
+    if (c >= 2) twidEvent(next, "incident", { model: m.name });
     if (inc.harm || c >= 3) next.news = addNews(next, `Incident: ${text} Approval ${moved.toFixed(1)}.`);
     if (inc.harm) Object.assign(next, harm(next, inc.harm * mult));
   }
