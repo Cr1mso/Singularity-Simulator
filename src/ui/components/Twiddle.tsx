@@ -83,27 +83,31 @@ function ctx(): AudioContext | null {
     return null;
   }
 }
-function tone(ac: AudioContext, at: number, from: number, to: number, dur: number, vol: number, type: OscillatorType = "sine") {
-  const o = ac.createOscillator();
-  const g = ac.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(from, at);
-  o.frequency.exponentialRampToValueAtTime(to, at + dur);
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(vol, at + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  o.connect(g).connect(ac.destination);
-  o.start(at);
-  o.stop(at + dur + 0.02);
-}
-/** A bright two-note ding, for a twid or a text. */
+/** A soft, low two-note chime, for a twid or a text: slow attack, long gentle fade, rounded off by a low-pass filter. */
 function ding() {
   const ac = ctx();
   if (!ac) return;
   const t = ac.currentTime + 0.02;
-  tone(ac, t, 1318, 1318, 0.35, 0.14);
-  tone(ac, t + 0.13, 1760, 1760, 0.5, 0.12);
-  tone(ac, t + 0.13, 2637, 2637, 0.3, 0.03);
+  const filter = ac.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 1800;
+  filter.connect(ac.destination);
+  const note = (at: number, freq: number, vol: number, dur: number) => {
+    for (const [mult, share] of [[1, 1], [2, 0.18]] as const) {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = "sine";
+      o.frequency.value = freq * mult;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(vol * share, at + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g).connect(filter);
+      o.start(at);
+      o.stop(at + dur + 0.05);
+    }
+  };
+  note(t, 523.25, 0.07, 1.1); // C5
+  note(t + 0.16, 783.99, 0.055, 1.4); // G5
 }
 const MUTE_KEY = "ss-phone-muted";
 function loadMuted(): boolean {
@@ -114,7 +118,7 @@ function loadMuted(): boolean {
   }
 }
 
-/** The phone in the bottom bar: its screen shows Twiddle (or a new text), it buzzes and chirps or dings when something
+/** The phone in the bottom bar: its screen shows Twiddle (or a new text), it buzzes and chimes when something
  * arrives, shows it above the phone, and opens Twiddle and Messages when clicked. */
 export function TwiddlePhone({ game }: { game: GameState }) {
   const twids = game.twids ?? [];
