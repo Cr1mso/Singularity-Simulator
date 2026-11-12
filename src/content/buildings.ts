@@ -2,7 +2,7 @@
 // Other buildings add desks: room to employ more people for one kind of work. Money values are in dollars.
 import type { TaskId } from "./tasks";
 
-export type BuildingType = "apartment" | "storage" | "hq" | "ml_lab" | "datacenter" | "alignment_center" | "marketing_pod" | "recruiting_office" | "law_office" | "power_plant";
+export type BuildingType = "apartment" | "storage" | "hq" | "ml_lab" | "datacenter" | "alignment_center" | "marketing_pod" | "recruiting_office" | "law_office" | "power_plant" | "bio_lab" | "physics_lab" | "robotics_lab" | "chip_foundry";
 
 export interface BuildingDef {
   type: BuildingType;
@@ -153,6 +153,62 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     upkeep: 0,
     effect: "Training power costs 60% less",
   },
+  bio_lab: {
+    type: "bio_lab",
+    maxRacks: 1,
+    roles: [],
+    posts: 4,
+    name: "Biology Laboratory",
+    description: "Sealed rooms, sequencers and an AGI designing life. Earns Science points.",
+    task: null,
+    cost: 3_000_000_000,
+    buildDays: 120,
+    desks: 0,
+    upkeep: 20_000_000,
+    effect: "Opens Biology in Science",
+  },
+  physics_lab: {
+    type: "physics_lab",
+    maxRacks: 1,
+    roles: [],
+    posts: 4,
+    name: "Physics Laboratory",
+    description: "Clean rooms, cryostats and a small accelerator. Earns Science points.",
+    task: null,
+    cost: 5_000_000_000,
+    buildDays: 150,
+    desks: 0,
+    upkeep: 30_000_000,
+    effect: "Opens Physics in Science",
+  },
+  robotics_lab: {
+    type: "robotics_lab",
+    maxRacks: 1,
+    roles: [],
+    posts: 4,
+    name: "Robotics Laboratory",
+    description: "Test floors full of machines learning to walk, grip and fight. Earns Science points.",
+    task: null,
+    cost: 3_000_000_000,
+    buildDays: 120,
+    desks: 0,
+    upkeep: 20_000_000,
+    effect: "Opens Robotics in Science",
+  },
+  chip_foundry: {
+    type: "chip_foundry",
+    maxRacks: 2,
+    roles: [],
+    posts: 4,
+    name: "Chip Foundry",
+    description: "Your own fab, making the chips your AGI designs. Earns Science points.",
+    task: null,
+    cost: 8_000_000_000,
+    buildDays: 180,
+    desks: 0,
+    upkeep: 40_000_000,
+    effect: "Opens Chip design in Science",
+  },
 };
 
 /** Where the company is run from, smallest first. You move up one at a time; only the last can grow into a campus. */
@@ -163,7 +219,10 @@ export function isHq(type: BuildingType): boolean {
 }
 
 /** Buildings the player can build (Headquarters comes with the company). */
-export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office", "power_plant"];
+export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office", "power_plant", "bio_lab", "physics_lab", "robotics_lab", "chip_foundry"];
+
+/** Labs an AGI runs. Each needs its skill in Company expansion (unlock "build:<type>") and opens Science. */
+export const FRONTIER_LABS: BuildingType[] = ["bio_lab", "physics_lab", "robotics_lab", "chip_foundry"];
 
 /** Buildings you can upgrade, each once you've learned it in the Company expansion skill. Tier 1 is what you build. */
 export const TIERED: BuildingType[] = ["hq", "ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office"];

@@ -15,6 +15,10 @@ export const ART_COLORS: Record<ArtType, string> = {
   law_office: "#8a6fb0",
   server_farm: "#46525c",
   office: "#8d9a95",
+  bio_lab: "#6fae4f",
+  physics_lab: "#5a6fc4",
+  robotics_lab: "#c47a3f",
+  chip_foundry: "#3f9aa0",
 };
 
 export function Emblem({ type }: { type: ArtType }) {
@@ -65,6 +69,32 @@ export function Emblem({ type }: { type: ArtType }) {
           <line x1="50" y1="14" x2="70" y2="14" />
           <path d="M50 14 l-4 9 h8 z M70 14 l-4 9 h8 z" fill="#fff" />
           <line x1="54" y1="30" x2="66" y2="30" />
+        </g>
+      );
+    case "bio_lab":
+      return <path d="M56 10 h8 M58 10 v8 l-6 11 h16 l-6 -11 v-8" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinejoin="round" />;
+    case "physics_lab":
+      return (
+        <g stroke="#fff" strokeWidth="1.4" fill="none">
+          <ellipse cx="60" cy="20" rx="10" ry="4" />
+          <ellipse cx="60" cy="20" rx="10" ry="4" transform="rotate(60 60 20)" />
+          <ellipse cx="60" cy="20" rx="10" ry="4" transform="rotate(-60 60 20)" />
+        </g>
+      );
+    case "robotics_lab":
+      return (
+        <g stroke="#fff" strokeWidth="1.6" fill="none">
+          <rect x="53" y="13" width="14" height="12" rx="2" />
+          <circle cx="57.5" cy="19" r="1.5" fill="#fff" />
+          <circle cx="62.5" cy="19" r="1.5" fill="#fff" />
+          <line x1="60" y1="13" x2="60" y2="9" />
+        </g>
+      );
+    case "chip_foundry":
+      return (
+        <g stroke="#fff" strokeWidth="1.4" fill="none">
+          <rect x="54" y="14" width="12" height="12" />
+          <path d="M57 14 v-3 M60 14 v-3 M63 14 v-3 M57 26 v3 M60 26 v3 M63 26 v3 M54 17 h-3 M54 20 h-3 M54 23 h-3 M66 17 h3 M66 20 h3 M66 23 h3" />
         </g>
       );
     case "apartment":

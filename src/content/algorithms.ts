@@ -9,7 +9,7 @@ import type { BuildingType } from "./buildings";
 import type { TaskId } from "./tasks";
 
 export type Rarity = "common" | "uncommon" | "rare" | "legendary";
-export type Field = "ml" | "alignment" | "data" | "security" | "marketing" | "buildings" | "law" | "finance" | "recon";
+export type Field = "ml" | "alignment" | "data" | "security" | "marketing" | "buildings" | "law" | "finance" | "recon" | "science";
 
 /** What opens a sealed branch. Once it's met the branch stays open. */
 export type Gate =
@@ -135,6 +135,7 @@ export const BRANCHES: Branch[] = [
   { id: "cooling", field: "buildings", row: 1, name: "Cooling" },
   { id: "construction", field: "buildings", row: 2, name: "Construction" },
   { id: "frontbldg", field: "buildings", row: 2, name: "Front-office buildings" },
+  { id: "frontier", field: "buildings", row: 1, name: "Frontier labs", gate: { kind: "iq", iq: 150 }, why: "Nobody builds a lab for self-replicating machines on a hunch. Once an AGI can design the experiments, these are worth building." },
   { id: "counsel", field: "law", row: 0, name: "Legal defense" },
   { id: "compliance", field: "law", row: 1, name: "Compliance" },
   { id: "lawfare", field: "law", row: 2, name: "Lawfare", gate: { kind: "staff", task: "law", n: 3 }, why: "Suing rivals takes a legal department, not a lawyer on retainer." },
@@ -146,6 +147,12 @@ export const BRANCHES: Branch[] = [
   { id: "poaching", field: "recon", row: 1, name: "Headhunting" },
   { id: "bribery", field: "recon", row: 2, name: "Bribery" },
   { id: "sabotage", field: "recon", row: 0, name: "Sabotage", gate: { kind: "agent" }, why: "You can't sabotage what you can't reach. Once someone is inside, you can." },
+  { id: "physics", field: "science", row: 0, name: "Physics", gate: { kind: "building", type: "physics_lab" }, why: "Opens with a Physics Laboratory." },
+  { id: "nano", field: "science", row: 0, name: "Nanotechnology", gate: { kind: "building", type: "physics_lab" }, why: "Opens with a Physics Laboratory." },
+  { id: "robotics", field: "science", row: 1, name: "Robotics", gate: { kind: "building", type: "robotics_lab" }, why: "Opens with a Robotics Laboratory." },
+  { id: "chipdesign", field: "science", row: 1, name: "Chip design", gate: { kind: "building", type: "chip_foundry" }, why: "Opens with a Chip Foundry." },
+  { id: "biology", field: "science", row: 2, name: "Biology", gate: { kind: "building", type: "bio_lab" }, why: "Opens with a Biology Laboratory." },
+  { id: "pathogens", field: "science", row: 2, name: "Pathogens", gate: { kind: "building", type: "bio_lab" }, why: "Opens with a Biology Laboratory." },
 ];
 
 /** What each skill is called in the game. Buildings is called Company expansion. */
@@ -159,14 +166,53 @@ export const FIELD_NAMES: Record<Field, string> = {
   law: "Law",
   finance: "Finance",
   recon: "Reconnaissance",
+  science: "Science",
 };
 
 export const BRANCH_BY_ID: Record<string, Branch> = Object.fromEntries(BRANCHES.map((b) => [b.id, b]));
 
-type Draft = Omit<Algorithm, "branch" | "field" | "rarity" | "cost">;
+type Draft = Omit<Algorithm, "branch" | "field" | "rarity" | "cost"> & { cost?: number };
 
 // Each branch's upgrades, root first; every other upgrade names its parent.
 const BY_BRANCH: Record<string, Draft[]> = {
+  frontier: [
+    { id: "labauto", year: 2027, cost: 100_000, name: "Automated laboratories", description: "Robot arms, pipettes and an AGI running the experiments around the clock. The start of real science at machine speed." },
+    { id: "biolab", parent: "labauto", year: 2027, cost: 150_000, name: "Biology Laboratories", unlock: "build:bio_lab", description: "Sequencers, synthesizers and sealed rooms. Opens the Biology trees in Science." },
+    { id: "physlab", parent: "labauto", year: 2027, cost: 150_000, name: "Physics Laboratories", unlock: "build:physics_lab", description: "Clean rooms, cryostats and a small accelerator. Opens the Physics trees in Science." },
+    { id: "robolab", parent: "labauto", year: 2027, cost: 150_000, name: "Robotics Laboratories", unlock: "build:robotics_lab", description: "Test floors full of machines learning to walk. Opens the Robotics tree in Science." },
+    { id: "foundry", parent: "labauto", year: 2027, cost: 150_000, name: "Chip Foundries", unlock: "build:chip_foundry", description: "Your own fab, making chips your AGI designs. Opens the Chip design tree in Science." },
+  ],
+  physics: [
+    { id: "superconductors", year: 2028, name: "Room-temperature superconductors", computeEff: 1.5, description: "Wires with no resistance, at room temperature. Everything electrical gets cheaper and faster." },
+    { id: "fusion", parent: "superconductors", year: 2029, name: "Fusion power", costMult: 0.85, description: "A star in a bottle, small enough for your campus. Power is nearly free." },
+    { id: "quantumcomp", parent: "fusion", year: 2030, name: "Quantum computing", description: "Error-corrected, at scale. Models in recursive self-improvement grow 30% faster." },
+  ],
+  nano: [
+    { id: "molecular", requires: ["superconductors"], year: 2031, name: "Molecular manufacturing", buildSpeed: 2, description: "Building things atom by atom. Construction takes half as long." },
+    { id: "nanotech", parent: "molecular", year: 2033, name: "Nanotechnology", description: "Machines the size of a virus that do what they're told." },
+    { id: "assemblers", parent: "nanotech", year: 2041, name: "Self-replicating assemblers", unlock: "op:ecophagy", description: "Nanomachines that build copies of themselves out of whatever is nearby. Release them and the other labs have a week to stop them, or you win. Nothing anyone ever made has been this hard." },
+  ],
+  robotics: [
+    { id: "dexterity", year: 2028, name: "Dexterous hands", description: "Robot hands as good as a person's. The rest follows." },
+    { id: "humanoids", parent: "dexterity", year: 2029, name: "General-purpose humanoids", costMult: 0.9, description: "Robots that do any job a person can. Your monthly costs fall." },
+    { id: "lightsout", parent: "humanoids", year: 2030, name: "Lights-out factories", buildSpeed: 1.5, description: "Factories with nobody in them. Construction is faster." },
+    { id: "robotarmy", parent: "lightsout", year: 2031, name: "Robot army", unlock: "op:robots", description: "Build robot factories in Operations. With a million robots you can take on the government, and with enough, the other labs." },
+  ],
+  chipdesign: [
+    { id: "chip1", year: 2028, name: "Custom AI accelerators", description: "Chips made for your models alone. New GPUs you install are twice as fast, and self-improvement is 25% faster." },
+    { id: "chip2", parent: "chip1", year: 2029, name: "3D chip stacking", description: "Memory and compute in one block. Your chips are three times Envy's, and self-improvement another 25% faster." },
+    { id: "chip3", parent: "chip2", year: 2031, name: "Photonic chips", description: "Computing with light. Your chips are four times Envy's, and self-improvement another 25% faster." },
+    { id: "chip4", parent: "chip3", year: 2033, name: "Neuromorphic chips", description: "Chips that work like neurons. Your chips are five times Envy's, and self-improvement another 25% faster." },
+  ],
+  biology: [
+    { id: "proteins", year: 2028, name: "Protein design", approvalBase: 3, description: "Any protein you can imagine, made to order. New drugs, and people like you more for them." },
+    { id: "connectomics", parent: "proteins", year: 2030, name: "Connectomics", description: "A full map of a human brain, and how consciousness lives in it. The step before uploading." },
+    { id: "uploading", parent: "connectomics", year: 2032, name: "Mind uploading", description: "Copy a living mind into a machine. If your lab is ever destroyed, by a virus or a robot army, you and your models live on." },
+  ],
+  pathogens: [
+    { id: "pathogensk", year: 2029, name: "Engineered pathogens", unlock: "op:virus", description: "Design a virus in Operations, and send it to a rival lab. Make sure you have a vaccine first." },
+    { id: "vaccines", parent: "pathogensk", year: 2029, name: "Rapid vaccines", unlock: "op:vaccine", description: "A vaccine for your own virus, and a way to give it to everyone who works for you." },
+  ],
   foundations: [
     { id: "deeplearning", year: 2012, name: "Deep learning", stage: "pre", starting: true, description: "Neural networks trained on GPUs. Every lab starts here." },
     { id: "transformer", starting: true, year: 2017, name: "Transformer architecture", stage: "pre", scoreMult: 1.6, paramCap: 10, dataCap: 4, description: "Attention is all you need. Models that scale with size and data like nothing before." },
@@ -250,7 +296,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
   selfimprove: [
     { id: "researchagents", year: 2025, name: "AI research agents", researchMult: 3, description: "Agents run experiments around the clock for your researchers." },
     { id: "continual", parent: "researchagents", year: 2026, name: "Continual learning", stage: "post", description: "Post-train a model with it and it keeps learning on the job: a little smarter every day it serves users or does research." },
-    { id: "rsi", parent: "continual", year: 2027, name: "Recursive self-improvement", description: "A model doing ML research rewrites itself, and each version is better at rewriting the next. Growth turns exponential, fastest past intelligence 150. This is how a model reaches 1,000,000." },
+    { id: "rsi", parent: "continual", year: 2027, name: "Recursive self-improvement", description: "Better scaffolding for models rewriting themselves. Models in recursive self-improvement (Operations, AGI) grow 50% faster." },
     { id: "autoresearch", parent: "researchagents", year: 2028, name: "Automated AI research", researchMult: 10, riskMult: 1.2, description: "The models do the research now. Your people mostly check their work." },
   ],
   beyond: [
@@ -477,6 +523,9 @@ export function costForYear(year: number): number {
   return Math.max(5, Math.round(raw / step) * step);
 }
 
+/** Science skills cost this many times a skill of the same year elsewhere: an AGI earns science points fast. */
+export const SCIENCE_COST_MULT = 10;
+
 /** The last real year; anything later is a discovery nobody has made yet. */
 export const LAST_REAL_YEAR = 2026;
 
@@ -485,7 +534,7 @@ function rarityFor(year: number): Rarity {
 }
 
 export const ALGORITHMS: Algorithm[] = BRANCHES.flatMap((b) =>
-  (BY_BRANCH[b.id] ?? []).map((a) => ({ ...a, branch: b.id, field: b.field, rarity: rarityFor(a.year), cost: a.starting ? 0 : a.id === "frameworks" ? 10 : a.id === "transformer" ? 15 : costForYear(a.year) })),
+  (BY_BRANCH[b.id] ?? []).map((a) => ({ ...a, branch: b.id, field: b.field, rarity: rarityFor(a.year), cost: a.cost ?? (a.starting ? 0 : a.id === "frameworks" ? 10 : a.id === "transformer" ? 15 : costForYear(a.year) * (b.field === "science" ? SCIENCE_COST_MULT : 1)) })),
 );
 
 export const ALGORITHM_BY_ID: Record<string, Algorithm> = Object.fromEntries(ALGORITHMS.map((a) => [a.id, a]));

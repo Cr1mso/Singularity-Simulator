@@ -8,6 +8,7 @@ import {
   giveElite,
   giveGpus,
   giveSuperintelligence,
+  jumpToAgi,
   givePoints,
   maxReputation,
   skipDays,
@@ -79,6 +80,7 @@ export function DebugMenu({ game, update, onReload, onClose }: Props) {
         { id: "rep", label: "Max hype and approval, no scrutiny", run: maxReputation },
         { id: "si", label: "A superintelligence (2,000)", run: (g) => giveSuperintelligence(g, 2_000) },
         { id: "si-max", label: "A superintelligence (600,000)", run: (g) => giveSuperintelligence(g, 600_000) },
+        { id: "agi-phase", label: "Skip to June 2027 (AGI phase)", run: jumpToAgi },
       ],
     },
   ];

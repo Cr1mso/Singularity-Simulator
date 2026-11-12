@@ -3,9 +3,10 @@
 import { ALGORITHMS } from "../content/algorithms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
 import { FARMS } from "../content/farms";
-import { RACK_SLOTS } from "../content/buildings";
+import { BUILDINGS, MAX_PLOTS, RACK_SLOTS, type BuildingType } from "../content/buildings";
+import { ROLES } from "../content/roles";
 import { fromIq } from "../content/difficulty";
-import { buyGpus, chipPrice, elitePool, freeSlots, hireElite, tick, type GameState } from "./game";
+import { buyGpus, chipPrice, elitePool, freeSlots, hireElite, hireMany, maxHire, tick, type GameState } from "./game";
 
 function note(state: GameState, text: string): GameState {
   return { ...state, news: [{ date: state.date, text: `Debug: ${text}` }, ...state.news].slice(0, Math.max(30, state.news.length)) };
@@ -100,6 +101,67 @@ export function giveSuperintelligence(state: GameState, iq = 2_000): GameState {
     id, name: `Debug Mind ${id}`, score: fromIq(iq), alignment: 95, facade: 95, risk: 0, roll: 1, trainedOn: state.date, released: false, misaligned: false,
     size: "large", serving: 0, users: 0, incidents: 0, features: [], post: [], stage: "post", tested: 95, flagged: false, rounds: 0, quantized: false,
   } as unknown as GameState["models"][number];
-  const algorithms = state.algorithms.includes("rsi") ? state.algorithms : [...state.algorithms, "rsi"];
-  return note({ ...state, algorithms, models: [model, ...state.models] }, `a superintelligence at intelligence ${iq.toLocaleString("en-US")}.`);
+  return note({ ...state, models: [model, ...state.models] }, `a superintelligence at intelligence ${iq.toLocaleString("en-US")}.`);
+}
+
+/** Jump to June 2027, the start of the AGI phase: a full campus, a lot of GPUs and money, the skills a frontier lab
+ * would have by then, two AGIs of your own (one released), and the leading rival lab just past AGI too. */
+export function jumpToAgi(state: GameState): GameState {
+  const date = state.date < "2027-06-01" ? "2027-06-01" : state.date;
+  let g: GameState = {
+    ...state,
+    date,
+    incorporated: true,
+    cash: state.cash + 60_000_000_000,
+    hype: Math.max(state.hype, 70),
+    approval: Math.max(state.approval, 60),
+    scrutiny: Math.min(state.scrutiny, 20),
+    govCase: null,
+    race: { ...state.race, siDate: date > "2027-05-15" ? addDaysIso(date, -15) : "2027-05-15", milestones: 5 },
+    land: Math.max(state.land, MAX_PLOTS),
+    popups: [],
+  };
+  g = unlockResearch(g, 2026);
+  const points = { ...g.points };
+  for (const k of Object.keys(points) as (keyof typeof points)[]) points[k] += k === "science" ? 0 : 3_000_000;
+  g.points = points;
+  // a real headquarters and a full campus, every building at tier III
+  const buildings = g.buildings.map((b) => (b.plot === 0 && b.campus === 0 ? { ...b, type: "hq" as BuildingType, tier: 3, daysLeft: 0 } : { ...b, daysLeft: 0, tier: b.type === "power_plant" ? b.tier : 3 }));
+  // four plots stay empty for the frontier labs
+  const want: BuildingType[] = ["ml_lab", "alignment_center", "datacenter", "law_office", "recruiting_office", "marketing_pod", "power_plant"];
+  let id = g.nextBuildingId;
+  for (let plot = 0, i = 0; plot < MAX_PLOTS && i < want.length; plot++) {
+    if (buildings.some((b) => b.campus === 0 && b.plot === plot) || g.farms.some((f) => f.campus === 0 && f.plot === plot)) continue;
+    buildings.push({ id: id++, type: want[i++], plot, campus: 0, daysLeft: 0, racks: 0, tier: want[i - 1] === "power_plant" ? 1 : 3, upgradeDays: 0 });
+  }
+  g = { ...g, buildings, nextBuildingId: id };
+  // fill every desk and post
+  for (const b of g.buildings) {
+    const def = BUILDINGS[b.type];
+    const tasks = def.roles === "any" ? [] : def.roles;
+    for (const t of [...tasks, "security" as const]) {
+      const role = ROLES.filter((r) => r.task === t).sort((a, c) => c.level - a.level)[0];
+      if (role) g = hireMany(g, b.id, role.id, maxHire(g, b.id, role.id));
+    }
+  }
+  for (let i = 0; i < 4; i++) g = giveElite(g);
+  g = giveGpus(g, 120_000);
+  g = giveData(g, 20_000);
+  g = giveSuperintelligence(g, 152);
+  g = giveSuperintelligence(g, 158);
+  // the first one is on the market
+  const [a, b] = g.models;
+  g = {
+    ...g,
+    models: g.models.map((m) =>
+      m.id === b.id ? { ...m, name: "Debug Mind A", released: true, serving: 30_000, features: ["chat", "api", "agents", "tools"] } : m.id === a.id ? { ...m, name: "Debug Mind B" } : m,
+    ),
+  };
+  return note(g, "jumped to the AGI phase: June 2027, a full campus, 120,000 GPUs, $60B and two AGIs.");
+}
+
+function addDaysIso(iso: string, days: number): string {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }

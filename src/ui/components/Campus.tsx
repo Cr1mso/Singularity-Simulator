@@ -37,6 +37,10 @@ const HEIGHT: Record<ArtType, number> = {
   law_office: 44,
   server_farm: 22,
   office: 84,
+  bio_lab: 48,
+  physics_lab: 58,
+  robotics_lab: 44,
+  chip_foundry: 38,
 };
 
 function p(x: number, y: number, z = 0): [number, number] {

@@ -14,10 +14,10 @@ export interface DifficultyDef {
 }
 
 export const DIFFICULTIES: DifficultyDef[] = [
-  { id: "easy", name: "Easy", from: "2027-09-01", to: "2027-12-31", ascendDays: 900, description: "The leading lab reaches AGI late in 2027, and takes about two and a half years to ascend." },
-  { id: "medium", name: "Medium", from: "2027-05-01", to: "2027-08-31", ascendDays: 540, description: "The leading lab reaches AGI in mid-2027, and takes about eighteen months to ascend." },
-  { id: "hard", name: "Hard", from: "2027-01-01", to: "2027-04-30", ascendDays: 365, description: "The leading lab reaches AGI early in 2027, and ascends a year later." },
-  { id: "extreme", name: "Extreme", from: "2026-09-01", to: "2026-12-31", ascendDays: 240, description: "The leading lab reaches AGI in late 2026, and ascends eight months later.", locked: true },
+  { id: "easy", name: "Easy", from: "2027-09-01", to: "2027-12-31", ascendDays: 1100, description: "The leading lab reaches AGI late in 2027, and takes about three years to ascend." },
+  { id: "medium", name: "Medium", from: "2027-05-01", to: "2027-08-31", ascendDays: 900, description: "The leading lab reaches AGI in mid-2027, and takes about two and a half years to ascend." },
+  { id: "hard", name: "Hard", from: "2027-01-01", to: "2027-04-30", ascendDays: 640, description: "The leading lab reaches AGI early in 2027, and takes about twenty months to ascend." },
+  { id: "extreme", name: "Extreme", from: "2026-09-01", to: "2026-12-31", ascendDays: 450, description: "The leading lab reaches AGI in late 2026, and ascends about fifteen months later.", locked: true },
 ];
 
 export const DIFFICULTY_BY_ID = Object.fromEntries(DIFFICULTIES.map((d) => [d.id, d])) as Record<DifficultyId, DifficultyDef>;
@@ -46,8 +46,8 @@ export function fromIq(iq: number): number {
 export const SUPERINTELLIGENCE = RAW_AT_SI;
 /** Raw capability needed to ascend (intelligence 1,000,000). */
 export const ASCENSION = fromIq(ASCEND_IQ);
-/** Days your own superintelligence takes to improve itself to ascension, working on ML research. */
-export const ASCEND_DAYS = 540;
+/** Days a model in recursive self-improvement takes to go from 150 to 1,000,000 at full speed (about two and a half years). */
+export const ASCEND_DAYS = 900;
 
 /** Headlines as the leading lab gets closer, by share of the way from the end of real history to superintelligence. {lab} is its name. */
 export const RACE_MILESTONES: { at: number; text: string }[] = [

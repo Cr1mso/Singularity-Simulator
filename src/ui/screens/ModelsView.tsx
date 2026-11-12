@@ -418,9 +418,8 @@ function ResearchUse({ game, update }: Props) {
             })}
           </ul>
           <p className="muted small">{flops(free)} free. Power for this compute is billed monthly.</p>
-          {ascend !== null && <span className="small good">Improving itself: ascends in about {ascend.toLocaleString()} days at this rate</span>}
+          {ascend !== null && <span className="small good">A model in self-improvement ascends in about {ascend.toLocaleString()} days at this rate</span>}
           {on.score >= SUPERINTELLIGENCE && !game.algorithms.includes("rsi") && <span className="small warn">Learn Recursive self-improvement in Machine learning to let it improve itself.</span>}
-          {game.algorithms.includes("rsi") && game.aiSplit.ml <= 0 && <span className="small warn">Give it compute on ML research to let it improve itself.</span>}
         </>
       )}
     </section>

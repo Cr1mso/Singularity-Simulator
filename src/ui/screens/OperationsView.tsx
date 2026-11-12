@@ -1,5 +1,7 @@
 import type React from "react";
 import { TalentSlot } from "../components/TalentSlot";
+import { Action, Meter } from "../components/OpAction";
+import { AgiSection, agiOpen } from "./AgiSection";
 import { ApprovalStat } from "../components/PublicRecord";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
@@ -125,7 +127,7 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
   ["campus-card", "Your old campus card", campusCardOpen],
   ["university-case", "University investigation", investigationActive],
   ["gov-case", "Federal case", (g) => !!g.govCase],
-  ["superintelligence", "AGI", (g) => !!siModel(g)],
+  ["superintelligence", "AGI", agiOpen],
   ["ai-models", "AI models", () => true],
   ["data", "Data", () => true],
   ["company", "Found a company", (g) => !INVESTORS_ON && !g.incorporated],
@@ -164,7 +166,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       {campusCardOpen(game) && <CampusCard game={game} update={update} />}
       {investigationActive(game) && <UniversityCase game={game} update={update} />}
       {game.govCase && <GovCaseSection game={game} update={update} />}
-      {siModel(game) && <SuperintelligenceSection game={game} update={update} />}
+      {agiOpen(game) && <AgiSection game={game} update={update} />}
 
       <section className="side-card" id="ai-models">
         <h3>AI models</h3>
@@ -306,17 +308,6 @@ function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "update">
   );
 }
 
-function Action({ id, why, onClick, label, children }: { id: string; why: string | null; onClick: () => void; label: string; children?: React.ReactNode }) {
-  return (
-    <div className="op-action">
-      <button id={id} className="hq-btn" disabled={!!why} title={why ?? undefined} onClick={onClick}>
-        {label}
-      </button>
-      {children && <span className="muted small">{children}</span>}
-      {why && <span className="why small">{why}</span>}
-    </div>
-  );
-}
 
 /** Until New Year, your card still opens the university's GPU lab and server room. It goes once you've taken everything. */
 function CampusCard({ game, update }: Pick<Props, "game" | "update">) {
@@ -341,13 +332,6 @@ function CampusCard({ game, update }: Pick<Props, "game" | "update">) {
   );
 }
 
-function Meter({ value, max = 100, danger }: { value: number; max?: number; danger?: boolean }) {
-  return (
-    <div className={`progress${danger ? " danger" : ""}`}>
-      <div style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />
-    </div>
-  );
-}
 
 /** The university looking for whoever took its GPUs, and then the trial. Gone once it's over. */
 function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
@@ -455,31 +439,6 @@ function GovCaseSection({ game, update }: Pick<Props, "game" | "update">) {
   );
 }
 
-/** What your AGI can do for you. New ones open as it gets smarter. */
-function SuperintelligenceSection({ game, update }: Pick<Props, "game" | "update">) {
-  const m = siModel(game)!;
-  const lead = raceLeader(game).name;
-  const ops = SI_OPS.filter((o) => siOpVisible(game, o.id));
-  return (
-    <section className="side-card si-card" id="superintelligence">
-      <h3>AGI</h3>
-      <p className="small">
-        {m.name}, at intelligence <strong>{iqText(m.score)}</strong>, can do things no person can. Some are risky: the smarter it is, the less likely it's caught.
-        {game.immortality >= 2 ? " It has already made death optional." : ""}
-      </p>
-      <div className="op-row">
-        {ops.map((o) => {
-          const risk = siCaughtChance(game, o.id);
-          return (
-            <Action key={o.id} id={`si-${o.id}`} why={whyNotSiOp(game, o.id)} onClick={() => update((g) => siOp(g, o.id))} label={o.name.replace("{lead}", lead)}>
-              {o.description} {risk > 0 ? `${Math.round(risk * 100)}% chance it's traced to you.` : ""} {siOpIq(game, o.id) > 150 ? `Needs intelligence ${siOpIq(game, o.id).toLocaleString("en-US")}.` : ""}
-            </Action>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
 
 /** Everything you can do to one rival lab: targeted recon, offers to its talent, a tip-off, sabotage, lawsuits and an agent. */
 function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" | "update"> & { rivalId: string; onClose: () => void }) {

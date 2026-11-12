@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BUILDINGS, BUILDING_ORDER, CAMPUS_CITIES, CAMPUS_SIZES, isHq, MAX_PLOTS, MAX_TIER, RACK_SLOTS, TIERED, TIER_NAMES, tierCost, type CampusSize } from "../../content/buildings";
+import { BUILDINGS, BUILDING_ORDER, FRONTIER_LABS, CAMPUS_CITIES, CAMPUS_SIZES, isHq, MAX_PLOTS, MAX_TIER, RACK_SLOTS, TIERED, TIER_NAMES, tierCost, type CampusSize } from "../../content/buildings";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { TASK_BY_ID, TASKS } from "../../content/tasks";
@@ -66,6 +66,7 @@ import {
   whyNotPlot,
   whyNotUpgradeBuilding,
   whyNotUpgradeFarm,
+  hasUnlock,
 } from "../../engine/game";
 import { Campus, type PlotState } from "../components/Campus";
 import { Executives, Leads } from "../components/Executives";
@@ -74,7 +75,7 @@ import { SideCards } from "../components/SideCards";
 
 type OutputKey = Parameters<typeof outputBreakdown>[1];
 /** Every skill, in the order the Skills screen shows them; the Output card lists the ones you can see. */
-const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon"];
+const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon", "science"];
 import { flops, money } from "../format";
 
 interface Props {
@@ -374,7 +375,7 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
         <h3>Build here</h3>
         {hqBuilding(game).type !== "hq" && <p className="why small">Move into a real headquarters before you build a campus.</p>}
         <ul className="build-options">
-          {BUILDING_ORDER.map((type) => {
+          {BUILDING_ORDER.filter((type) => !FRONTIER_LABS.includes(type) || hasUnlock(game, `build:${type}`)).map((type) => {
             const def = BUILDINGS[type];
             const why = whyNotBuild(game, type, plot, campus);
             return (

@@ -153,7 +153,7 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 |---|---|---|---|
 | AI research agents | 52,000 | Machine learning points ×3 | faster research |
 | Continual learning | 140,000 | Post-train a model with it and it keeps learning on the job: a little smarter every day it serves users or does research. |  |
-| Recursive self-improvement | 350,000 | A model doing ML research rewrites itself, and each version is better at rewriting the next. Growth turns exponential, fastest past intelligence 150. This is how a model reaches 1,000,000. |  |
+| Recursive self-improvement | 350,000 | Models in recursive self-improvement (Operations, AGI) grow 50% faster. |  |
 | Automated AI research | 920,000 | Machine learning points ×10; chance a model comes out misaligned ×1.2 (riskier) | faster research, risk |
 
 **Beyond people**
@@ -511,3 +511,17 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 | Dirty tricks | 440 | sabotage ×1 (any lets you sabotage) | rivals |
 | Supply-chain attacks | 7,700 | sabotage ×1.8 (any lets you sabotage) | rivals |
 | Disinformation | 3,000 | sabotage ×0.5 (any lets you sabotage) | rivals |
+
+
+## Frontier labs (Company expansion) and Science
+
+The Frontier labs branch in Company expansion opens once you own a model at intelligence 150. Automated laboratories (100,000) leads to four skills (150,000 each) that let you build a Biology Laboratory, Physics Laboratory, Robotics Laboratory and Chip Foundry. Any finished lab opens the Science skill. Science points come only from your AI (aptitude 1.2) and from the labs (`LAB_SCIENCE` effort each, scaled by your smartest model's intelligence / 150). Science skills cost `SCIENCE_COST_MULT` (10) times a skill of the same year. Each tree opens with its building.
+
+| Tree | Skills (year) | What they do |
+| --- | --- | --- |
+| Physics | Room-temperature superconductors (2028), Fusion power (2029), Quantum computing (2030) | training needs a third less compute; costs ×0.85; self-improvement ×1.3 |
+| Nanotechnology | Molecular manufacturing (2031, needs superconductors), Nanotechnology (2033), Self-replicating assemblers (2041) | construction ×2 speed; assemblers open grey goo (ecophagy) |
+| Robotics | Dexterous hands (2028), General-purpose humanoids (2029), Lights-out factories (2030), Robot army (2031) | costs ×0.9; construction ×1.5; robot factories and robot wars |
+| Chip design | Custom AI accelerators (2028), 3D chip stacking (2029), Photonic chips (2031), Neuromorphic chips (2033) | each: new GPUs one Envy chip faster (`chipDesign`), self-improvement +25% |
+| Biology | Protein design (2028), Connectomics (2030), Mind uploading (2032) | approval settles 3 higher; uploading means losing your lab isn't the end |
+| Pathogens | Engineered pathogens (2029), Rapid vaccines (2029) | design a virus; a vaccine and vaccinating your people |

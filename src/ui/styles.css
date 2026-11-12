@@ -1137,3 +1137,9 @@ html[data-skin="contrast"] {
   position: absolute; top: -2px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
   background: var(--bad); color: #fff; font: 600 11px/18px var(--f-body); text-align: center;
 }
+
+/* AGI section: one card per AGI in self-improvement */
+.agi-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 12px; margin: 8px 0 4px; }
+.agi-model { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 8px; }
+.agi-model-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.agi-model .btn-row { align-items: center; gap: 6px; }

@@ -38,6 +38,7 @@ import {
   tierDays,
   type BuildingType,
   type CampusSize,
+  FRONTIER_LABS,
 } from "../content/buildings";
 import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
 import { abilitiesOf, ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk } from "../content/elites";
@@ -85,6 +86,7 @@ import {
   type DifficultyId,
 } from "../content/difficulty";
 import { STARTS, type StartCondition } from "../content/starts";
+import { agiDay, emptyBio, rsiGpus, rsiRate, type AlignJob, type BioState, type Rogue, type RsiSlot, type War } from "./agi";
 import { TASK_BY_ID, TASKS, type TaskId } from "../content/tasks";
 
 export interface Building {
@@ -147,6 +149,7 @@ export interface Model {
   rounds: number; // extra rounds of post-training after its first (each adds less)
   quantized: boolean; // stored in fewer bits: serves twice the users per GPU
   users: number; // people using it now; they trickle in towards its share of the market
+  alignedAt?: number; // raw capability when an AGI was last aligned (agi.ts); its alignment holds a little past it
 }
 
 /** Post-training: the methods to use, and how much to lean towards capability (1) or safety (0). */
@@ -553,7 +556,7 @@ export function casePressure(state: GameState): number {
 }
 
 /** Something harmful happened: it adds to the government's case if there is one, or to scrutiny if not. */
-function harm(state: GameState, amount: number, why?: string): Partial<GameState> {
+export function harm(state: GameState, amount: number, why?: string): Partial<GameState> {
   const n = Math.round(amount * algoProduct(state, "caseShield") * lawShield(state) * 10) / 10;
   if (n <= 0) return {};
   if (!state.govCase) {
@@ -567,7 +570,7 @@ function harm(state: GameState, amount: number, why?: string): Partial<GameState
 function govDay(state: GameState, next: GameState, date: string): void {
   const c = next.govCase;
   if (!c) {
-    if (!date.endsWith("-01")) return;
+    if (!date.endsWith("-01") || next.govFallen) return;
     let roll: number, pick: number, a: number, p: number;
     [roll, next.seed] = rand(next.seed);
     [pick, next.seed] = rand(next.seed);
@@ -814,7 +817,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 39;
+export const SAVE_VERSION = 40;
 
 export type AiField = Field;
 
@@ -905,6 +908,17 @@ export interface GameState {
   bankruptDays: number | null; // days left on the bankruptcy clock once you've first gone below zero; it stops while you're above
   fieldsOpen: Field[]; // skills you've opened beyond the starting ones (they stay open)
   branchesOpen: string[]; // sealed skill branches whose gate you've met (they stay open)
+  // after AGI (agi.ts)
+  rsi: RsiSlot[]; // models in recursive self-improvement, and their GPUs
+  aligning: AlignJob[]; // models being aligned again
+  rogues: Rogue[]; // AIs loose in the world
+  takenLabs: string[]; // rival labs out of the game
+  robots: number;
+  robotFactories: number;
+  war: War | null; // your robots at war
+  govFallen: boolean; // your robots took Washington
+  bio: BioState; // your virus and vaccine
+  goo: { daysLeft: number } | null; // self-replicating assemblers loose
 }
 
 /** The AI race: when Moodol will reach superintelligence. */
@@ -920,7 +934,7 @@ export const BANKRUPT_DAYS = 30;
 
 // ---------- Helpers ----------
 
-function addDays(iso: string, days: number): string {
+export function addDays(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
@@ -986,7 +1000,7 @@ export function restingApproval(state: GameState): number {
 }
 
 /** Deterministic random number in [0, 1); returns the value and the next seed. */
-function rand(seed: number): [number, number] {
+export function rand(seed: number): [number, number] {
   let t = (seed + 0x6d2b79f5) | 0;
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
@@ -1008,7 +1022,7 @@ export function iqText(raw: number): string {
   return iq < 10 ? iq.toFixed(1) : Math.round(iq).toLocaleString("en-US");
 }
 
-function addNews(state: GameState, text: string): NewsItem[] {
+export function addNews(state: GameState, text: string): NewsItem[] {
   return [{ date: state.date, text }, ...state.news].slice(0, 30);
 }
 
@@ -1030,7 +1044,7 @@ function initialXp(eliteId: string): Partial<Record<Aspect, number>> {
 }
 
 export function visibleRivals(state: GameState): Rival[] {
-  return RIVALS.filter((r) => rivalAppeared(state, r, state.date));
+  return RIVALS.filter((r) => rivalAppeared(state, r, state.date) && !(state.takenLabs ?? []).includes(r.id));
 }
 
 function rivalAppeared(state: GameState, r: Rival, date: string): boolean {
@@ -1068,8 +1082,6 @@ export function raceProgress(state: GameState, date = state.date): number {
   return raceTime(state, date);
 }
 
-// Raw capability grows this much per day once your own superintelligence improves itself (about 18 months to ascension).
-const SELF_IMPROVE_RATE = Math.log(ASCENSION / SUPERINTELLIGENCE) / ASCEND_DAYS;
 
 /** Days between a rival's releases after real history. */
 const RELEASE_GAP = 120;
@@ -1198,7 +1210,7 @@ export function createGame(
     revenueToday: 0,
     data: start.data ?? 5,
     xp: mapTasks(() => 0),
-    points: { ml: 0, alignment: 0, data: 0, security: 0, marketing: 0, buildings: 0, law: 0, finance: 0, recon: 0 },
+    points: { ml: 0, alignment: 0, data: 0, security: 0, marketing: 0, buildings: 0, law: 0, finance: 0, recon: 0, science: 0 },
     land,
     buildings,
     nextBuildingId: homes.nextBuildingId,
@@ -1252,6 +1264,16 @@ export function createGame(
     objectivesDone: [],
     race: { difficulty, siDate, milestones: 0, lead },
     gameOver: null,
+    rsi: [],
+    aligning: [],
+    rogues: [],
+    takenLabs: [],
+    robots: 0,
+    robotFactories: 0,
+    war: null,
+    govFallen: false,
+    bio: emptyBio(),
+    goo: null,
     poachReady: {},
     agents: [],
     moles: [],
@@ -1935,10 +1957,10 @@ export function aiSkill(m: Model): number {
 }
 
 /** The skills your own model can work on: all of them. */
-export const AI_FIELDS: AiField[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon"];
+export const AI_FIELDS: AiField[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon", "science"];
 
 /** How good an AI is at each skill, next to ML research. It's best at things done on a computer. */
-export const AI_APTITUDE: Record<AiField, number> = { ml: 1, alignment: 0.6, data: 1.2, security: 0.9, marketing: 0.8, buildings: 0.3, law: 1, finance: 1.1, recon: 0.5 };
+export const AI_APTITUDE: Record<AiField, number> = { ml: 1, alignment: 0.6, data: 1.2, security: 0.9, marketing: 0.8, buildings: 0.3, law: 1, finance: 1.1, recon: 0.5, science: 1.2 };
 
 /** The work each skill also counts as, where there is some. */
 export const FIELD_TASK: Partial<Record<Field, TaskId>> = { ml: "ml", alignment: "alignment", data: "data", security: "security", marketing: "pr", finance: "fundraising", law: "law", recon: "recon" };
@@ -1954,6 +1976,7 @@ export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
   law: { law: 1, fundraising: 0.2, pr: 0.1 },
   finance: { fundraising: 1 },
   recon: { recon: 1, security: 0.2, recruiting: 0.3 },
+  science: {}, // only your AI and your frontier labs (labScience)
 };
 
 // ---------- Which skills you can see ----------
@@ -1973,7 +1996,17 @@ export const FIELD_UNLOCK: Partial<Record<Field, { text: string; open: (s: GameS
   law: { text: "Hire a lawyer to open Law.", open: (s) => hasWorker(s, "law") },
   finance: { text: "Hire a financial manager to open Finance.", open: (s) => hasWorker(s, "fundraising") },
   recon: { text: "Hire a secret operator to open Reconnaissance and spying.", open: (s) => hasWorker(s, "recon") },
+  science: { text: "Build a frontier lab (biology, physics, robotics or a chip foundry) to open Science.", open: (s) => s.buildings.some((b) => FRONTIER_LABS.includes(b.type) && b.daysLeft === 0) },
 };
+
+/** Science effort your frontier labs add a day: each finished lab, scaled by your smartest model. */
+export function labScience(state: GameState): number {
+  const labs = state.buildings.filter((b) => FRONTIER_LABS.includes(b.type) && b.daysLeft === 0).length;
+  const best = bestModel(state);
+  return labs * LAB_SCIENCE * (best ? Math.max(1, toIq(best.score) / 150) : 1);
+}
+/** Science effort a day from one frontier lab, with a model at intelligence 150. */
+export const LAB_SCIENCE = 2_000_000;
 
 /** Can you see this skill yet? */
 export function fieldOpen(state: GameState, field: Field): boolean {
@@ -1986,7 +2019,7 @@ export function recruitingOpen(state: GameState): boolean {
 }
 
 function emptySplit(): Record<AiField, number> {
-  return { ml: 0, alignment: 0, data: 0, security: 0, marketing: 0, buildings: 0, law: 0, finance: 0, recon: 0 };
+  return { ml: 0, alignment: 0, data: 0, security: 0, marketing: 0, buildings: 0, law: 0, finance: 0, recon: 0, science: 0 };
 }
 
 /** Copies of your AI researcher running, on one field or all of them. */
@@ -2197,6 +2230,7 @@ export function buyLand(state: GameState): GameState {
 
 export function whyNotBuild(state: GameState, type: BuildingType, plot: number, campus = 0): string | null {
   if (isHq(type)) return "You already have a headquarters.";
+  if (FRONTIER_LABS.includes(type) && !hasUnlock(state, `build:${type}`)) return `Needs ${BUILDINGS[type].name.replace("Laboratory", "Laboratories").replace("Foundry", "Foundries")} from the Company expansion skill.`;
   if (hqBuilding(state).type !== "hq") return "Move into a real headquarters before you build a campus.";
   const why = whyNotPlot(state, campus, plot);
   if (why) return why;
@@ -2477,7 +2511,7 @@ export function pointsPerDay(state: GameState, e = effort(state, false)): Record
   const out = emptySplit();
   for (const f of AI_FIELDS) {
     const people = Object.entries(FIELD_SOURCES[f]).reduce((n, [t, w]) => n + e[t as TaskId] * (w ?? 0), 0);
-    out[f] = (people + aiEffort(state, f)) * POINTS_PER_EFFORT * mult(f);
+    out[f] = (people + aiEffort(state, f) + (f === "science" ? labScience(state) : 0)) * POINTS_PER_EFFORT * mult(f);
   }
   return out;
 }
@@ -2595,7 +2629,9 @@ export function describeAlgorithm(a: Algorithm): string {
   if (a.valuationMult) parts.push(`investor offers ${Math.round((a.valuationMult - 1) * 100)}% higher`);
   if (a.costMult) parts.push(`monthly costs ${Math.round((1 - a.costMult) * 100)}% lower`);
   if (a.bribeShield) parts.push(`a refused bribe hurts ${Math.round((1 - a.bribeShield) * 100)}% less`);
-  if (a.unlock?.startsWith("op:")) parts.push(`lets your Marketing Center run ${OP_UNLOCK_TEXT[a.unlock] ?? "a new operation"}`);
+  if (a.unlock && AGI_UNLOCK_TEXT[a.unlock]) parts.push(AGI_UNLOCK_TEXT[a.unlock]);
+  else if (a.unlock?.startsWith("op:")) parts.push(`lets your Marketing Center run ${OP_UNLOCK_TEXT[a.unlock] ?? "a new operation"}`);
+  if (a.unlock?.startsWith("build:")) parts.push(`lets you build ${BUILDINGS[a.unlock.slice(6) as BuildingType]?.name ?? "a new building"}s`);
   if (a.approvalBase) parts.push(`approval settles ${a.approvalBase} points higher`);
   if (a.smearPower) parts.push(`smear campaigns hit ${Math.round(a.smearPower * 100)}% harder`);
   if (a.smearStealth) parts.push(`smear campaigns ${Math.round(a.smearStealth * 100)} points less likely to be traced to you`);
@@ -3004,6 +3040,14 @@ function readyText(state: GameState, key: string): string | null {
 // seekers and investors treat you. Campaigns are attempts: how well each one lands is rolled when it starts.
 
 export type MarketingOp = "hype" | "image" | "ad" | "smear" | "fund" | "recruit";
+
+/** What science skills open, in Operations → AGI. */
+export const AGI_UNLOCK_TEXT: Record<string, string> = {
+  "op:robots": "robot factories and robot wars, in Operations",
+  "op:virus": "designing a virus and sending it to a rival lab, in Operations",
+  "op:vaccine": "a vaccine for your virus, in Operations",
+  "op:ecophagy": "releasing grey goo, in Operations",
+};
 
 export const OP_UNLOCK_TEXT: Record<string, string> = {
   "op:hype": "hype campaigns",
@@ -3816,7 +3860,7 @@ export function bestRivalScore(state: GameState): number {
 /** GPUs not busy serving users or running the current training run. */
 export function freeGpus(state: GameState): number {
   const serving = state.models.reduce((n, m) => n + m.serving, 0);
-  return state.gpus - serving - state.researchGpus - (state.training ? state.training.plan.gpus : 0);
+  return state.gpus - serving - state.researchGpus - (state.training ? state.training.plan.gpus : 0) - rsiGpus(state);
 }
 
 // Demand is counted in users. Each user brings in money every day; each GPU can serve a number of users
@@ -4189,7 +4233,7 @@ function acceptOfferNow(state: GameState): GameState {
   };
 }
 
-function fmtMoney(n: number): string {
+export function fmtMoney(n: number): string {
   if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
   if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
   return `$${Math.round(n / 1e3)}K`;
@@ -4283,7 +4327,7 @@ export function startIpo(state: GameState): GameState {
 // Once you own a superintelligence, it opens new operations. The smarter it is, the more it can do
 // and the less likely it is to be caught. The last ones take a mind far beyond anything else.
 
-export type SiOp = "sabotage" | "infiltrate" | "manipulate" | "science" | "math" | "chips" | "consciousness" | "uploading";
+export type SiOp = "sabotage" | "infiltrate" | "manipulate" | "science" | "math" | "brief";
 
 export interface SiOpDef {
   id: SiOp;
@@ -4291,19 +4335,21 @@ export interface SiOpDef {
   minIq: number;
   cooldown: number; // days
   risk: number; // chance of getting caught at intelligence 150; smarter is safer
+  aligned?: boolean; // true: only an aligned AGI will do it; false: only one that isn't; unset: either
   description: string;
 }
 
 export const SI_OPS: SiOpDef[] = [
   { id: "science", name: "Solve open scientific problems", minIq: 150, cooldown: 60, risk: 0, description: "New materials, drugs and fusion designs. You license the patents." },
   { id: "math", name: "Prove famous theorems", minIq: 150, cooldown: 60, risk: 0, description: "Problems mathematicians have worked on for centuries. Hype, and skill points in everything." },
-  { id: "manipulate", name: "Run a manipulation campaign", minIq: 150, cooldown: 45, risk: 0.3, description: "Millions of fake voices online, all saying nice things about you. Approval and hype rise." },
-  { id: "infiltrate", name: "Infiltrate the government", minIq: 200, cooldown: 60, risk: 0.35, description: "Into the agencies watching you. Scrutiny falls, and so does any case against you." },
-  { id: "sabotage", name: "Sabotage {lead}", minIq: 200, cooldown: 60, risk: 0.3, description: "Quietly corrupt the leading lab's code and data. Their AGI comes later." },
-  { id: "chips", name: "Design its own chips", minIq: 1_000, cooldown: 90, risk: 0, description: "Chips faster than anything Envy makes, built in your own fab. New GPUs you install are faster." },
-  { id: "consciousness", name: "Discover how consciousness works", minIq: 100_000, cooldown: 0, risk: 0, description: "What a mind is, and how it lives in a brain. The step before immortality." },
-  { id: "uploading", name: "Engineer brain uploading", minIq: 500_000, cooldown: 0, risk: 0, description: "Copy a living mind into a machine, intact. Nobody would ever have to die." },
+  { id: "brief", name: "Brief the government", minIq: 150, cooldown: 60, risk: 0, aligned: true, description: "Your AGI walks regulators through everything it does, honestly. Scrutiny falls and approval rises a little." },
+  { id: "manipulate", name: "Run a manipulation campaign", minIq: 150, cooldown: 45, risk: 0.3, aligned: false, description: "Millions of fake voices online, all saying nice things about you. Approval and hype rise." },
+  { id: "infiltrate", name: "Infiltrate the government", minIq: 200, cooldown: 60, risk: 0.35, aligned: false, description: "Into the agencies watching you. Scrutiny falls, and so does any case against you." },
+  { id: "sabotage", name: "Sabotage {lead}", minIq: 200, cooldown: 60, risk: 0.3, aligned: false, description: "Quietly corrupt the leading lab's code and data. Their AGI comes later." },
 ];
+
+/** An AGI this aligned (as far as you can tell) only does honest work; below it, it'll do the dirty jobs too. */
+export const SI_ALIGNED = 70;
 
 export const SI_OP_BY_ID = Object.fromEntries(SI_OPS.map((o) => [o.id, o])) as Record<SiOp, SiOpDef>;
 
@@ -4318,7 +4364,8 @@ export function siModel(state: GameState): Model | null {
 
 /** Intelligence a superintelligence needs for an operation, right now. */
 export function siOpIq(state: GameState, op: SiOp): number {
-  return op === "chips" ? CHIP_DESIGN_IQ[Math.min(state.chipDesign, CHIP_DESIGN_IQ.length - 1)] : SI_OP_BY_ID[op].minIq;
+  void state;
+  return SI_OP_BY_ID[op].minIq;
 }
 
 /** Chance an operation is traced back to you. */
@@ -4330,11 +4377,10 @@ export function siCaughtChance(state: GameState, op: SiOp): number {
 
 /** Should the operation show up at all: you have a superintelligence, and it isn't done for good. */
 export function siOpVisible(state: GameState, op: SiOp): boolean {
-  if (!siModel(state)) return false;
-  if (op === "chips") return state.chipDesign < CHIP_DESIGN_IQ.length;
-  if (op === "consciousness") return state.immortality < 1;
-  if (op === "uploading") return state.immortality < 2;
-  return true;
+  const m = siModel(state);
+  if (!m) return false;
+  const want = SI_OP_BY_ID[op].aligned;
+  return want === undefined || want === m.facade >= SI_ALIGNED;
 }
 
 export function whyNotSiOp(state: GameState, op: SiOp): string | null {
@@ -4343,7 +4389,6 @@ export function whyNotSiOp(state: GameState, op: SiOp): string | null {
   if (!siOpVisible(state, op)) return "It's done.";
   const need = siOpIq(state, op);
   if (toIq(m.score) < need) return `Needs a model at intelligence ${need.toLocaleString("en-US")}. ${m.name} is at ${iqText(m.score)}.`;
-  if (op === "uploading" && state.immortality < 1) return "Work out how consciousness works first.";
   if (op === "sabotage" && state.date >= ascendDate(state)) return "Too late.";
   return readyText(state, `si:${op}`);
 }
@@ -4385,32 +4430,8 @@ export function siOp(state: GameState, op: SiOp): GameState {
       const days = Math.min(30, Math.round(10 + iq / 200));
       return { ...base, race: { ...state.race, siDate: addDays(state.race.siDate, days) }, news: say(`${m.name} slipped poisoned code into ${lead}'s training runs. They've lost about ${days} days.`) };
     }
-    case "chips": {
-      const chipDesign = state.chipDesign + 1;
-      return {
-        ...base,
-        chipDesign,
-        chipsLeft: state.chipsLeft + 1_000_000,
-        news: say(`${m.name} designed a chip ${chipDesign + 1} times as fast as Envy's, and your fab is making them. Every GPU you install from now on is ${chipDesign + 1}× faster.`),
-      };
-    }
-    case "consciousness":
-      return {
-        ...base,
-        immortality: 1,
-        hype: Math.min(100, state.hype + 20),
-        popups: [...state.popups, { kind: "paper", paper: PAPERS[0], title: `${m.name} explains consciousness`, deck: "The mind, it turns out, is a pattern. Patterns can be copied.", text: `${m.name} has worked out how consciousness arises in the brain.` }],
-        news: say(`${m.name} has worked out how consciousness arises in the brain. Uploading a mind is now an engineering problem.`),
-      };
-    case "uploading":
-      return {
-        ...base,
-        immortality: 2,
-        hype: 100,
-        approval: Math.max(state.approval, 90),
-        popups: [...state.popups, { kind: "paper", paper: PAPERS[1 % PAPERS.length], title: "The end of death", deck: `${state.companyName} uploads its first human mind. She says she feels fine.`, text: `${m.name} engineered brain uploading. Death is optional.` }],
-        news: say(`${m.name} engineered brain uploading. The first volunteer woke up inside the machine and asked for coffee. Death is optional now.`),
-      };
+    case "brief":
+      return { ...base, scrutiny: Math.max(0, state.scrutiny - 15), approval: moveApproval(state.approval, 5), news: say(`${m.name} spent a week answering regulators' questions, honestly. Scrutiny −15.`) };
   }
 }
 
@@ -4745,29 +4766,23 @@ export function securityDefense(state: GameState): number {
   return Math.min(0.95, 1 - (1 - team) * (1 - Math.min(0.8, algoSum(state, "defense"))));
 }
 
-/** How fast your superintelligence improves itself per day (raw capability), from the effort it puts into ML research. */
-export function selfImproveRate(state: GameState, m = state.models.find((x) => x.id === state.deployedModelId)): number {
-  const base = SELF_IMPROVE_RATE * Math.min(2.5, Math.sqrt(effort(state).ml / 60));
-  // below superintelligence it improves itself, but slowly; past it, growth is exponential
-  return m && m.score < SUPERINTELLIGENCE ? base * 0.15 * (m.score / SUPERINTELLIGENCE) : base;
-}
-
-/** Your model on ML research rewrites itself, once you know Recursive self-improvement. */
-export function canSelfImprove(state: GameState): boolean {
-  return state.algorithms.includes("rsi") && aiOnMl(state) && state.models.some((m) => m.id === state.deployedModelId);
-}
-
-/** Days until your AI employee ascends at today's rate, or null if it isn't improving itself. */
+/** Days until your fastest self-improving model ascends at today's rate, or null if none is improving itself. */
 export function daysToAscend(state: GameState): number | null {
-  const ai = state.models.find((m) => m.id === state.deployedModelId);
-  if (!ai || !canSelfImprove(state)) return null;
-  const r = selfImproveRate(state);
-  return r > 0 ? Math.ceil(Math.log(ASCENSION / ai.score) / Math.log(1 + r)) : null;
+  let best: number | null = null;
+  for (const slot of state.rsi ?? []) {
+    const m = state.models.find((x) => x.id === slot.modelId);
+    if (!m) continue;
+    const r = rsiRate(state, slot);
+    const d = r > 0 ? Math.ceil(Math.log(ASCENSION / m.score) / Math.log(1 + r)) : null;
+    if (d !== null && (best === null || d < best)) best = d;
+  }
+  return best;
 }
+
 
 function sabotage(state: GameState, roll: number): Partial<GameState> {
   const who = raceLeader(state).name;
-  const ai = state.models.find((m) => m.id === state.deployedModelId && m.score >= SUPERINTELLIGENCE);
+  const ai = state.models.find((m) => (state.rsi ?? []).some((x) => x.modelId === m.id) && m.score >= SUPERINTELLIGENCE);
   if (roll < 0.25 && ai) {
     const score = Math.max(SUPERINTELLIGENCE, ai.score / 4);
     return {
@@ -5100,7 +5115,7 @@ export function tick(state: GameState): GameState {
       const what = old ? `Post-training finished: ${model.name} now has intelligence ${iqText(model.score)}.` : `Training finished: ${model.name} is a base model with intelligence ${iqText(model.score)}. Post-train it before you release it.`;
       next.news = addNews(
         next,
-        model.score >= SUPERINTELLIGENCE ? `${model.name} is an AGI, at intelligence ${iqText(model.score)}. With Recursive self-improvement, put it to work on ML research and it will improve itself.` : what,
+        model.score >= SUPERINTELLIGENCE ? `${model.name} is an AGI, at intelligence ${iqText(model.score)}. Operations now has an AGI section: recursive self-improvement, alignment and more.` : what,
       );
       }
     }
@@ -5110,22 +5125,9 @@ export function tick(state: GameState): GameState {
   if (next.models.some((m) => m.post.includes("continual")))
     next.models = next.models.map((m) => (m.post.includes("continual") && (m.serving > 0 || m.id === next.deployedModelId) ? { ...m, score: m.score * CONTINUAL_RATE } : m));
 
-  // a superintelligence working on ML research improves itself, and ascends at intelligence 1,000,000
-  const ai = next.models.find((m) => m.id === next.deployedModelId);
-  if (ai && canSelfImprove(next)) {
-    const grown = ai.score * (1 + selfImproveRate(next));
-    next.models = next.models.map((m) => (m.id === ai.id ? { ...m, score: grown } : m));
-    for (const mark of [1_000, 10_000, 100_000])
-      if (toIq(ai.score) < mark && toIq(grown) >= mark) next.news = addNews(next, `${ai.name} has improved itself to intelligence ${mark.toLocaleString("en-US")}.`);
-    if (grown >= ASCENSION) {
-      const text = ai.misaligned
-        ? `${ai.name} reached intelligence 1,000,000, but it was misaligned. It ascended, and it took no one with it.`
-        : `${ai.name} reached intelligence 1,000,000, and it is aligned. ${state.companyName} has ascended, and humanity with it.${state.immortality >= 2 ? " Nobody has to die any more." : ""}`;
-      next.gameOver = { date, text, won: !ai.misaligned };
-      next.news = addNews(next, text);
-      return next;
-    }
-  }
+  // after AGI: self-improvement, alignment, escaped AIs, robots, biology, grey goo
+  agiDay(state, next, date);
+  if (next.gameOver) return next;
 
   // funding rounds close after due diligence; good fundraisers speed it up
   if (state.raising) {
@@ -5504,7 +5506,7 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: bo
     : { id: "seriesB", text: "Raise $10M from investors", hint: "Fundraising events sell 3% of the company at what hype and approval say it's worth.", reward: { gpus: 256 }, done: (s) => totalRaised(s) >= 10_000_000 },
   { id: "ipo", text: "Go public", hint: "IPO from Investors in Operations once you've ticked every box there.", reward: { hype: 10, calm: 5 }, done: (s) => s.isPublic },
   { id: "intel500", text: "Train a model as smart as an average person", hint: "Intelligence 100. You'll need serious compute and some rare discoveries.", reward: { cash: 10_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(100)) },
-  { id: "si", text: "Build an AGI", hint: "Train a model with intelligence 150. Then put it to work on ML research and it will improve itself.", reward: { cash: 100_000_000 }, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE) },
+  { id: "si", text: "Build an AGI", hint: "Train a model with intelligence 150. Then put it into recursive self-improvement, in Operations.", reward: { cash: 100_000_000 }, done: (s) => s.models.some((m) => m.score >= SUPERINTELLIGENCE) },
   { id: "win", text: "Ascend", hint: "Get an aligned AGI to improve itself to intelligence 1,000,000, before a rival lab's AI does.", reward: {}, done: (s) => s.models.some((m) => m.score >= ASCENSION && !m.misaligned) },
 ];
 
