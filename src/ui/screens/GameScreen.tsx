@@ -251,7 +251,6 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
             {toast}
           </div>
         )}
-        {!briefingOpen && <TwiddlePhone game={game} />}
       </div>
 
       <header className="topbar">
@@ -294,6 +293,7 @@ export function GameScreen({ start, initialGame, resumed, onQuit, onRestart, onR
             <dd>{aiShareText(aiUseShare(game))}</dd>
           </div>
         </dl>
+        {!briefingOpen && <TwiddlePhone game={game} />}
         <div className="clock">
           <span className={`clock-date mono ${running ? "" : "is-paused"}`}>{longDate(game.date)}</span>
           <button

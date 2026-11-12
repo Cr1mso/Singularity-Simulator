@@ -134,7 +134,7 @@ export const ELITES: Elite[] = [
     title: "Founder of Bastion, once chief scientist at OpenIntelligence",
     tags: ["Prodigy", "Night owl", "Secretive"],
     stats: { intelligence: 10, loyalty: 3, charisma: 3, creativity: 9, morality: 9 },
-    bio: "The best researcher alive. Built OpenIntelligence's models for Stan Allen, voted to fire him, regretted it within the week, and left to build a superintelligence in private. Quiet, intense, and occasionally alarming. Almost impossible to hire.",
+    bio: "The best researcher alive. Built OpenIntelligence's models for Stan Alan, voted to fire him, regretted it within the week, and left to build a superintelligence in private. Quiet, intense, and occasionally alarming. Almost impossible to hire.",
     salary: 60_000,
     signingBonus: 2_500_000,
     availableFrom: "9999-12-31", // only by poaching him from Bastion

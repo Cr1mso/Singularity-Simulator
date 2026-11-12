@@ -1,7 +1,7 @@
 // Twiddle: the game's social network. People in the AI world post twids, and they turn up on the phone in the
-// corner. Every account is fictional, written in the voice of a real figure: Stan Allen (OpenIntelligence's CEO,
-// lowercase and dreamy), President Duck (all caps and exclamation marks), rooz (cryptic, says he works at
-// OpenIntelligence; really Stan Allen on a second account), Eleazar Yudin (doom), Leon Rusk (memes), Dorian Amsel
+// corner. Every account is fictional, written in the voice of a real figure: Stan Alan (OpenIntelligence's CEO,
+// lowercase, grandiose and unhinged), President Duck (all caps and exclamation marks), rooz (cryptic, says he works at
+// OpenIntelligence; really Stan Alan on a second account), Eleazar Yudin (doom), Leon Rusk (memes), Dorian Amsel
 // (long careful essays), Ivan Sevinchi (rare and earnest), Garth Marken (the skeptic) and the safety researchers who
 // keep leaving OpenIntelligence.
 //
@@ -19,7 +19,7 @@ export interface TwidAuthor {
 }
 
 export const TWID_AUTHORS: TwidAuthor[] = [
-  { id: "stan", name: "Stan Allen", handle: "stanallen", bio: "ceo @OpenIntelligence", color: "#10a37f", verified: true, fame: 40_000 },
+  { id: "stan", name: "Stan Alan", handle: "stanalan", bio: "ceo @OpenIntelligence", color: "#10a37f", verified: true, fame: 40_000 },
   { id: "duck", name: "President Duck", handle: "PresidentDuck", bio: "The President. The BEST President!", color: "#c0392b", verified: true, fame: 120_000 },
   { id: "rooz", name: "rooz", handle: "rooz", bio: "member of technical staff @OpenIntelligence. opinions not my own", color: "#6c7a89", fame: 6_000 },
   { id: "eleazar", name: "Eleazar Yudin", handle: "ESYudin", bio: "Decision theorist. We are not ready. We are not even close.", color: "#7d5a50", verified: true, fame: 9_000 },
@@ -70,7 +70,7 @@ export const DATED_TWIDS: DatedTwid[] = [
   { id: "rooz-2023-back", date: "2023-11-22", author: "rooz", text: "OpenIntelligence is nothing without its people" },
   { id: "garth-2024-wall", date: "2024-01-15", author: "garth", text: "Hallucinations are not solved. Reasoning is not solved. Billions spent, and these systems still can't reliably count the letters in a word." },
   { id: "kovac-2024-quit", date: "2024-04-18", author: "kovac", text: "I quit OpenIntelligence because I lost confidence that it would behave responsibly around the time of AGI. On the way out they asked me to sign away my right to criticize them. I didn't sign." },
-  { id: "stan-2024-voice", date: "2024-05-13", author: "stan", text: "the new voice mode feels like AI from the movies. talking to a computer has never felt this natural. it's still a bit surprising to me that it's real" },
+  { id: "stan-2024-voice", date: "2024-05-13", author: "stan", text: "her" },
   { id: "ivan-2024-leave", date: "2024-05-14", author: "ivan", text: "After almost a decade, I've made the decision to leave OpenIntelligence. Its trajectory has been nothing short of miraculous, and I'm confident it will build AGI that is both safe and beneficial. I'm excited for what comes next: a project that is very personally meaningful to me. I'll share details in due time.", skipIfIvanYours: true },
   { id: "stan-2024-ivan", date: "2024-05-14", author: "stan", text: "Ivan and OpenIntelligence are going to part ways. this is very sad to me. Ivan is easily one of the greatest minds of our generation, a guiding light of our field, and a dear friend.", skipIfIvanYours: true },
   { id: "jonas-2024-quit", date: "2024-05-17", author: "jonas", text: "Yesterday was my last day as head of alignment at OpenIntelligence. I've been disagreeing with leadership about the company's core priorities for quite some time. Building smarter-than-human machines is an inherently dangerous endeavor, and over the past years safety has been losing out to products. We are long overdue in getting incredibly serious about this." },
@@ -83,6 +83,8 @@ export const DATED_TWIDS: DatedTwid[] = [
   { id: "leon-2025-dc", date: "2025-01-22", author: "leon", text: "They don't actually have the money" },
   { id: "stan-2025-dc", date: "2025-01-22", author: "stan", text: "wrong, as you surely know. want to come visit the first site already under way? this is great for the country. i realize what is great for the country isn't always what's optimal for your companies, but in your new role i hope you'll mostly put 🇺🇸 first" },
   { id: "lindqvist-2025-quit", date: "2025-01-27", author: "lindqvist", text: "Some personal news: I left OpenIntelligence in November. Honestly I'm pretty terrified by the pace of AI development these days. When I think about where I'll raise a future family, I ask myself: will humanity even make it to that point?" },
+  { id: "leon-2025-bid", date: "2025-02-10", author: "leon", text: "Time for OpenIntelligence to return to the open-source, safety-focused force for good it once was. We're offering $97.4 billion for it. Will make sure that happens" },
+  { id: "stan-2025-bid", date: "2025-02-10", author: "stan", text: "no thank you but we will buy Twiddle for $9.74 billion if you want" },
   { id: "garth-2025-wall", date: "2025-08-08", author: "garth", text: "OI-5 is an incremental improvement at best. Late, overhyped, and still hallucinating. As I have been saying: scaling has hit a wall." },
   { id: "stan-2025-oi5", date: "2025-08-07", author: "stan", text: "OI-5 is here. it's the smartest model we've ever made, and it feels like talking to an expert in any field, with a phd level of knowledge. it's a significant step on the path to agi" },
 ];
@@ -153,28 +155,33 @@ export interface AmbientTwid {
 }
 
 export const AMBIENT_TWIDS: AmbientTwid[] = [
-  // Stan Allen: lowercase, dreamy, grateful, a lot of lists
-  { id: "s1", author: "stan", text: "the most important thing in the world is to build agi that benefits all of humanity. it's also the most fun" },
-  { id: "s2", author: "stan", text: "a few things i believe:\n1. the cost of intelligence will fall towards zero\n2. this will be the biggest economic shift in history\n3. we should talk about it a lot more than we do" },
-  { id: "s3", author: "stan", text: "grateful for the team. they are the most talented people i've ever worked with and also very nice" },
-  { id: "s4", author: "stan", text: "how to be successful: work very hard on something that matters with people you love. compound. don't stop" },
-  { id: "s5", author: "stan", text: "it's possible that we will have superintelligence in a few thousand days. it may take longer, but i'm confident we'll get there", from: "2023-01-01" },
-  { id: "s6", author: "stan", text: "we are going to need a LOT more compute", from: "2022-06-01" },
-  { id: "s7", author: "stan", text: "i think agi will probably get here sooner than most people expect, and matter much less than most people expect, at first" },
-  { id: "s8", author: "stan", text: "please be patient with us, the gpus are melting", from: "2023-01-01" },
-  { id: "s9", author: "stan", text: "feel the agi", from: "2023-01-01" },
-  { id: "s10", author: "stan", text: "the models are going to get so much better. it's easy to forget how bad they were two years ago", from: "2022-01-01" },
-  { id: "s11", author: "stan", text: "we are past the event horizon; the takeoff has started. it's much less weird than it seemed like it would be", from: "2025-06-01" },
-  { id: "s12", author: "stan", text: "some people at {company} are doing good work. we should all be rooting for each other on safety", needsCompany: true },
-  { id: "s13", author: "stan", text: "naming is hard. we know. we're working on it", from: "2023-06-01" },
-  { id: "s14", author: "stan", text: "excited for the future. not sure i've ever said that more sincerely" },
+  // Stan Alan: lowercase, grandiose, a little unhinged, and never quite saying what he means
+  { id: "s1", author: "stan", text: "near the singularity; unclear which side" , from: "2024-06-01" },
+  { id: "s2", author: "stan", text: "there is no wall", from: "2023-06-01" },
+  { id: "s3", author: "stan", text: "a new version of moore's law that could start soon: the amount of intelligence in the universe doubles every 18 months" },
+  { id: "s4", author: "stan", text: "i expect ai to be capable of superhuman persuasion well before it is superhuman at general intelligence, which may lead to some very strange outcomes" },
+  { id: "s5", author: "stan", text: "we are now confident we know how to build agi as we have traditionally understood it. we are beginning to turn our aim beyond that, to superintelligence in the true sense of the word", from: "2024-12-01" },
+  { id: "s6", author: "stan", text: "Eleazar has IMO done more to accelerate agi than anyone else. certainly he got many of us interested. at some point he may deserve the nobel peace prize for this", from: "2022-12-01" },
+  { id: "s7", author: "stan", text: "please be patient with us, the gpus are melting. our team needs sleep", from: "2023-01-01" },
+  { id: "s8", author: "stan", text: "OIChat is incredibly limited, but good enough at some things to create a misleading impression of greatness. it's a mistake to be relying on it for anything important right now", from: "2022-12-10", to: "2023-03-01" },
+  { id: "s9", author: "stan", text: "someday soon something smarter than the smartest person you know will be running on a device in your pocket, helping you with whatever you want. this is a very remarkable thing" },
+  { id: "s10", author: "stan", text: "the cost to use a given level of ai falls about 10x every 12 months. moore's law changed the world at 2x every 18 months; this is unbelievably stronger", from: "2024-01-01" },
+  { id: "s11", author: "stan", text: "we want to build a factory that can produce a gigawatt of new ai infrastructure every week", from: "2025-01-01" },
+  { id: "s13", author: "stan", text: "i don't think he's a happy person. i feel for him", from: "2024-06-01" },
+  { id: "s14", author: "stan", text: "short timelines and slow takeoff will be a pretty good call i think, but the way people define the start of the takeoff may make it seem otherwise" },
+  { id: "s15", author: "stan", text: "in december we're going to start treating adult users like adults. you know what that means", from: "2025-06-01" },
+  { id: "s16", author: "stan", text: "agi has been achieved internally. (edit: lol obviously just memeing. when agi is achieved it will not be announced with a twid)", from: "2023-06-01" },
+  { id: "s17", author: "stan", text: "this is on me and one of the few times i've been genuinely embarrassed running OpenIntelligence. i did not know this was happening and i should have", from: "2024-01-01" },
+  { id: "s18", author: "stan", text: "it's totally ok to bet against us. it just hasn't been a good bet so far", from: "2023-01-01" },
+  { id: "s19", author: "stan", text: "{company} is cute. we'll see who's still around in five years", needsCompany: true },
+  { id: "s20", author: "stan", text: "superintelligence is going to be the most important thing that has ever happened. also the most fun. also we should probably be a little scared. anyway, shipping friday" },
 
   // President Duck: caps, exclamation marks, nicknames, superlatives
   { id: "d1", author: "duck", text: "America is WINNING on Artificial Intelligence like never before. China is very upset. They thought they would win. NOT GOING TO HAPPEN!" },
   { id: "d2", author: "duck", text: "I know more about AI than the so-called experts. A lot of people are saying it. Very smart people!" },
   { id: "d3", author: "duck", text: "Robots and Computers should be built in the USA, not in China! Big Tariffs coming on anybody who doesn't. Thank you!" },
   { id: "d4", author: "duck", text: "The Fake News Media is saying AI will take your jobs. WRONG! Under my leadership, AI will create MILLIONS of beautiful new jobs. Believe me!" },
-  { id: "d5", author: "duck", text: "Met with Stan Allen today. Very smart guy, nice guy. Says he will build the AI in AMERICA. That's what I like to hear!", from: "2023-01-01" },
+  { id: "d5", author: "duck", text: "Met with Stan Alan today. Very smart guy, nice guy. Says he will build the AI in AMERICA. That's what I like to hear!", from: "2023-01-01" },
   { id: "d6", author: "duck", text: "Leon Rusk is a very rich man, but he doesn't know as much about AI as he thinks. I could tell you stories! Sad!", from: "2023-07-12" },
   { id: "d7", author: "duck", text: "We need MORE POWER PLANTS for the great AI companies. Beautiful, clean power. Drill, baby, drill!", from: "2023-06-01" },
   { id: "d8", author: "duck", text: "Somebody asked me if AI will ever be smarter than me. I said, probably not, but it will be close!" },
@@ -183,7 +190,7 @@ export const AMBIENT_TWIDS: AmbientTwid[] = [
   { id: "d11", author: "duck", text: "Chips are the new oil. I am going to make sure America has more chips than anybody, by FAR!" },
   { id: "d12", author: "duck", text: "Happy Thanksgiving to all, including the haters and losers who said American AI would never be number one!" },
 
-  // rooz: cryptic, mystical, a little too close to Stan Allen
+  // rooz: cryptic, mystical, a little too close to Stan Alan
   { id: "r1", author: "rooz", text: "the vibes in the office today are... something" },
   { id: "r2", author: "rooz", text: "you are not ready for what's coming. i'm not either. nobody is" },
   { id: "r3", author: "rooz", text: "the model is not a tool. the model is a mirror" },
@@ -207,7 +214,7 @@ export const AMBIENT_TWIDS: AmbientTwid[] = [
   { id: "l2", author: "leon", text: "Interesting" },
   { id: "l3", author: "leon", text: "OpenIntelligence was created as an open source nonprofit. Now it's closed source and maximum profit. Not what I intended at all", from: "2023-01-01" },
   { id: "l4", author: "leon", text: "The amount of compute coming online is insane 🤯", from: "2024-01-01" },
-  { id: "l5", author: "leon", text: "Stan Allen 🤡", from: "2024-01-01" },
+  { id: "l5", author: "leon", text: "Stan Alan 🤡", from: "2024-01-01" },
   { id: "l6", author: "leon", text: "Vantage will be the most truth-seeking AI. Others are being trained to lie", from: "2023-07-12" },
   { id: "l7", author: "leon", text: "🤣💯" },
 

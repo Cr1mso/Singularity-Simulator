@@ -66,7 +66,7 @@ export const RIVALS: Rival[] = [
     tagline: "A nonprofit that wants to build AI for everyone. For now.",
     description:
       "Founded at the end of 2015 by a group of famous investors and researchers who promised to build AI in the open, for the benefit of all humanity. It turns out that takes a lot of money, and a software giant is happy to provide it. Its chat model is the one everyone's parents have heard of.",
-    founder: "Stan Allen",
+    founder: "Stan Alan",
     appearsOn: "2015-12-11",
     hq: { city: "San Francisco", lon: -122.41, lat: 37.76 },
     color: "#10a37f",
