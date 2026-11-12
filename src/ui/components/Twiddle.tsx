@@ -228,7 +228,7 @@ export function TwiddlePhone({ game }: { game: GameState }) {
         title="Twiddle and Messages"
         onClick={() => (setShown(null), setOpen((o) => (o ? null : newTexts > 0 && newTwids === 0 ? "messages" : "twiddle")))}
       >
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
           <rect x="6" y="2" width="12" height="20" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
           <line x1="10" y1="5" x2="14" y2="5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
           <circle cx="12" cy="18.5" r="1" fill="currentColor" />
