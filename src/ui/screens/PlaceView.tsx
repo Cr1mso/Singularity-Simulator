@@ -65,7 +65,7 @@ export function PlaceView({ id, game, onBack }: { id: PlaceId; game: GameState; 
             ) : (
               <>
                 Chance an agent opens a case on {game.companyName} this month: <strong>{Math.round(agentVisitChance(game) * 100)}%</strong>. Your scrutiny is{" "}
-                {Math.round(game.scrutiny)}; nothing happens under 20.
+                {Math.round(game.scrutiny)}; nothing happens under 30. Lobbying (in Operations) lowers it.
               </>
             )}
           </p>

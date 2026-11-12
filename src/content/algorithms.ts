@@ -420,7 +420,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
   ],
   compliance: [
     { id: "compliance1", family: "compliance", year: 2018, name: "Compliance office", caseShield: 0.85, description: "Paperwork that proves you meant well." },
-    { id: "compliance2", parent: "compliance1", family: "compliance", year: 2021, name: "Lobbyists", caseShield: 0.7, description: "Friends in Washington who return your calls." },
+    { id: "compliance2", parent: "compliance1", family: "compliance", year: 2021, name: "Lobbyists", caseShield: 0.7, description: "Friends in Washington who return your calls. Lobbying lowers scrutiny 50% more." },
     { id: "compliance3", parent: "compliance2", family: "compliance", year: 2025, name: "Regulatory capture", caseShield: 0.5, description: "The people writing the rules used to work for you." },
   ],
   lawfare: [
