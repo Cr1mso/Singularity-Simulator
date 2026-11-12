@@ -1,6 +1,6 @@
 import { CHIP_GENS, chipGenAt, ENVY, GSM } from "../../content/chips";
 import { GOVERNMENTS } from "../../content/governments";
-import { agentVisitChance, chipPrice, type GameState } from "../../engine/game";
+import { CASE_SCRUTINY, chipPrice, type GameState } from "../../engine/game";
 import { useState } from "react";
 import { flops, money } from "../format";
 
@@ -64,8 +64,7 @@ export function PlaceView({ id, game, onBack }: { id: PlaceId; game: GameState; 
               <span className="why">Special Agent {game.govCase.agent} has a case against {game.companyName}: {Math.round(game.govCase.progress)}%. At 100% they seize everything.</span>
             ) : (
               <>
-                Chance an agent opens a case on {game.companyName} this month: <strong>{Math.round(agentVisitChance(game) * 100)}%</strong>. Your scrutiny is{" "}
-                {Math.round(game.scrutiny)}; nothing happens under 30.
+                Your scrutiny is <strong>{Math.round(game.scrutiny)}</strong>. At {CASE_SCRUTINY}, a federal agent opens a case against {game.companyName}.
               </>
             )}
           </p>

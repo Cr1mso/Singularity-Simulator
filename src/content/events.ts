@@ -49,7 +49,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     date: "2018-05-25",
     title: "Data privacy crackdown",
     text: "Europe's new privacy law takes effect, and it forces AI labs to delete personal data they scraped. A quarter of your training data has to go, and regulators are paying attention.",
-    effect: { dataPct: 0.25, scrutiny: 8 },
+    effect: { dataPct: 0.25 },
   },
   // ---------- Mid game ----------
   {
@@ -66,14 +66,14 @@ export const WORLD_EVENTS: WorldEvent[] = [
     date: "2022-10-07",
     title: "Chip export controls",
     text: "Washington bans exports of advanced Envy AI chips to China and tightens the rules on who else can buy them. Envy has to vet every order, supply shrinks, and prices climb.",
-    effect: { chipShock: 1.3, chipSupply: 0.5, scrutiny: 5 },
+    effect: { chipShock: 1.3, chipSupply: 0.5 },
   },
   {
     id: "deepfake",
     stage: "mid",
     title: "Election deepfake scandal",
     text: "A flood of AI-made fake videos swings a national election. Every lab gets the blame, and the public turns on AI.",
-    effect: { approval: -10, scrutiny: 6 },
+    effect: { approval: -10 },
   },
   // ---------- Late game ----------
   {
@@ -81,14 +81,14 @@ export const WORLD_EVENTS: WorldEvent[] = [
     stage: "late",
     title: "China invades Greenland",
     text: "Chinese forces have landed in Nuuk and taken GSM's chip plants. The world's supply of advanced chips has all but stopped. Envy's prices have quadrupled, and there's almost nothing left to buy.",
-    effect: { chipShock: 4, chipSupply: 0.1, scrutiny: 5 },
+    effect: { chipShock: 4, chipSupply: 0.1 },
   },
   {
     id: "moratorium",
     stage: "late",
     title: "AI safety moratorium",
     text: "Congress passes an emergency pause on large training runs. Every lab has to stop and submit to audits. Your run in progress is frozen for two months, and so is everyone else's.",
-    effect: { trainingDays: 60, scrutiny: 20, raceDays: 45 },
+    effect: { trainingDays: 60, raceDays: 45 },
   },
   {
     id: "protests",

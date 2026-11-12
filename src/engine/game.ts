@@ -510,9 +510,10 @@ function investigationDay(state: GameState, next: GameState, date: string): void
 }
 
 // ---------- The government's case ----------
-// Scrutiny brings federal agents. An agent builds a case against you: harm your company does adds to it,
-// it falls 2 points a day when nothing bad happens, and the agent gives up once it stays under 25 for 14 days.
-// At 100 they seize everything. You can also look into the agent, and try to bribe them.
+// Only real harm raises government scrutiny (malware, scams, spying, weapons help; never hurt feelings), and it
+// fades a little every day. At 100 a federal agent opens a case at 50%: harm adds to it, it falls a point a day
+// when nothing bad happens, and the agent gives up once it stays under 25 for 14 days. At 100% they seize
+// everything. You can also look into the agent, and try to bribe them. A case that ends either way halves scrutiny.
 
 export interface GovCase {
   agent: string;
@@ -523,76 +524,106 @@ export interface GovCase {
   amenable: number; // hidden: chance the agent takes a bribe
   price: number; // hidden: the least they'd take
   intel: boolean; // you've looked into them
-  warned?: boolean; // you've been told the case is close to complete
+  warned?: boolean; // old saves only
+  warnedAt?: number; // the highest warning you've had (CASE_START, then each of CASE_WARNINGS)
+}
+
+/** Something that moved government scrutiny or the case (Scrutiny's info button). */
+export interface ScrutinyEvent {
+  date: string;
+  text: string;
+  amount: number; // how much scrutiny (or the case) moved
+  kind: "scrutiny" | "case" | "relief";
 }
 
 export const CASE_LOW = 25;
 export const CASE_LOW_DAYS = 14;
-/** How far along a federal case is when you're warned it's nearly done. */
-export const CASE_WARN = 75;
-export const CASE_DROP = 2;
+/** Where a federal case starts, and the points where you're warned again. */
+export const CASE_START = 50;
+export const CASE_WARNINGS = [75, 85, 90, 95];
+export const CASE_DROP = 1;
+/** Scrutiny lost each day as the government's attention drifts elsewhere. */
+export const SCRUTINY_FADE = 0.1;
+/** A case opens when scrutiny reaches this. */
+export const CASE_SCRUTINY = 100;
 
 const AGENT_NAMES = ["Dana Whitfield", "Marcus Hale", "Renee Castillo", "Tom Brennan", "Grace Okonkwo", "Paul Lindqvist", "Sara Mendel", "Victor Ames"];
 
-/** No case opens below this much scrutiny. */
-export const AGENT_SCRUTINY = 30;
-/** After a case closes, no new one opens for this many days. */
-export const AGENT_COOLDOWN_DAYS = 180;
-
-/** Chance each month an agent opens a case, from government scrutiny. */
-export function agentVisitChance(state: GameState): number {
-  if (state.scrutiny < AGENT_SCRUTINY || (state.govQuietUntil && state.date < state.govQuietUntil)) return 0;
-  return Math.min(0.2, ((state.scrutiny - AGENT_SCRUTINY) / 250) * approvalCheckMult(state));
-}
-
-/** How approval changes how often the government checks on you: ×1 at 50%, ×0.75 at 70%, ×1.25 at 30%. */
+/** How approval changes how much the government cares about harm: ×1 at 50%, ×0.75 at 70%, ×1.25 at 30%. */
 export function approvalCheckMult(state: Pick<GameState, "approval">): number {
   return Math.max(0.3, Math.min(2, 1 + (50 - state.approval) / 80));
 }
 
-/** How much the case grows each day from scrutiny alone: high scrutiny keeps an agent busy. */
-export function casePressure(state: GameState): number {
-  return (state.scrutiny / 50) * lawShield(state);
+/** Note something in the scrutiny record, newest first. */
+function logScrutiny(state: GameState, text: string, amount: number, kind: ScrutinyEvent["kind"]): ScrutinyEvent[] {
+  return [{ date: state.date, text, amount, kind }, ...(state.scrutinyLog ?? [])].slice(0, 200);
 }
 
-/** Something harmful happened: it adds to the government's case if there is one, or to scrutiny if not. */
-export function harm(state: GameState, amount: number, why?: string): Partial<GameState> {
+/** Raise scrutiny directly (not through the case), and log why. */
+export function addScrutiny(state: GameState, amount: number, why: string): Partial<GameState> {
+  const scrutiny = Math.min(100, state.scrutiny + amount);
+  return { scrutiny, scrutinyLog: logScrutiny(state, why, Math.round((scrutiny - state.scrutiny) * 10) / 10, "scrutiny") };
+}
+
+/**
+ * Something harmful happened: it adds to the government's case if there is one, or to scrutiny if not
+ * (more when the public dislikes you). `why` also makes the news; `what` only goes in the record.
+ */
+export function harm(state: GameState, amount: number, why?: string, what?: string): Partial<GameState> {
   const n = Math.round(amount * algoProduct(state, "caseShield") * lawShield(state) * 10) / 10;
   if (n <= 0) return {};
+  const text = what ?? why ?? "Something harmful came out.";
   if (!state.govCase) {
-    const scrutiny = Math.min(100, state.scrutiny + n / 2);
-    return { scrutiny, news: why ? addNews(state, `${why} Scrutiny +${Math.round(n / 2)}.`) : state.news };
+    const gain = Math.round(n * approvalCheckMult(state) * 10) / 10;
+    const scrutiny = Math.min(100, state.scrutiny + gain);
+    return {
+      scrutiny,
+      scrutinyLog: logScrutiny(state, text, Math.round((scrutiny - state.scrutiny) * 10) / 10, "scrutiny"),
+      news: why ? addNews(state, `${why} Scrutiny +${Math.round(gain)}.`) : state.news,
+    };
   }
   const govCase = { ...state.govCase, progress: Math.min(100, state.govCase.progress + n), lastHarm: state.date };
-  return { govCase, news: why ? addNews(state, `${why} The government's case against you +${Math.round(n)}.`) : state.news };
+  return {
+    govCase,
+    scrutinyLog: logScrutiny(state, text, n, "case"),
+    news: why ? addNews(state, `${why} The government's case against you +${Math.round(n)}.`) : state.news,
+  };
+}
+
+/** A case that ends without charges, or with a bribe, halves scrutiny. */
+function caseEnded(next: GameState, text: string): void {
+  const drop = Math.round(next.scrutiny * 0.5 * 10) / 10;
+  next.scrutiny -= drop;
+  next.govCase = null;
+  next.scrutinyLog = logScrutiny(next, text, -drop, "relief");
 }
 
 function govDay(state: GameState, next: GameState, date: string): void {
   const c = next.govCase;
   if (!c) {
-    if (!date.endsWith("-01") || next.govFallen) return;
-    let roll: number, pick: number, a: number, p: number;
-    [roll, next.seed] = rand(next.seed);
+    next.scrutiny = Math.max(0, next.scrutiny - SCRUTINY_FADE);
+    if (next.govFallen || next.scrutiny < CASE_SCRUTINY - SCRUTINY_FADE) return;
+    let pick: number, a: number, p: number;
     [pick, next.seed] = rand(next.seed);
     [a, next.seed] = rand(next.seed);
     [p, next.seed] = rand(next.seed);
-    if (roll >= agentVisitChance(state)) return;
     const agent = AGENT_NAMES[Math.floor(pick * AGENT_NAMES.length)];
     const price = Math.round(((150_000 + p * 850_000) * (1 + companyStage(state))) / 10_000) * 10_000;
-    next.govCase = { agent, opened: date, progress: Math.min(80, 20 + state.scrutiny / 2), lowDays: 0, lastHarm: date, amenable: a, price, intel: false };
+    next.govCase = { agent, opened: date, progress: CASE_START, lowDays: 0, lastHarm: date, amenable: a, price, intel: false, warnedAt: CASE_START };
+    next.scrutinyLog = logScrutiny(next, `Scrutiny reached ${CASE_SCRUTINY}. Special Agent ${agent} opened a federal case.`, 0, "case");
     next.news = addNews(next, `Special Agent ${agent} has opened a federal case against ${state.companyName}. It's in Operations.`);
     next.popups = [
       ...next.popups,
       {
         kind: "event",
         title: "The government is investigating you",
-        text: `Special Agent ${agent} has opened a federal case against ${state.companyName}, starting at ${Math.round(next.govCase.progress)}%. If it reaches 100%, the government seizes your lab and you lose. Anything harmful adds to it; otherwise it drops ${CASE_DROP} a day, and the agent leaves after ${CASE_LOW_DAYS} days under ${CASE_LOW}%. Lawyers slow it down. You can look into the agent, or try a bribe, in Operations.`,
+        text: `Special Agent ${agent} has opened a federal case against ${state.companyName}, starting at ${CASE_START}%. If it reaches 100%, the government seizes your lab and you lose. Anything harmful adds to it; otherwise it drops ${CASE_DROP} a day, and the agent leaves after ${CASE_LOW_DAYS} days under ${CASE_LOW}%, which also halves your scrutiny. Lawyers slow it down. You can look into the agent, or try a bribe, in Operations.`,
       },
     ];
     twidEvent(next, "govCase");
     return;
   }
-  let progress = c.progress + casePressure(next) - (c.lastHarm === date ? 0 : CASE_DROP);
+  let progress = c.progress - (c.lastHarm === date ? 0 : CASE_DROP);
   progress = Math.max(0, Math.min(100, progress));
   if (progress >= 100) {
     const text = `Special Agent ${c.agent}'s case is complete. The US government has seized ${state.companyName}: your lab, your models and everything else.`;
@@ -602,24 +633,25 @@ function govDay(state: GameState, next: GameState, date: string): void {
   }
   const lowDays = progress < CASE_LOW ? c.lowDays + 1 : 0;
   if (lowDays >= CASE_LOW_DAYS) {
-    next.govCase = null;
-    next.govQuietUntil = addDays(date, AGENT_COOLDOWN_DAYS);
-    next.scrutiny = Math.max(0, next.scrutiny - 5);
-    next.news = addNews(next, `Special Agent ${c.agent} has closed the case against ${state.companyName}. There wasn't enough.`);
+    caseEnded(next, `Special Agent ${c.agent} found nothing and closed the case. Scrutiny halved.`);
+    next.news = addNews(next, `Special Agent ${c.agent} has closed the case against ${state.companyName}. There wasn't enough. Scrutiny halved.`);
     return;
   }
-  next.govCase = { ...c, progress, lowDays, warned: c.warned && progress >= CASE_WARN - 10 };
-  if (progress >= CASE_WARN && !c.warned) {
-    next.govCase.warned = true;
+  // warn at each step it passes; drop well below one, and you'll be warned again
+  let warnedAt = c.warnedAt ?? (c.warned ? CASE_WARNINGS[0] : CASE_START);
+  while (warnedAt > CASE_START && progress < warnedAt - 10) warnedAt = [CASE_START, ...CASE_WARNINGS].filter((w) => w < warnedAt).pop()!;
+  const step = CASE_WARNINGS.filter((w) => progress >= w && w > warnedAt).pop();
+  next.govCase = { ...c, progress, lowDays, warnedAt: step ?? warnedAt, warned: undefined };
+  if (step) {
     next.popups = [
       ...next.popups,
       {
         kind: "event",
-        title: "The federal case is almost complete",
+        title: step >= 90 ? "The federal case is almost complete" : "The federal case is growing",
         text: `Special Agent ${c.agent}'s case against ${state.companyName} is at ${Math.round(progress)}%. At 100% the government seizes your lab and the game is over. Stop anything harmful, put lawyers on it, or deal with the agent in Operations.`,
       },
     ];
-    twidEvent(next, "caseNear");
+    if (step === CASE_WARNINGS[0]) twidEvent(next, "caseNear");
   }
 }
 
@@ -673,8 +705,9 @@ function bribeAgentNow(state: GameState, amount: number): GameState {
     ...base,
     cash: state.cash - amount,
     govCase: null,
-    govQuietUntil: addDays(state.date, AGENT_COOLDOWN_DAYS),
-    news: addNews(state, `Special Agent ${c.agent} took ${fmtMoney(amount)} and closed the case. Nobody will ever know.`),
+    scrutiny: state.scrutiny / 2,
+    scrutinyLog: logScrutiny(state, `Special Agent ${c.agent} took a bribe and closed the case. Scrutiny halved.`, -Math.round(state.scrutiny * 5) / 10, "relief"),
+    news: addNews(state, `Special Agent ${c.agent} took ${fmtMoney(amount)} and closed the case. Nobody will ever know. Scrutiny halved.`),
   };
 }
 
@@ -817,7 +850,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 41;
+export const SAVE_VERSION = 42;
 
 export type AiField = Field;
 
@@ -833,7 +866,7 @@ export interface GameState {
   rivalHit: Record<string, string>; // rival id -> date its reputation recovers from your sabotage
   investigation: Investigation | null; // the university looking for what went missing
   govCase: GovCase | null; // a federal agent building a case against you
-  govQuietUntil: string | null; // no new case opens before this day
+  govQuietUntil: string | null; // unused now: cases open when scrutiny reaches 100
   chipDesign: number; // generations of chips your superintelligence has designed; your new chips are this much faster
   immortality: number; // 0, 1 once your AI has worked out consciousness, 2 once it can upload minds
   founderName: string;
@@ -859,6 +892,7 @@ export interface GameState {
   elites: string[]; // hired executive ids
   positions: Record<string, string | null>; // executive id -> leadership title
   eliteTask: Record<string, TaskId | null>; // executive id -> the one task they work on
+  scrutinyLog: ScrutinyEvent[]; // newest first: what raised or lowered scrutiny, and the case (Scrutiny's info button)
   publicLog: PublicEvent[]; // newest first: every incident and good deed of your released models (Approval's info button)
   eliteLoans: Record<string, { from: TaskId | null; to: TaskId }>; // talent lent to an operation from a window: what they go back to when it's done
   eliteXp: Record<string, Partial<Record<Aspect, number>>>; // executive id -> aspect experience
@@ -1223,6 +1257,7 @@ export function createGame(
     eliteTask,
     eliteLoans: {},
     publicLog: [],
+    scrutinyLog: [],
     eliteXp,
     candidates: [],
     // everything discovered before the start year, and the transformer for the team that invented it
@@ -3379,7 +3414,7 @@ export function whyNotRecon(state: GameState, rivalId: string): string | null {
 
 function spyCaught(state: GameState, rivalName: string): Partial<GameState> {
   const next = { ...state, approval: moveApproval(state.approval, -6), news: addNews(state, `Your people were caught spying on ${rivalName}. It's in every paper. Approval −6.`) };
-  return { approval: next.approval, news: next.news, ...harm(next, 8) };
+  return { approval: next.approval, news: next.news, ...harm(next, 8, undefined, `Your people were caught spying on ${rivalName}.`) };
 }
 
 /** Send spies to find out what a rival lab is really up to. */
@@ -3487,7 +3522,7 @@ function spyMonth(state: GameState): Partial<GameState> {
     moles.push({ rival: from.id, since: state.date });
   }
   const out: Partial<GameState> = { seed, news, approval, scrutiny, algorithms, agents, moles, race: { ...state.race, siDate } };
-  return caseHits ? { ...out, ...harm({ ...state, ...out }, caseHits) } : out;
+  return caseHits ? { ...out, ...harm({ ...state, ...out }, caseHits, undefined, "A rival lab caught one of your agents and went to the press.") } : out;
 }
 
 // ---------- Data centers and GPUs ----------
@@ -4084,7 +4119,6 @@ export function releaseModel(state: GameState, modelId: number, gpus: number): G
     ...state,
     models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus, users: 0 } : x)),
     hype: Math.min(100, state.hype + boost),
-    scrutiny: Math.min(100, state.scrutiny + 2),
     news: addNews(state, `${state.companyName} released ${m.name} to the public.`),
     popups: [...state.popups, ...releasePaper(state, m)],
   };
@@ -4836,7 +4870,7 @@ function applyWorldEvent(state: GameState, ev: WorldEvent): Partial<GameState> {
   out.data = state.data * (1 - (e.dataPct ?? 0));
   out.approval = moveApproval(state.approval, (e.approval ?? 0));
   out.hype = Math.max(0, Math.min(100, state.hype + (e.hype ?? 0)));
-  out.scrutiny = Math.max(0, Math.min(100, state.scrutiny + (e.scrutiny ?? 0)));
+  if (e.scrutiny) Object.assign(out, addScrutiny(state, e.scrutiny, `${ev.title}.`));
   out.chipShock = state.chipShock * (e.chipShock ?? 1);
   out.chipsLeft = state.chipsLeft * (e.chipSupply ?? 1);
   out.aiUsers = state.aiUsers * (1 + (e.aiUsersPct ?? 0));
@@ -5309,9 +5343,6 @@ export function tick(state: GameState): GameState {
     }
   }
 
-  // attention fades when nothing happens; a disliked lab keeps the government looking
-  if (date.endsWith("-01")) next.scrutiny = Math.max(0, next.scrutiny - 2);
-  next.scrutiny = Math.min(100, next.scrutiny + Math.max(0, 40 - next.approval) / 200);
 
   // spies, every month, and rival labs' dirty tricks
   if (date.endsWith("-01")) Object.assign(next, spyMonth(next));
@@ -5385,7 +5416,7 @@ export function tick(state: GameState): GameState {
     log.push({ date, model: m.name, text, approval: moved, kind: "incident" });
     if (c >= 2) twidEvent(next, "incident", { model: m.name });
     if (inc.harm || c >= 3) next.news = addNews(next, `Incident: ${text} Approval ${moved.toFixed(1)}.`);
-    if (inc.harm) Object.assign(next, harm(next, inc.harm * mult));
+    if (inc.harm) Object.assign(next, harm(next, inc.harm * mult, undefined, text));
   }
 
   // released models do good in public too: the more people they serve and the better aligned, the more often

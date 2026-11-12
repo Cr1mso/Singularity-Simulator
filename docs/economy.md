@@ -66,23 +66,21 @@ Below 20 approval, fundraising events are refused outright.
 
 ## Government scrutiny (0 to 100)
 
-Scrutiny is how closely the government is watching you.
+Scrutiny is how closely the government is watching you. Only real harm raises it, so it stays at zero early in the game unless you do something bad. Everything that moves it is kept (`GameState.scrutinyLog`) and listed by the info button next to Scrutiny.
 
 ### What scrutiny does
 
-- **A federal agent may open a case.** On the 1st of each month, chance `(scrutiny − 30)/250 × approvalCheckMult`, capped at 20%. Under 30 scrutiny it's zero, and after a case closes (or an agent takes a bribe) no new one opens for 180 days. At 50 scrutiny and average approval that's 8% a month; at 80 scrutiny and approval 30 it's 20% (the cap).
-- **How far along the case starts:** `20 + scrutiny/2` percent, at most 80. Opening at 60 scrutiny means the case is already at 50%.
-- **How fast the case grows:** `scrutiny/50` a day (softened by lawyers), minus 2 a day on any day without new harm. So without new harm a case always shrinks, slowly if scrutiny is high: at scrutiny 80 it drops 0.4 a day, at 20 it drops 1.6 a day. After 14 days under 25% the agent leaves (and scrutiny drops 5). At 100% the government seizes the lab and you lose.
+- **At 100, a federal agent opens a case** (`CASE_SCRUTINY`). The case starts at 50% (`CASE_START`), with a notice, and you're warned again at 75%, 85%, 90% and 95% (`CASE_WARNINGS`).
+- **How the case moves:** harm adds to it (softened by lawyers and Law upgrades), and it drops 1 a day on any day without new harm (`CASE_DROP`). After 14 days under 25% the agent finds nothing and leaves. At 100% the government seizes the lab and you lose.
+- **Ending a case** without charges, or with a bribe the agent takes, halves scrutiny.
 - Going public needs scrutiny under 50 (going public is switched off for now, so this doesn't matter yet).
 
 ### How scrutiny moves
 
-- **Releasing a model:** +2 each time.
-- **Harm** (bad incidents, being caught at sabotage, and similar): with no case open, half the harm goes to scrutiny; with a case open, all of it goes to the case instead. Lawyers and Law upgrades shrink harm.
-- **Low approval:** below 40, +`(40 − approval)/200` a day.
-- **Fading:** −2 on the 1st of each month.
+- **Harm:** incidents that do real damage (working malware 4, a financial scam 6, chemical weapon help 15, a model copying itself out 20; doubled for a misaligned model), being caught spying (8), sabotaging or smearing, a foreign spy found in your ranks (20), and AGI-era disasters. Embarrassing incidents (offensive answers, invented court cases, bad medical advice) cost approval only. With no case open, harm goes to scrutiny times `approvalCheckMult` (×1 at 50% approval, ×1.25 at 30%, ×0.75 at 70%); with a case open, it goes to the case instead. Lawyers and Law upgrades shrink harm.
+- **Fading:** −0.1 a day (`SCRUTINY_FADE`), about −3 a month.
 - **Image campaign:** −0.15 × push a day while it runs (about −5 to −9 over the month).
-- An agent closing a case: −5. AGI manipulation: −25.
+- AGI briefings −15, AGI infiltration −25; an AGI escaping +25.
 
 ## How releasing models makes money
 

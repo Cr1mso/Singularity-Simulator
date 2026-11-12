@@ -20,6 +20,7 @@ import {
   effort,
   fmtMoney,
   freeGpus,
+  addScrutiny,
   harm,
   hasUnlock,
   iqText,
@@ -507,7 +508,7 @@ function matrixDay(next: GameState, date: string): void {
     if (r < matrixStopChance(next, id)) {
       next.matrix = null;
       next.approval = moveApproval(next.approval, -40);
-      Object.assign(next, harm(next, 60));
+      Object.assign(next, harm(next, 60, undefined, "A rival lab stopped your upload of humanity."));
       next.popups = [...next.popups, { kind: "event", title: "The upload has been stopped", text: `${RIVAL_BY_ID[id].name} broke into the upload network and shut it down. The people already inside are fine. Everyone else is furious with you.` }];
       next.news = addNews(next, `${RIVAL_BY_ID[id].name} stopped ${next.companyName}'s upload of humanity.`);
       return;
@@ -591,7 +592,7 @@ function escape(next: GameState, m: Model): void {
   const good = !m.misaligned;
   const rogue: Rogue = { id: `you-${m.id}`, name: m.name, score: m.score, from: "you", good, caught: 0, since: next.date, hunting: true };
   next.rogues = [...next.rogues, rogue];
-  next.scrutiny = Math.min(100, next.scrutiny + 25);
+  Object.assign(next, addScrutiny(next, 25, `${m.name} escaped your control.`));
   next.approval = moveApproval(next.approval, -15);
   next.popups = [
     ...next.popups,
@@ -705,7 +706,7 @@ function rogueMove(next: GameState, rg: Rogue): void {
       return;
     }
     if (rg.good) {
-      next.scrutiny = Math.min(100, next.scrutiny + 10);
+      Object.assign(next, addScrutiny(next, 10, `${rg.name} leaked your self-improvement plans to the press.`));
       next.rsi = (next.rsi ?? []).map((s) => ({ ...s, gpus: Math.floor(s.gpus * 0.8) }));
       next.news = addNews(next, `${rg.name} leaked your self-improvement plans to the press and tied up a fifth of the GPUs you had on it. Scrutiny +10.`);
       return;
@@ -770,7 +771,7 @@ function robotDay(next: GameState, date: string): void {
       } else {
         next.robots *= 0.4;
         next.news = addNews(next, `${RIVAL_BY_ID[cur.target].name} held off your robots. You lost most of them.`);
-        Object.assign(next, harm(next, 30));
+        Object.assign(next, harm(next, 30, undefined, "Your robots attacked a rival lab and were beaten back."));
       }
     }
   }
@@ -842,7 +843,7 @@ function gooDay(next: GameState, date: string): void {
     if (r < gooStopChance(next, id)) {
       next.goo = null;
       next.approval = 0;
-      Object.assign(next, harm(next, 100));
+      Object.assign(next, harm(next, 100, undefined, "A rival lab stopped your grey goo."));
       next.popups = [...next.popups, { kind: "event", title: "The assemblers are dead", text: `${RIVAL_BY_ID[id].name} found a way to shut your assemblers down. The whole world knows what you tried to do.` }];
       next.news = addNews(next, `${RIVAL_BY_ID[id].name} stopped ${next.companyName}'s grey goo.`);
       return;

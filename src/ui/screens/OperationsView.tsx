@@ -3,6 +3,7 @@ import { TalentSlot } from "../components/TalentSlot";
 import { Action, Meter } from "../components/OpAction";
 import { AgiSection, agiOpen } from "./AgiSection";
 import { ApprovalStat } from "../components/PublicRecord";
+import { ScrutinyStat } from "../components/ScrutinyRecord";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
 import { FoundCompanySection, InvestorsSection } from "./FundingView";
@@ -18,7 +19,6 @@ import {
   CASE_LOW_DAYS,
   CASE_OPS,
   caseOp,
-  casePressure,
   convictionChance,
   covertChance,
   eliteName,
@@ -400,12 +400,12 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
   );
 }
 
-/** A federal agent's case. It grows with harm and scrutiny, falls when nothing happens, and ends when it stays low. */
+/** A federal agent's case. It grows with harm, falls when nothing happens, and ends when it stays low. */
 function GovCaseSection({ game, update }: Pick<Props, "game" | "update">) {
   const c = game.govCase!;
   const [amount, setAmount] = useState(Math.ceil(c.price / 50_000) * 50_000);
   const who = bestCovert(game);
-  const today = casePressure(game) - (c.lastHarm === game.date ? 0 : CASE_DROP);
+  const today = c.lastHarm === game.date ? 0 : -CASE_DROP;
   return (
     <section className="side-card case-card" id="gov-case">
       <h3>Federal case</h3>
@@ -414,8 +414,7 @@ function GovCaseSection({ game, update }: Pick<Props, "game" | "update">) {
       </p>
       <p className="small">
         <strong>{Math.round(c.progress)}%</strong> · {today >= 0 ? "+" : ""}
-        {today.toFixed(1)} a day right now. Any harm your company does adds to it. It falls {CASE_DROP} a day when nothing bad happens, and scrutiny pushes it back up (+
-        {casePressure(game).toFixed(1)} a day). Keep it under {CASE_LOW} for {CASE_LOW_DAYS} days and the agent gives up
+        {today.toFixed(1)} a day right now. Any harm your company does adds to it. It falls {CASE_DROP} a day when nothing bad happens. Keep it under {CASE_LOW} for {CASE_LOW_DAYS} days and the agent gives up, which halves your scrutiny
         {c.progress < CASE_LOW ? ` (${c.lowDays} of ${CASE_LOW_DAYS} so far)` : ""}.
       </p>
       <Meter value={c.progress} danger />
@@ -589,10 +588,7 @@ function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
           <dd>{Math.round(game.hype)}</dd>
         </div>
         <ApprovalStat game={game} id="approval-info" />
-        <div title="How closely the government is watching you, 0 to 100. Low approval raises it.">
-          <dt>Scrutiny</dt>
-          <dd>{Math.round(game.scrutiny)}</dd>
-        </div>
+        <ScrutinyStat game={game} id="scrutiny-info" />
         <div title="What investors think you're worth: your best released model or your revenue, whichever is bigger, times hype and approval.">
           <dt>Valuation</dt>
           <dd>{money(companyValuation(game))}</dd>
