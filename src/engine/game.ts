@@ -4154,9 +4154,10 @@ export function modelFeatures(m: Model): number {
   return sizeOf(m.size).demandMult * featureMult(m, "demandMult") * (m.stage === "base" ? 0.5 : 1); // a base model hasn't learned to be helpful
 }
 
-/** What approval does to every model's pull: ×1 at 50%, doubling every 20 points (×0.5 at 30%, ×2 at 70%). */
+/** What approval does to every model's pull: ×1 at 50%, doubling every 14 points above (×2.7 at 70%) and
+ * halving every 17 below (×0.44 at 30%): liked labs gain more than disliked ones lose. */
 export function approvalTaste(approval: number): number {
-  return 2 ** ((approval - 50) / 20);
+  return 2 ** ((approval - 50) / (approval >= 50 ? 14 : 17));
 }
 
 /** How much people like this product of yours: your approval, and upgrades that make every model more wanted. */

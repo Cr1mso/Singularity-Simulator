@@ -10,7 +10,7 @@ Approval is whether the public likes you.
 
 | Effect | Formula | At 30 | At 50 | At 70 |
 |---|---|---|---|---|
-| Pull of every released model (`approvalTaste`) | `2^((approval − 50)/20)`: ×1 at 50%, doubling every 20 points | ×0.5 | ×1.0 | ×2.0 |
+| Pull of every released model (`approvalTaste`) | `2^((approval − 50)/14)` above 50%, `2^((approval − 50)/17)` below: ×1 at 50% | ×0.44 | ×1.0 | ×2.7 |
 | How often the government checks on you (`approvalCheckMult`) | `1 + (50 − approval)/80`, between 0.3 and 2 | ×1.25 | ×1.0 | ×0.75 |
 | Scrutiny creeping up by itself | `+(40 − approval)/200` a day, only below 40 | +0.05/day (+1.5/month) | 0 | 0 |
 | Valuation and what investors pay (`approvalFactor`) | `0.5 + approval/100` | ×0.8 | ×1.0 | ×1.2 |
