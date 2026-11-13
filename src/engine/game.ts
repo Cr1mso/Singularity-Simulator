@@ -3289,7 +3289,7 @@ export const CAMPAIGNS: Record<CampaignKind, { name: string; description: string
 export const CAMPAIGN_KINDS: CampaignKind[] = ["image", "smear"];
 
 /** How much a campaign's power adds to what it multiplies: ×(1 + strength × power). Smears are a quarter as strong as image campaigns. */
-export const CAMPAIGN_STRENGTH: Record<CampaignKind, number> = { image: 1, smear: 0.25 };
+export const CAMPAIGN_STRENGTH: Record<CampaignKind, number> = { image: 2, smear: 0.25 };
 /** A month's budget of this share of the valuation a campaign works against gives money ×1. */
 export const CAMPAIGN_BUDGET_SHARE = 0.002;
 /** The most money can do: four times the reference budget. */
