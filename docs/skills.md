@@ -171,60 +171,60 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Learning human preferences | 25 | +3 alignment in post-training | alignment |
-| AI debate | 65 | +4 alignment in post-training; chance a model comes out misaligned ×0.9; alignment tests +5 points likelier to catch a misaligned model | alignment |
-| Reward model ensembles | 7,700 | +3 alignment in post-training; chance a model comes out misaligned ×0.9 | alignment |
+| Learning human preferences | 25 | +4 alignment in post-training | alignment |
+| AI debate | 65 | +6 alignment in post-training; chance a model comes out misaligned ×0.85; alignment tests +8 points likelier to catch a misaligned model | alignment |
+| Reward model ensembles | 7,700 | +4 alignment in post-training; chance a model comes out misaligned ×0.85 | alignment |
 
 **Oversight**
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Scalable oversight | 3,000 | +10 alignment in post-training; chance a model comes out misaligned ×0.7; alignment tests +10 points likelier to catch a misaligned model | alignment |
-| Weak-to-strong generalization | 7,700 | +6 alignment in post-training; chance a model comes out misaligned ×0.8 | alignment |
-| Superhuman oversight | 920,000 | Alignment points ×3; +10 alignment in post-training; chance a model comes out misaligned ×0.6 | faster research, alignment |
+| Scalable oversight | 3,000 | +15 alignment in post-training; chance a model comes out misaligned ×0.55; alignment tests +15 points likelier to catch a misaligned model | alignment |
+| Weak-to-strong generalization | 7,700 | +9 alignment in post-training; chance a model comes out misaligned ×0.7 | alignment |
+| Superhuman oversight | 920,000 | Alignment points ×3; +15 alignment in post-training; chance a model comes out misaligned ×0.4 | faster research, alignment |
 
 **Evaluations** (sealed until: Testing for harm became a job when models got good enough to cause some. GPT-2 was the first model held back over misuse.)
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Harm benchmarks | 440 | alignment tests +5 points likelier to catch a misaligned model | alignment |
-| Red-teaming playbook | 3,000 | +4 alignment in post-training | alignment |
-| Dangerous capability evals I | 7,700 | chance a model comes out misaligned ×0.85; alignment tests +15 points likelier to catch a misaligned model | alignment |
-| Dangerous capability evals II | 52,000 | chance a model comes out misaligned ×0.8; alignment tests +20 points likelier to catch a misaligned model | alignment |
+| Harm benchmarks | 440 | alignment tests +8 points likelier to catch a misaligned model | alignment |
+| Red-teaming playbook | 3,000 | +6 alignment in post-training | alignment |
+| Dangerous capability evals I | 7,700 | chance a model comes out misaligned ×0.77; alignment tests +22 points likelier to catch a misaligned model | alignment |
+| Dangerous capability evals II | 52,000 | chance a model comes out misaligned ×0.7; alignment tests +30 points likelier to catch a misaligned model | alignment |
 
 **Values**
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Value learning | 25 | +2 alignment in post-training | alignment |
+| Value learning | 25 | +3 alignment in post-training | alignment |
 | Alignment post-training | 1,100 | Unlocks alignment post-training: a round of training on safety alone. It may raise a model's alignment, and costs a little intelligence. You can repeat it. |  |
-| Training on a written charter | 3,000 | +8 alignment in post-training; chance a model comes out misaligned ×0.8 | alignment |
-| Character training | 20,000 | +6 alignment in post-training; chance a model comes out misaligned ×0.85 | alignment |
+| Training on a written charter | 3,000 | +12 alignment in post-training; chance a model comes out misaligned ×0.7 | alignment |
+| Character training | 20,000 | +9 alignment in post-training; chance a model comes out misaligned ×0.77 | alignment |
 
 **Misalignment science** (sealed until: The field took deception seriously once it saw real models do it. Yours just did.)
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Model organisms of misalignment | 20,000 | chance a model comes out misaligned ×0.85; alignment tests +10 points likelier to catch a misaligned model | alignment |
-| Honeypot tests | 20,000 | alignment tests +15 points likelier to catch a misaligned model | alignment |
-| Eliciting latent knowledge | 350,000 | +15 alignment in post-training; chance a model comes out misaligned ×0.4; alignment tests +25 points likelier to catch a misaligned model | alignment |
-| Provable corrigibility | 920,000 | +20 alignment in post-training; chance a model comes out misaligned ×0.25 | alignment |
+| Model organisms of misalignment | 20,000 | chance a model comes out misaligned ×0.77; alignment tests +15 points likelier to catch a misaligned model | alignment |
+| Honeypot tests | 20,000 | alignment tests +22 points likelier to catch a misaligned model | alignment |
+| Eliciting latent knowledge | 350,000 | +22 alignment in post-training; chance a model comes out misaligned ×0.25; alignment tests +38 points likelier to catch a misaligned model | alignment |
+| Provable corrigibility | 920,000 | +30 alignment in post-training; chance a model comes out misaligned ×0.15 | alignment |
 
 **Interpretability**
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Saliency maps | 25 | alignment tests +3 points likelier to catch a misaligned model | alignment |
-| Linear probes | 65 | alignment tests +5 points likelier to catch a misaligned model | alignment |
-| Activation steering | 7,700 | +5 alignment in post-training; chance a model comes out misaligned ×0.85; alignment tests +5 points likelier to catch a misaligned model | alignment |
-| Circuit analysis | 440 | +3 alignment in post-training; alignment tests +5 points likelier to catch a misaligned model | alignment |
+| Saliency maps | 25 | alignment tests +4 points likelier to catch a misaligned model | alignment |
+| Linear probes | 65 | alignment tests +8 points likelier to catch a misaligned model | alignment |
+| Activation steering | 7,700 | +8 alignment in post-training; chance a model comes out misaligned ×0.77; alignment tests +8 points likelier to catch a misaligned model | alignment |
+| Circuit analysis | 440 | +4 alignment in post-training; alignment tests +8 points likelier to catch a misaligned model | alignment |
 
 **Features**
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Sparse feature dictionaries | 7,700 | +8 alignment in post-training; chance a model comes out misaligned ×0.6; alignment tests +15 points likelier to catch a misaligned model | alignment |
-| Circuit tracing | 52,000 | +5 alignment in post-training; chance a model comes out misaligned ×0.85; alignment tests +15 points likelier to catch a misaligned model | alignment |
+| Sparse feature dictionaries | 7,700 | +12 alignment in post-training; chance a model comes out misaligned ×0.4; alignment tests +22 points likelier to catch a misaligned model | alignment |
+| Circuit tracing | 52,000 | +8 alignment in post-training; chance a model comes out misaligned ×0.77; alignment tests +22 points likelier to catch a misaligned model | alignment |
 | Automated interpretability | 7,700 | Alignment points ×2 | faster research |
 
 ## Data
