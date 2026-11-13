@@ -1,0 +1,571 @@
+import { useState } from "react";
+import { BUILDINGS, BUILDING_ORDER, FRONTIER_LABS, CAMPUS_CITIES, CAMPUS_SIZES, isHq, MAX_PLOTS, MAX_TIER, RACK_SLOTS, TIERED, TIER_NAMES, tierCost, type CampusSize } from "../../../src/content/buildings";
+import { CHIP_GENS, chipGenAt } from "../../../src/content/chips";
+import { FARM_BY_KIND, FARM_SITES } from "../../../src/content/farms";
+import { TASK_BY_ID, TASKS } from "../../../src/content/tasks";
+import { ELITE_BY_ID } from "../../../src/content/elites";
+import { ROLE_BY_ID } from "../../../src/content/roles";
+import { FIELD_NAMES, type Field } from "../../../src/content/algorithms";
+import {
+  fieldOpen,
+  buildingUse,
+  buyGpus,
+  buyRack,
+  chipPrice,
+  countAt,
+  facility,
+  fireMany,
+  hireMany,
+  maxHire,
+  freeSlotsAt,
+  gpusAt,
+  rolesAt,
+  wagesAt,
+  whyNotBuyGpus,
+  whyNotBuyRack,
+  whyNotHireRole,
+  build,
+  buyLand,
+  desks,
+  landPrice,
+  monthlyCosts,
+  outputBreakdown,
+  posts,
+  pointsPerDay,
+  rates,
+  chipCount,
+  gpuSlots,
+  whyNotBuild,
+  whyNotBuyLand,
+  hqBuilding,
+  moveHq,
+  nextHq,
+  rackCost,
+  whyNotMoveHq,
+  type GameState,
+  roleHireCost,
+  roleSalary,
+  buyCampus,
+  buyFarm,
+  campusGrid,
+  campusName,
+  demolish,
+  demolishPreview,
+  farmCost,
+  farmUpgradeCost,
+  sellValue,
+  nextFarmKind,
+  plotContents,
+  upgradeBuilding,
+  upgradeFarm,
+  whyNotBuyCampus,
+  whyNotBuyFarm,
+  whyNotDemolish,
+  whyNotPlot,
+  whyNotUpgradeBuilding,
+  whyNotUpgradeFarm,
+  hasUnlock,
+} from "../../../src/engine/game";
+import { Executives, Leads } from "../../../src/ui/components/Executives";
+import { ComputeCard } from "../../../src/ui/screens/ModelsView";
+import { SideCards } from "../../../src/ui/components/SideCards";
+
+type OutputKey = Parameters<typeof outputBreakdown>[1];
+/** Every skill, in the order the Skills screen shows them; the Output card lists the ones you can see. */
+const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon", "science"];
+import { flops, money } from "../../../src/ui/format";
+
+interface Props {
+  game: GameState;
+  update: (fn: (g: GameState) => GameState) => void;
+}
+
+type Thing = { building?: number; farm?: number };
+
+/** "Alignment researchers" → "alignment researchers", but "ML researchers" stays as it is. */
+const lowerFirst = (t: string) => (/^[A-Z][A-Z]/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
+
+/** Land for another campus, in a new city: small, medium or large. */
+export function BuyCampusWindow({ game, update, onClose, onBought }: Props & { onClose: () => void; onBought: (id: number) => void }) {
+  const city = CAMPUS_CITIES[game.campuses.length];
+  const nextId = game.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="campus-buy-title">
+        <header className="modal-head">
+          <div>
+            <p className="eyebrow">{city ?? "No more cities"}</p>
+            <h2 id="campus-buy-title">A new campus</h2>
+          </div>
+          <button id="campus-buy-close" className="link-btn" onClick={onClose}>Close</button>
+        </header>
+        <p className="muted small">
+          Once every plot of your first campus is yours, you can buy land somewhere else. You own every plot of a new campus at once. Build anything there except a second
+          headquarters; talent still sits at headquarters.
+        </p>
+        <ul className="build-options">
+          {(Object.keys(CAMPUS_SIZES) as CampusSize[]).map((size) => {
+            const def = CAMPUS_SIZES[size];
+            const why = whyNotBuyCampus(game, size);
+            return (
+              <li key={size}>
+                <button id={`buy-campus-${size}`} className="build-option" disabled={!!why} title={why ?? undefined} onClick={() => (update((g) => buyCampus(g, size)), onBought(nextId))}>
+                  <span>{def.name}</span>
+                  <span className="muted small">{def.cols * def.rows} plots · {money(def.cost)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {whyNotBuyCampus(game, "small") && <span className="why small">{whyNotBuyCampus(game, "small")}</span>}
+      </section>
+    </div>
+  );
+}
+
+/** Upgrade or sell a building or data center. */
+export function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const b = game.buildings.find((x) => x.id === what.building);
+  const f = game.farms.find((x) => x.id === what.farm);
+  if (!b && !f) return null;
+  if (b && isHq(b.type) && !TIERED.includes(b.type)) return null;
+  const hq = !!b && isHq(b.type);
+  const nextTier = b ? b.tier + 1 : 0;
+  const upWhy = b ? whyNotUpgradeBuilding(game, b.id) : whyNotUpgradeFarm(game, f!.id);
+  const nextKind = f ? nextFarmKind(f.kind) : null;
+  const upgrading = b ? b.upgradeDays > 0 : !!f?.upgrade;
+  const preview = confirm ? demolishPreview(game, what) : null;
+  const tearWhy = whyNotDemolish(game, what);
+  const value = sellValue(game, what);
+  const name = b ? facility(game, b.id)?.name ?? BUILDINGS[b.type].name : FARM_BY_KIND[f!.kind].name;
+  return (
+    <div className="place-actions">
+      {(b ? TIERED.includes(b.type) : true) && (
+        <>
+          <h4 className="sub-head">Upgrade</h4>
+          {upgrading ? (
+            <p className="small warn">
+              {b ? `Builders are taking it to tier ${TIER_NAMES[b.tier].trim() || b.tier + 1}: ${b.upgradeDays} days left.` : `Becoming a ${FARM_BY_KIND[f!.upgrade!.kind].name.toLowerCase()}: ${f!.upgrade!.daysLeft} days left.`} It keeps working meanwhile.
+            </p>
+          ) : (b ? nextTier <= MAX_TIER : !!nextKind) ? (
+            <>
+              <p className="muted small">
+                {b
+                  ? `Tier ${b.tier} of ${MAX_TIER}. Tier ${nextTier} adds desks, security posts${BUILDINGS[b.type].maxRacks > 0 || b.type === "hq" ? " and server racks" : ""}.`
+                  : `Grow it into a ${FARM_BY_KIND[nextKind!].name.toLowerCase()}: ${FARM_BY_KIND[nextKind!].racks.toLocaleString()} racks, ${FARM_BY_KIND[nextKind!].desks} desks, ${FARM_BY_KIND[nextKind!].posts} security posts.`}
+              </p>
+              <button id="upgrade-place" className="hq-btn" disabled={!!upWhy} title={upWhy ?? undefined} onClick={() => update((g) => (b ? upgradeBuilding(g, b.id) : upgradeFarm(g, f!.id)))}>
+                {b ? `Upgrade to ${BUILDINGS[b.type].name}${TIER_NAMES[nextTier - 1]}` : `Upgrade to ${FARM_BY_KIND[nextKind!].name}`} · {money(b ? tierCost(b.type, nextTier) : farmUpgradeCost(f!.kind))}
+              </button>
+              {upWhy && <span className="why small">{upWhy}</span>}
+            </>
+          ) : (
+            <p className="muted small">{b ? `Fully upgraded: tier ${b.tier} of ${MAX_TIER}.` : "As big as data centers get."}</p>
+          )}
+        </>
+      )}
+      {!hq && (
+        <>
+          <h4 className="sub-head">Sell</h4>
+          <button id="demolish-place" className="hq-btn ghost small-btn danger" disabled={!!tearWhy} title={tearWhy ?? "Get back half of what you paid for it"} onClick={() => setConfirm(true)}>
+            Sell · {money(value.place)}
+          </button>
+          {tearWhy && <span className="why small">{tearWhy}</span>}
+        </>
+      )}
+      {preview && (
+        <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && setConfirm(false)}>
+          <section className="modal hire-popup" role="dialog" aria-modal="true" aria-labelledby="demolish-title">
+            <p className="eyebrow">Sell</p>
+            <h2 id="demolish-title">{name}</h2>
+            {preview.fired.length ? (
+              <p className="warn">
+                There {preview.fired.reduce((n, x) => n + x.n, 0) === 1 ? "is no desk" : "are no desks"} for{" "}
+                {preview.fired.map((x, i) => `${i ? (i === preview.fired.length - 1 ? " and " : ", ") : ""}${x.n} ${lowerFirst(x.n === 1 ? x.role.name : x.role.plural)}`).join("")}{" "}
+                anywhere else. They will be fired. Are you sure you want to go ahead?
+              </p>
+            ) : (
+              <p>Everyone who works here will move to free desks in your other buildings. Are you sure?</p>
+            )}
+            <p className="small">
+              You get back half of what you paid: {money(value.place)}.
+              {preview.gpusStuck > 0 && ` Its ${preview.gpusStuck.toLocaleString("en-US")} GPUs have no other racks to go to, so they are sold too (oldest first) for ${money(value.gpus)}.`}
+            </p>
+            <div className="modal-actions">
+              <button className="link-btn" onClick={() => setConfirm(false)}>Cancel</button>
+              <button id="demolish-confirm" className="primary-btn danger" onClick={() => (update((g) => demolish(g, what)), setConfirm(false), onGo(b ? b.campus : f!.campus ?? 0, null))}>
+                Sell for {money(value.total)}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Details and actions for the selected plot. */
+export function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot: number; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void }) {
+  const { building: b, farm } = plotContents(game, campus, plot);
+  const title = `Plot ${plot + 1}`;
+  const owned = campusGrid(game, campus).owned;
+
+  if (b) {
+    const def = BUILDINGS[b.type];
+    if (b.daysLeft > 0) {
+      const progress = 1 - b.daysLeft / def.buildDays;
+      return (
+        <section className="side-card inspector">
+          <p className="eyebrow">{title} · Under construction</p>
+          <h3>{def.name}</h3>
+          <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div style={{ width: `${progress * 100}%` }} />
+          </div>
+          <p className="muted small">{b.daysLeft} days until it opens.</p>
+          <PlaceActions what={{ building: b.id }} game={game} update={update} onGo={onGo} />
+        </section>
+      );
+    }
+    return (
+      <section className="side-card inspector">
+        <p className="eyebrow">{title}{TIERED.includes(b.type) ? ` · Tier ${b.tier}` : ""}</p>
+        <h3>{facility(game, b.id)?.name ?? def.name}</h3>
+        <p className="muted small">{def.description}</p>
+        <FacilityBody id={b.id} game={game} update={update} />
+        <PlaceActions what={{ building: b.id }} game={game} update={update} onGo={onGo} />
+      </section>
+    );
+  }
+
+  if (farm) return <SitePanel id={-farm.id} game={game} update={update} onGo={onGo} eyebrow={title} />;
+
+  if (plot < owned) {
+    const small = FARM_BY_KIND.small;
+    const farmWhy = whyNotBuyFarm(game, campus, plot);
+    return (
+      <section className="side-card inspector">
+        <p className="eyebrow">{title} · Empty</p>
+        <h3>Build here</h3>
+        {hqBuilding(game).type !== "hq" && <p className="why small">Move into a real headquarters before you build a campus.</p>}
+        <ul className="build-options">
+          {BUILDING_ORDER.filter((type) => !FRONTIER_LABS.includes(type) || hasUnlock(game, `build:${type}`)).map((type) => {
+            const def = BUILDINGS[type];
+            const why = whyNotBuild(game, type, plot, campus);
+            return (
+              <li key={type}>
+                <button id={`build-${type}`} className="build-option" disabled={!!why} title={why ?? def.description} onClick={() => update((g) => build(g, type, plot, campus))}>
+                  <span>{def.name}</span>
+                  <span className="muted small">
+                    {money(def.cost)} · {def.buildDays} days · {def.desks} desks for {def.roles === "any" ? "anyone" : def.roles.map((t) => TASK_BY_ID[t].name.toLowerCase()).join(" and ")} · {def.posts} security posts{def.effect ? ` · ${def.effect.toLowerCase()}` : ""}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          <li>
+            <button id="build-farm" className="build-option" disabled={!!farmWhy} title={farmWhy ?? small.description} onClick={() => update((g) => buyFarm(g, campus, plot))}>
+              <span>{small.name}</span>
+              <span className="muted small">
+                {money(farmCost(game, "small"))} · {small.days} days · {small.racks} server racks ({(small.racks * RACK_SLOTS).toLocaleString()} GPUs) · {small.desks} desks for technicians · {small.posts} security posts
+                {farmWhy ? ` · ${farmWhy}` : " · upgrade it to bigger sizes later"}
+              </span>
+            </button>
+          </li>
+        </ul>
+      </section>
+    );
+  }
+
+  if (campus === 0 && plot === game.land) {
+    const why = whyNotBuyLand(game);
+    return (
+      <section className="side-card inspector">
+        <p className="eyebrow">{title} · For sale</p>
+        <h3>Buy this plot</h3>
+        <p className="muted small">More land means more buildings. Each plot costs more than the last. Once you own all {MAX_PLOTS}, you can buy a new campus somewhere else.</p>
+        <button id="buy-land" className="hq-btn" disabled={!!why} title={why ?? undefined} onClick={() => update(buyLand)}>
+          Buy land · {money(landPrice(game))}
+        </button>
+        {why && <span className="why small">{why}</span>}
+      </section>
+    );
+  }
+
+  return (
+    <section className="side-card inspector">
+      <p className="eyebrow">{title}</p>
+      <h3>Not for sale yet</h3>
+      <p className="muted small">Buy the plots next to your campus first.</p>
+    </section>
+  );
+}
+
+/** Hire or let go several people of one role at once. */
+export function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facilityId: number; roleId: string; game: GameState; update: Props["update"]; onClose: () => void }) {
+  const role = ROLE_BY_ID[roleId];
+  const [n, setN] = useState(1);
+  const have = countAt(game, facilityId, roleId);
+  const canHire = maxHire(game, facilityId, roleId);
+  const hireWhy = n > canHire ? whyNotHireRole(game, facilityId, roleId) ?? (n > 1 ? `Room and cash for ${canHire} more.` : null) : null;
+  const fireWhy = n > have ? (have === 0 ? "Nobody to let go." : `Only ${have} here.`) : null;
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal hire-popup" role="dialog" aria-modal="true" aria-labelledby="hire-title">
+        <p className="eyebrow">{facility(game, facilityId)?.name}</p>
+        <h2 id="hire-title">{role.plural}</h2>
+        <dl className="rate-list">
+          <div><dt>Working here</dt><dd>{have}</dd></div>
+          <div><dt>Sign-on cost</dt><dd>{money(roleHireCost(game, role))} each</dd></div>
+          <div><dt>Wages</dt><dd>{money(roleSalary(game, role))}/mo each</dd></div>
+          <div><dt>Room for</dt><dd>{canHire} more</dd></div>
+        </dl>
+        <div className="stepper hire-count">
+          <span className="small">How many</span>
+          <button className="step-btn" id="hf-less" aria-label="Fewer" disabled={n <= 1} onClick={() => setN(n - 1)}>−</button>
+          <span className="mono step-n">{n}</span>
+          <button className="step-btn" id="hf-more" aria-label="More" disabled={n >= Math.max(canHire, have, 1)} onClick={() => setN(n + 1)}>+</button>
+        </div>
+        {hireWhy && <span className="why small">{hireWhy}</span>}
+        <div className="modal-actions">
+          <button className="link-btn" onClick={onClose}>Cancel</button>
+          <button id="hf-fire" className="secondary-btn" disabled={!!fireWhy} title={fireWhy ?? undefined} onClick={() => (update((g) => fireMany(g, facilityId, roleId, n)), onClose())}>
+            Fire {n}
+          </button>
+          <button id="hf-hire" className="primary-btn" disabled={!!hireWhy || canHire === 0} onClick={() => (update((g) => hireMany(g, facilityId, roleId, n)), onClose())}>
+            Hire {n} · {money(n * roleHireCost(game, role))}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** A data center: on a campus plot, or (in old games) somewhere else. */
+export function SitePanel({ id, game, update, onGo, eyebrow }: { id: number; game: GameState; update: Props["update"]; onGo?: (campus: number, plot: number | null) => void; eyebrow?: string }) {
+  const farm = game.farms.find((f) => f.id === -id);
+  if (!farm) return null;
+  const def = FARM_BY_KIND[farm.kind];
+  return (
+    <section className="side-card inspector">
+      <p className="eyebrow">{eyebrow ?? (farm.site !== null ? FARM_SITES[farm.site].city : "Data center")}</p>
+      <h3>{def.name}</h3>
+      <p className="muted small">{def.description}</p>
+      {farm.daysLeft > 0 ? (
+        <p className="muted small">{farm.daysLeft} days until it opens.</p>
+      ) : (
+        <FacilityBody id={id} game={game} update={update} />
+      )}
+      {onGo && <PlaceActions what={{ farm: farm.id }} game={game} update={update} onGo={onGo} />}
+    </section>
+  );
+}
+
+/** What's in one place, who works there, hiring and letting go, and its racks and GPUs. */
+export function FacilityBody({ id, game, update }: { id: number; game: GameState; update: Props["update"] }) {
+  const [pick, setPick] = useState<string | null>(null);
+  const f = facility(game, id);
+  if (!f) return null;
+  const use = buildingUse(game.staff, id);
+  const roles = rolesAt(f);
+  const slots = f.racks * RACK_SLOTS;
+  const here = gpusAt(game)[id] ?? 0;
+  const room = freeSlotsAt(game, id);
+  const chip = CHIP_GENS[chipGenAt(game.date)];
+  const rackWhy = id > 0 ? whyNotBuyRack(game, id) : null;
+  const few = game.cash < 8 * chipPrice(game) ? [1, 2, 4] : []; // when money is tight, buy them a few at a time
+  const buys = [...new Set([...few, 8, RACK_SLOTS, room].filter((n) => n > 0 && n <= room))].sort((x, y) => x - y);
+  const atHq = hqBuilding(game).id === id;
+  const next = atHq ? nextHq(game) : null;
+  const moveWhy = whyNotMoveHq(game);
+  return (
+    <>
+      {next && (
+        <div className="move-hq">
+          <h4 className="sub-head">Move somewhere bigger</h4>
+          <p className="small">
+            <strong>{BUILDINGS[next].name}</strong> · {money(BUILDINGS[next].cost)} to move in
+            {BUILDINGS[next].upkeep ? ` · ${money(BUILDINGS[next].upkeep)}/mo rent` : " · no rent"}
+          </p>
+          <p className="muted small">
+            {BUILDINGS[next].description} Room for {BUILDINGS[next].maxRacks} server {BUILDINGS[next].maxRacks === 1 ? "rack" : "racks"}
+            {next === "hq" ? ", and you can buy land and build a campus around it" : ""}. Your racks and GPUs come with you.
+          </p>
+          <button id="move-hq" className="hq-btn" disabled={!!moveWhy} onClick={() => update(moveHq)}>
+            Move in · {money(BUILDINGS[next].cost)}
+          </button>
+          {moveWhy && <span className="why small">{moveWhy}</span>}
+        </div>
+      )}
+      {atHq ? (
+        <>
+          <dl className="rate-list">
+            <div><dt>Desks in use</dt><dd>{game.elites.length} / {f.desks}</dd></div>
+          </dl>
+          <Executives game={game} update={update} />
+          {!next && <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>}
+        </>
+      ) : (
+        <>
+          <dl className="rate-list">
+            <div><dt>Desks in use</dt><dd>{use.desks} / {f.desks}</dd></div>
+            <div><dt>Security posts in use</dt><dd>{use.posts} / {f.posts}</dd></div>
+          </dl>
+          <h4 className="sub-head">Who works here</h4>
+          <ul className="role-rows">
+            {roles.map((r) => (
+              <li key={r.id}>
+                <span>
+                  {r.plural}
+                  <br />
+                  <span className="muted small">{money(roleHireCost(game, r))} to hire · {money(roleSalary(game, r))}/mo</span>
+                </span>
+                <span className="mono">{countAt(game, id, r.id)}</span>
+                <button id={`hirefire-${r.id}`} className="hq-btn ghost small-btn" onClick={() => setPick(r.id)}>Hire/fire</button>
+              </li>
+            ))}
+          </ul>
+          <dl className="rate-list">
+            <div className="total"><dt>Upkeep (wages)</dt><dd>{money(wagesAt(game, id))}/mo</dd></div>
+          </dl>
+        </>
+      )}
+      {pick && <HireFirePopup facilityId={id} roleId={pick} game={game} update={update} onClose={() => setPick(null)} />}
+
+      {(f.maxRacks > 0 || f.racks > 0) && (
+        <>
+          <h4 className="sub-head">Server racks and GPUs</h4>
+          <dl className="rate-list">
+            <div><dt>Server racks</dt><dd>{f.racks}{id > 0 ? ` / ${f.maxRacks}` : ""}</dd></div>
+            <div><dt>GPUs here</dt><dd>{here.toLocaleString("en-US")} / {slots.toLocaleString("en-US")}</dd></div>
+          </dl>
+          {id > 0 && f.racks < f.maxRacks && (
+            <button id="buy-rack" className="hq-btn ghost small-btn" disabled={!!rackWhy} title={rackWhy ?? `Room for ${RACK_SLOTS} more GPUs`} onClick={() => update((g) => buyRack(g, id))}>
+              Buy a server rack · {money(rackCost(game, id))}
+            </button>
+          )}
+          {f.racks > 0 && (
+            <>
+              <p className="small">
+                <strong>{chip.name}</strong> · {money(chipPrice(game))} each
+                <span className="muted"> · {Math.floor(game.chipsLeft).toLocaleString()} left on the market</span>
+              </p>
+              <div className="btn-row">
+                {buys.map((n) => {
+                  const w = whyNotBuyGpus(game, n, id);
+                  return (
+                    <button key={n} id={n === room ? "buy-gpus-fill" : `buy-gpus-${n}`} className="hq-btn ghost small-btn" disabled={!!w} title={w ?? undefined} onClick={() => update((g) => buyGpus(g, n, id))}>
+                      {n === room ? "Fill: " : "+"}{n.toLocaleString()} {n === 1 ? "GPU" : "GPUs"} · {money(n * chipPrice(game))}
+                    </button>
+                  );
+                })}
+                {room === 0 && <span className="muted small">Its racks are full.</span>}
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/** The whole campus at a glance: people, desks, compute, research and costs, in cards you can fold and reorder. */
+export function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameState; costs: ReturnType<typeof monthlyCosts>; update: Props["update"]; onOpenSite: (id: number) => void; onOpenHq: () => void }) {
+  const pts = pointsPerDay(game);
+  const byTask = TASKS.map((t) => ({ t, n: game.staff.filter((p) => p.task === t.id).length + game.elites.filter((id) => game.eliteTask[id] === t.id).length })).filter((x) => x.n > 0);
+  const idle = game.staff.filter((p) => p.task === null).length;
+  const fmt = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
+  const [info, setInfo] = useState<OutputKey | null>(null);
+  const row = (key: OutputKey, label: string, value: string, unit: (n: number) => string) => {
+    const open = info === key;
+    const b = open ? outputBreakdown(game, key) : null;
+    return (
+      <div key={key} className={`output-row${open ? " is-open" : ""}`}>
+        <dt>
+          {label}
+          <button id={`output-info-${key}`} className="info-btn" aria-expanded={open} aria-label={`What adds up to ${label.toLowerCase()}`} onClick={() => setInfo(open ? null : key)}>
+            i
+          </button>
+        </dt>
+        <dd>{value}</dd>
+        {b && (
+          <ul className="output-parts">
+            {b.parts.length ? (
+              b.parts.map((p, i) => (
+                <li key={i}>
+                  <span>{p.label}</span>
+                  <span className="mono">{unit(p.value)}</span>
+                </li>
+              ))
+            ) : (
+              <li className="muted">Nothing yet.</li>
+            )}
+            {b.note && <li className="muted small">{b.note}</li>}
+          </ul>
+        )}
+      </div>
+    );
+  };
+  const perDay = (n: number) => `${fmt(n)} pts/day`;
+  const count = (n: number) => n.toLocaleString("en-US");
+  return (
+    <SideCards
+      storageKey="ss-campus-cards"
+      cards={[
+        {
+          id: "campus-stats",
+          title: "Campus overview",
+          body: (
+            <>
+              <dl className="rate-list">
+                <div><dt>Employees</dt><dd>{game.staff.length}</dd></div>
+                <div><dt>Talent</dt><dd>{game.elites.length}</dd></div>
+                <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
+                <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
+                <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
+              </dl>
+              <h4 className="sub-head">Who does what</h4>
+              <dl className="rate-list">
+                {byTask.map(({ t, n }) => (
+                  <div key={t.id}><dt>{t.name}</dt><dd>{n}</dd></div>
+                ))}
+                {idle > 0 && <div><dt>Idle</dt><dd>{idle}</dd></div>}
+              </dl>
+              <p className="muted small">Click a building to hire people, buy server racks and fill them with GPUs.</p>
+              <button id="open-hq" className="link-btn" onClick={onOpenHq}>
+                Talent at Headquarters →
+              </button>
+            </>
+          ),
+        },
+        { id: "compute-card", title: "Compute and power", body: <ComputeCard game={game} update={update} onOpen={onOpenSite} /> },
+        {
+          id: "output-card",
+          title: "Output",
+          body: (
+            <dl className="rate-list">
+              {OUTPUT_FIELDS.filter((f) => fieldOpen(game, f)).map((f) => row(f, FIELD_NAMES[f], perDay(pts[f]), perDay))}
+              {row("compute", "Compute", `${flops(game.gpus)} (${count(chipCount(game))} GPUs)`, flops)}
+              {row("slots", "GPU slots", `${count(chipCount(game))} / ${count(gpuSlots(game))}`, (n) => `${count(n)} slots`)}
+            </dl>
+          ),
+        },
+        {
+          id: "costs-card",
+          title: "Monthly costs",
+          body: (
+            <dl className="rate-list">
+              <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
+              <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>
+              {costs.research > 0 && <div><dt>Power for your model doing research</dt><dd>{money(costs.research)}</dd></div>}
+              {costs.marketing > 0 && <div><dt>Campaigns</dt><dd>{money(costs.marketing)}</dd></div>}
+              <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
+              {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
+              <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
+            </dl>
+          ),
+        },
+      ]}
+    />
+  );
+}
