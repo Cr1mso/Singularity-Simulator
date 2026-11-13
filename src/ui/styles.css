@@ -237,6 +237,13 @@ kbd {
 .stat-grid dt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
 .stat-grid dd { margin: 2px 0 0; font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: 17px; }
 .stat-grid.compact { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* the grid's lines are its background showing through, so an empty cell shows as a block: the last stat stretches over any */
+.stat-grid > div:last-child:nth-child(3n + 1) { grid-column: span 3; }
+.stat-grid > div:last-child:nth-child(3n + 2) { grid-column: span 2; }
+.stat-grid.compact > div:last-child { grid-column: auto; }
+.stat-grid.compact > div:last-child:nth-child(4n + 1) { grid-column: span 4; }
+.stat-grid.compact > div:last-child:nth-child(4n + 2) { grid-column: span 3; }
+.stat-grid.compact > div:last-child:nth-child(4n + 3) { grid-column: span 2; }
 
 /* ---------- Start select ---------- */
 .starts-body { display: flex; flex-direction: column; gap: 20px; max-width: 76rem; width: 100%; margin: 0 auto; }
@@ -744,6 +751,8 @@ html[data-skin="contrast"] {
   .level-row { grid-template-columns: 1fr; }
   .viewtab { font-size: 15px; padding: 8px 10px 7px; white-space: nowrap; flex-shrink: 0; }
   .stat-grid, .stat-grid.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-grid > div:last-child, .stat-grid.compact > div:last-child { grid-column: auto; }
+  .stat-grid > div:last-child:nth-child(odd), .stat-grid.compact > div:last-child:nth-child(odd) { grid-column: span 2; }
   .pros-cons { grid-template-columns: 1fr; }
   .clock { margin-left: 0; width: 100%; }
   .clock-date { text-align: left; margin-right: auto; }
