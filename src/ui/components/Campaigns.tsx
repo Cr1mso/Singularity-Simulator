@@ -131,7 +131,7 @@ function NewCampaign({ kind, game, update }: { kind: CampaignKind; game: GameSta
       </label>
       <label className="small campaign-field">
         PR agents{" "}
-        <input type="number" min={0} max={free} value={pickStaff} onChange={(e) => setStaff(Math.max(0, Math.min(free, Math.floor(Number(e.target.value) || 0))))} aria-label="PR agents on it" />
+        <input type="number" min={0} max={free} value={pickStaff || ""} placeholder="0" onChange={(e) => setStaff(Math.max(0, Math.min(free, Math.floor(Number(e.target.value) || 0))))} aria-label="PR agents on it" />
         <span className="muted"> of {free}</span>
       </label>
       {kind === "smear" && targets.length > 0 && (
@@ -199,7 +199,7 @@ function RunningCampaign({ c, game, update }: { c: Campaign; game: GameState; up
         ))}
       <label className="small campaign-field">
         PR agents{" "}
-        <input type="number" min={0} max={max} value={pickStaff} onChange={(e) => setStaff(Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0))))} aria-label="PR agents on it" />
+        <input type="number" min={0} max={max} value={pickStaff || ""} placeholder="0" onChange={(e) => setStaff(Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0))))} aria-label="PR agents on it" />
         <span className="muted"> of {max}</span>
       </label>
       <BudgetPick budgets={budgets} step={step} setStep={setStep} />

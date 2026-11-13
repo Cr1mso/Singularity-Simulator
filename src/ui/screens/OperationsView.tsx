@@ -416,7 +416,7 @@ function GovCaseSection({ game, update }: Pick<Props, "game" | "update">) {
         </Action>
         <div className="op-action">
           <label className="small muted" htmlFor="bribe-amount">Offer a bribe</label>
-          <input id="bribe-amount" type="number" min={0} step={10_000} value={amount} onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))} />
+          <input id="bribe-amount" type="number" min={0} step={10_000} value={amount || ""} placeholder="0" onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))} />
           <button id="bribe" className="hq-btn" disabled={!!whyNotBribe(game, amount)} onClick={() => update((g) => bribeAgent(g, amount))}>
             Offer {money(amount)}
           </button>

@@ -41,7 +41,7 @@ Everything here is in `src/engine/agi.ts` (rules) and `src/ui/screens/AgiSection
 
 ## What your AGI will do
 
-Solve open problems and prove theorems always. Brief the government (−15 scrutiny, +5 approval) only if your best AGI looks 70% aligned or more. Manipulation, infiltration and sabotage only if it doesn't.
+Manipulation, infiltration and sabotage, only if your best AGI looks less than 70% aligned: an aligned one won't do them.
 
 ## Robots
 

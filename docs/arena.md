@@ -6,7 +6,8 @@ New game → Vanilla (the first start). Every lab starts on 12 June 2017 in San 
 `src/content/starts.ts`): $5M, 16 GPUs, a research lab and a small data center, four employees and a founder. Envy's
 chips come out on their real schedule. Nothing else from history happens: no scripted rival labs or releases, no dated
 twids, no history items except ones that unlock something. Nobody reaches superintelligence on a schedule
-(`race.siDate` is pushed out); the first lab whose AI ascends wins, and if every lab is out, nobody does.
+(`race.siDate` is pushed out). A lab wins by being the last one left (the others bankrupt, seized or destroyed), by an
+aligned ascension, by uploading humanity or by grey goo, whichever comes first; if every lab is out, nobody does.
 
 You either **play** (your lab plus one to five AI labs) or **watch** (two to five AI labs). The AI labs take the names,
 colours, founders and cities of OpenIntelligence, Moodol (`infini`), Humane, Farseek and Bastion (`ARENA_LABS`).

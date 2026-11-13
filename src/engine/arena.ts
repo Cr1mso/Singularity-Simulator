@@ -142,10 +142,18 @@ export function worldTick(w: World): World {
   labs = labs.map((l) => (l.state.gameOver && l.state.date !== date ? { ...l, state: { ...l.state, date } } : l));
   let next = sync({ ...w, labs });
   // the race: the first lab whose AI ascends wins; if every lab is out, nobody does
+  // the last lab standing wins: everyone else went bankrupt, was seized or was destroyed
+  const alive = next.labs.filter((l) => !l.state.gameOver);
+  if (next.labs.length > 1 && alive.length === 1 && !next.labs.some((l) => l.state.gameOver?.won)) {
+    const last = alive[0];
+    const text = `Every other lab is out of the race. ${last.name} is the last lab standing.`;
+    next = { ...next, labs: next.labs.map((l) => (l.id === last.id ? { ...l, state: { ...l.state, gameOver: { date, text, won: true }, news: addNews(l.state, text) } } : l)) };
+  }
   const winner = next.labs.find((l) => l.state.gameOver?.won);
   if (winner) {
-    const text = `${winner.name}'s AI ascended first, on ${date}.`;
-    next = { ...next, over: { date, winner: winner.id, text }, labs: next.labs.map((l) => (l.id === winner.id || l.state.gameOver ? l : { ...l, state: { ...l.state, gameOver: { date, text: `${text} ${l.name} didn't get there first.`, won: false } } })) };
+    const how = winner.state.gameOver!.text;
+    const text = alive.length === 1 && alive[0].id === winner.id ? how : `${winner.name} won on ${date}: ${how}`;
+    next = { ...next, over: { date, winner: winner.id, text }, labs: next.labs.map((l) => (l.id === winner.id || l.state.gameOver ? l : { ...l, state: { ...l.state, gameOver: { date, text: `${text} ${l.name} lost.`, won: false } } })) };
   } else if (next.labs.every((l) => l.state.gameOver)) next = { ...next, over: { date, winner: null, text: "Every lab is out of the race." } };
   return next;
 }

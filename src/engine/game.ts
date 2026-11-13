@@ -1056,7 +1056,7 @@ export interface GameState {
   rivalRep: Record<string, RivalRep>; // rival id -> what your smear campaigns have done to its reputation
   rivalGrudge: Record<string, string>; // rival id -> until when it's out to get you, after catching you at something
   readyOn: Record<string, string>; // action key -> date it can be done again (events, reconnaissance)
-  bankruptDays: number | null; // days left on the bankruptcy clock once you've first gone below zero; it stops while you're above
+  bankruptDays: number | null; // days left on the bankruptcy clock while below zero; null when above zero
   fieldsOpen: Field[]; // skills you've opened beyond the starting ones (they stay open)
   branchesOpen: string[]; // sealed skill branches whose gate you've met (they stay open)
   // after AGI (agi.ts)
@@ -1082,7 +1082,10 @@ export interface Race {
 }
 
 /** Days you get to climb back above zero before the company goes bankrupt. */
-export const BANKRUPT_DAYS = 30;
+/** Days in a row below zero before you go bankrupt; getting back above zero resets the count. */
+export const BANKRUPT_DAYS = 45;
+/** Days left when the warning pops up. */
+export const BANKRUPT_WARN = 15;
 
 // ---------- Helpers ----------
 
@@ -1526,7 +1529,7 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     game.models = game.models.map((m) => (m.users === undefined ? { ...m, users: m.released ? modelUserGoal(game, m) : 0 } : m));
     // version 29: skills open as you hire; anything you'd already learned keeps its skill open
     game.fieldsOpen = [...new Set([...(game.fieldsOpen ?? []), ...game.algorithms.filter((id) => !fresh.algorithms.includes(id)).map((id) => ALGORITHM_BY_ID[id].field)])].filter((f) => !STARTING_FIELDS.includes(f));
-    if (saved.bankruptDays === undefined) game.bankruptDays = game.cash < 0 ? BANKRUPT_DAYS : null;
+    if (saved.bankruptDays === undefined || game.cash >= 0) game.bankruptDays = game.cash < 0 ? BANKRUPT_DAYS : null;
     // the race now follows real history, with superintelligence in 2027: older saves move to the new timeline
     if (game.race.siDate > "2028-12-31" && !game.arena) game.race = { ...game.race, siDate: game.date < fresh.race.siDate ? fresh.race.siDate : addDays(game.date, 365) };
     game.aiUsers = Math.max(game.aiUsers, aiUsersOn(game.date));
@@ -4750,7 +4753,7 @@ export function startIpo(state: GameState): GameState {
 // Once you own a superintelligence, it opens new operations. The smarter it is, the more it can do
 // and the less likely it is to be caught. The last ones take a mind far beyond anything else.
 
-export type SiOp = "sabotage" | "infiltrate" | "manipulate" | "science" | "math" | "brief";
+export type SiOp = "sabotage" | "infiltrate" | "manipulate";
 
 export interface SiOpDef {
   id: SiOp;
@@ -4763,9 +4766,6 @@ export interface SiOpDef {
 }
 
 export const SI_OPS: SiOpDef[] = [
-  { id: "science", name: "Solve open scientific problems", minIq: 150, cooldown: 60, risk: 0, description: "New materials, drugs and fusion designs. You license the patents." },
-  { id: "math", name: "Prove famous theorems", minIq: 150, cooldown: 60, risk: 0, description: "Problems mathematicians have worked on for centuries. Skill points in everything." },
-  { id: "brief", name: "Brief the government", minIq: 150, cooldown: 60, risk: 0, aligned: true, description: "Your AGI walks regulators through everything it does, honestly. Scrutiny falls and approval rises a little." },
   { id: "manipulate", name: "Run a manipulation campaign", minIq: 150, cooldown: 45, risk: 0.3, aligned: false, description: "Millions of fake voices online, all saying nice things about you. Approval rises." },
   { id: "infiltrate", name: "Infiltrate the government", minIq: 200, cooldown: 60, risk: 0.35, aligned: false, description: "Into the agencies watching you. Scrutiny falls, and so does any case against you." },
   { id: "sabotage", name: "Sabotage {lead}", minIq: 200, cooldown: 60, risk: 0.3, aligned: false, description: "Quietly corrupt the leading lab's code and data. Their AGI comes later." },
@@ -4827,16 +4827,6 @@ export function siOp(state: GameState, op: SiOp): GameState {
   const say = (t: string) => addNews(base, t);
   const lead = raceLeader(state).name;
   switch (op) {
-    case "science": {
-      const cash = Math.min(50e9, Math.round((20_000_000 * (iq / 150) ** 1.5) / 1e6) * 1e6);
-      return { ...base, cash: state.cash + cash, approval: moveApproval(state.approval, 3), news: say(`${m.name} solved three problems science had given up on. The patents are worth ${fmtMoney(cash)}.`) };
-    }
-    case "math": {
-      const pts = Math.round(500 * (iq / 150));
-      const points = { ...state.points };
-      for (const f of AI_FIELDS) points[f] = (points[f] ?? 0) + pts;
-      return { ...base, points, news: say(`${m.name} proved a theorem that stood for two hundred years, in an afternoon. +${pts.toLocaleString("en-US")} points in every skill.`) };
-    }
     case "manipulate":
       if (caught) return { ...base, approval: moveApproval(state.approval, -20), ...harm({ ...base, approval: moveApproval(state.approval, -20) }, 10, `Journalists traced a flood of fake accounts back to ${state.companyName}. Approval −20.`) };
       return { ...base, approval: moveApproval(state.approval, 20), news: say(`Public opinion about ${state.companyName} has turned warm, for no reason anyone can name. Approval +20.`) };
@@ -4852,8 +4842,6 @@ export function siOp(state: GameState, op: SiOp): GameState {
       const days = Math.min(30, Math.round(10 + iq / 200));
       return { ...base, race: { ...state.race, siDate: addDays(state.race.siDate, days) }, news: say(`${m.name} slipped poisoned code into ${lead}'s training runs. They've lost about ${days} days.`) };
     }
-    case "brief":
-      return { ...base, scrutiny: Math.max(0, state.scrutiny - 15), approval: moveApproval(state.approval, 5), news: say(`${m.name} spent a week answering regulators' questions, honestly. Scrutiny −15.`) };
   }
 }
 
@@ -5854,26 +5842,31 @@ export function tick(state: GameState): GameState {
   // monthly bills on the 1st
   if (date.endsWith("-01")) next.cash = next.cash - monthlyCosts(next).total;
 
-  // below zero, the bankruptcy clock runs; above zero it stops where it is
+  // below zero, the bankruptcy clock runs; getting back above zero resets it
   if (next.cash < 0) {
     if (next.bankruptDays === null) {
       next.bankruptDays = BANKRUPT_DAYS;
+      next.news = addNews(next, `${state.companyName} is below zero. Stay below for ${BANKRUPT_DAYS} days in a row and you go bankrupt.`);
+    }
+    next.bankruptDays -= 1;
+    if (next.bankruptDays === BANKRUPT_WARN)
       next.popups = [
         ...next.popups,
         {
           kind: "event",
           title: "Out of money",
-          text: `${state.companyName} is below zero. You have ${BANKRUPT_DAYS} days to get your cash back above zero: raise money, release a model, or let people go. If you get back above zero the clock stops, but it starts again where it left off if you fall below.`,
+          text: `${state.companyName} has been below zero for ${BANKRUPT_DAYS - BANKRUPT_WARN} days. ${BANKRUPT_WARN} more and you go bankrupt: raise money, release a model, sell buildings or GPUs, or let people go. Getting back above zero resets the clock.`,
         },
       ];
-    } else if (state.cash >= 0) next.news = addNews(next, `You're below zero again. ${next.bankruptDays} days left on the bankruptcy clock.`);
-    next.bankruptDays -= 1;
     if (next.bankruptDays <= 0) {
       const text = `${state.companyName} ran out of money and went bankrupt. The lights are off, the GPUs are sold, and the race goes on without you.`;
       next.gameOver = { date, text, won: false };
       next.news = addNews(next, text);
     }
-  } else if (state.cash < 0 && next.bankruptDays !== null) next.news = addNews(next, `Back above zero. The bankruptcy clock stopped with ${next.bankruptDays} days left.`);
+  } else if (next.bankruptDays !== null) {
+    next.news = addNews(next, `Back above zero. The bankruptcy clock is reset.`);
+    next.bankruptDays = null;
+  }
 
   // sealed skill branches open when their gate is met, and stay open
   for (const b of BRANCHES)

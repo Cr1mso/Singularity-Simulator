@@ -256,10 +256,10 @@ function JobsPart({ game, update }: Props) {
       <h4 className="sub-head">What {m.name} will do</h4>
       <p className="muted small">
         {aligned
-          ? `${m.name} is aligned (${Math.round(m.facade)}%), so it only takes honest work. A less aligned AGI would do the dirty jobs too.`
-          : `${m.name} is only ${Math.round(m.facade)}% aligned. It'll do the dirty jobs, and it won't brief anyone honestly.`}
+          ? `${m.name} is aligned (${Math.round(m.facade)}%), so it won't do dirty jobs. A less aligned AGI would.`
+          : `${m.name} is only ${Math.round(m.facade)}% aligned. It'll do the dirty jobs.`}
       </p>
-      <div className="op-row">
+      {ops.length > 0 && <div className="op-row">
         {ops.map((o) => {
           const risk = siCaughtChance(game, o.id);
           return (
@@ -268,7 +268,7 @@ function JobsPart({ game, update }: Props) {
             </Action>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }

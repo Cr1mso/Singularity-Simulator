@@ -42,7 +42,7 @@ export function Scraping({ game, update }: { game: GameState; update: Update }) 
         <Factors game={game} lead={c.lead} staff={c.staff} />
         <label className="small campaign-field">
           Data engineers{" "}
-          <input type="number" min={0} max={engineers} value={pickStaff} onChange={(e) => setStaff(Math.max(0, Math.min(engineers, Math.floor(Number(e.target.value) || 0))))} aria-label="Data engineers on it" />
+          <input type="number" min={0} max={engineers} value={pickStaff || ""} placeholder="0" onChange={(e) => setStaff(Math.max(0, Math.min(engineers, Math.floor(Number(e.target.value) || 0))))} aria-label="Data engineers on it" />
           <span className="muted"> of {engineers}</span>
         </label>
         <div className="campaign-buttons">
@@ -78,7 +78,7 @@ export function Scraping({ game, update }: { game: GameState; update: Update }) 
       </label>
       <label className="small campaign-field">
         Data engineers{" "}
-        <input type="number" min={0} max={engineers} value={pickStaff} onChange={(e) => setStaff(Math.max(0, Math.min(engineers, Math.floor(Number(e.target.value) || 0))))} aria-label="Data engineers on it" />
+        <input type="number" min={0} max={engineers} value={pickStaff || ""} placeholder="0" onChange={(e) => setStaff(Math.max(0, Math.min(engineers, Math.floor(Number(e.target.value) || 0))))} aria-label="Data engineers on it" />
         <span className="muted"> of {engineers}</span>
       </label>
       {pickLead && <Factors game={game} lead={pickLead} staff={pickStaff} />}
