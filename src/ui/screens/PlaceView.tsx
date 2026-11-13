@@ -1,6 +1,6 @@
 import { CHIP_GENS, chipGenAt, ENVY, GSM } from "../../content/chips";
 import { GOVERNMENTS } from "../../content/governments";
-import { CASE_SCRUTINY, chipPrice, type GameState } from "../../engine/game";
+import { CASE_SCRUTINY, caseDaysLeft, chipPrice, SEIZE_SCRUTINY, type GameState } from "../../engine/game";
 import { useState } from "react";
 import { flops, money } from "../format";
 
@@ -61,10 +61,10 @@ export function PlaceView({ id, game, onBack }: { id: PlaceId; game: GameState; 
         {id === "us" && (
           <p className="rival-model">
             {game.govCase ? (
-              <span className="why">Special Agent {game.govCase.agent} has a case against {game.companyName}: {Math.round(game.govCase.progress)}%. At 100% they seize everything.</span>
+              <span className="why">Special Agent {game.govCase.agent} has a case against {game.companyName}, {caseDaysLeft(game)} days left. Scrutiny is {Math.round(game.scrutiny)}; at {SEIZE_SCRUTINY} they seize everything.</span>
             ) : (
               <>
-                Your scrutiny is <strong>{Math.round(game.scrutiny)}</strong>. At {CASE_SCRUTINY}, a federal agent opens a case against {game.companyName}.
+                Your scrutiny is <strong>{Math.round(game.scrutiny)}</strong>. Above {CASE_SCRUTINY}, a federal agent opens a case against {game.companyName}.
               </>
             )}
           </p>

@@ -28,7 +28,7 @@ export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
 
 /** The kinds of work each talent can do at all. Everything else, they can't help with. */
 export const ABILITIES: Record<string, TaskId[]> = {
-  you: ["ml", "training", "fundraising", "recruiting"],
+  you: ["ml", "training", "fundraising", "recruiting", "pr"],
   wes: ["ml", "training", "data"],
   daniel: ["fundraising", "recruiting", "pr"],
   ivan: ["ml", "training", "alignment"],

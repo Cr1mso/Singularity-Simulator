@@ -870,6 +870,11 @@ html[data-skin="contrast"] {
 .campaign-card { padding: 10px; border: 1px solid var(--edge); border-radius: 6px; }
 .campaign-field { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .campaign-field input { width: 4.5rem; }
+.campaign-card.is-running { border-color: var(--brass); }
+.campaign-factors { display: flex; flex-direction: column; gap: 2px; }
+.campaign-factors ul { margin: 0; padding-left: 16px; }
+.campaign-mult { font-size: 1.1em; }
+.campaign-buttons { display: flex; gap: 6px; }
 .rival-campaigns ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 
 /* Train and Deploy windows */

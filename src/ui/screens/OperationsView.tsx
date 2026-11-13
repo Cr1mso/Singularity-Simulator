@@ -15,9 +15,9 @@ import {
   bestModel,
   bribeAgent,
   campusCardOpen,
-  CASE_DROP,
-  CASE_LOW,
-  CASE_LOW_DAYS,
+  CASE_DAYS,
+  caseDaysLeft,
+  SEIZE_SCRUTINY,
   CASE_OPS,
   caseOp,
   convictionChance,
@@ -97,7 +97,6 @@ import {
   RECRUIT_EVENT_COST,
   recruitEventChance,
   restingApproval,
-  hypeTaste,
   approvalTaste,
   whyNotFundEvent,
   whyNotRecruitEvent,
@@ -377,7 +376,7 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
       </p>
       <p className="small">
         <strong>{Math.round(inv.progress)}%</strong> of the way to you · about {investigationPace(game).toFixed(2)} points a day{watching ? ", half speed while you're watching them" : ""}. The more
-        attention your company gets (hype, scrutiny, and approval far from average), the faster they go.
+        attention your company gets (scrutiny, and approval far from average), the faster they go.
       </p>
       <Meter value={inv.progress} danger />
       <h4 className="sub-head">Only talent can do this</h4>
@@ -390,29 +389,28 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
   );
 }
 
-/** A federal agent's case. It grows with harm, falls when nothing happens, and ends when it stays low. */
+/** A federal agent's case: 45 days in which scrutiny must stay under 100. */
 function GovCaseSection({ game, update }: Pick<Props, "game" | "update">) {
   const c = game.govCase!;
   const [amount, setAmount] = useState(Math.ceil(c.price / 50_000) * 50_000);
   const who = bestCovert(game);
-  const today = c.lastHarm === game.date ? 0 : -CASE_DROP;
+  const left = caseDaysLeft(game);
   return (
     <section className="side-card case-card" id="gov-case">
       <h3>Federal case</h3>
       <p className="small">
-        Special Agent <strong>{c.agent}</strong> is building a case against {game.companyName}. At 100%, the government seizes everything and the game is over.
+        Special Agent <strong>{c.agent}</strong> is investigating {game.companyName}. If your scrutiny reaches {SEIZE_SCRUTINY} before the case closes, the government seizes everything and the game is over.
       </p>
       <p className="small">
-        <strong>{Math.round(c.progress)}%</strong> · {today >= 0 ? "+" : ""}
-        {today.toFixed(1)} a day right now. Any harm your company does adds to it. It falls {CASE_DROP} a day when nothing bad happens. Keep it under {CASE_LOW} for {CASE_LOW_DAYS} days and the agent gives up, which halves your scrutiny
-        {c.progress < CASE_LOW ? ` (${c.lowDays} of ${CASE_LOW_DAYS} so far)` : ""}.
+        Scrutiny <strong>{Math.round(game.scrutiny)}</strong> of {SEIZE_SCRUTINY} · <strong>{left}</strong> of {CASE_DAYS} days left. Scrutiny doesn't fade while the case is open, and any harm adds to it. Get to the end and the case closes, and your scrutiny goes back to 0.
       </p>
-      <Meter value={c.progress} danger />
+      <Meter value={game.scrutiny} danger />
+      <Meter value={((CASE_DAYS - left) / CASE_DAYS) * 100} />
       <div className="op-row">
         <Action id="agent-recon" why={whyNotReconAgent(game)} onClick={() => update(reconAgent)} label={`Look into the agent · ${money(agentReconCost(game))}`}>
           {c.intel
             ? agentIntel(c)
-            : `Find out whether they'd take a bribe, and how much.${who ? ` ${eliteName(game, who)} would do it: ${Math.round(covertChance(game, 0.35) * 100)}% chance. ` : " "}If they notice, the case grows.`}
+            : `Find out whether they'd take a bribe, and how much.${who ? ` ${eliteName(game, who)} would do it: ${Math.round(covertChance(game, 0.35) * 100)}% chance. ` : " "}If they notice, your scrutiny goes up.`}
         </Action>
         <div className="op-action">
           <label className="small muted" htmlFor="bribe-amount">Offer a bribe</label>
@@ -420,7 +418,7 @@ function GovCaseSection({ game, update }: Pick<Props, "game" | "update">) {
           <button id="bribe" className="hq-btn" disabled={!!whyNotBribe(game, amount)} onClick={() => update((g) => bribeAgent(g, amount))}>
             Offer {money(amount)}
           </button>
-          <span className="muted small">If they won't take money, they report it. Offer too little and they say no, and the case grows. Offer too much and it's just gone.</span>
+          <span className="muted small">If they won't take money, they report it. Offer too little and they say no, and your scrutiny goes up. If they take it, the case closes and scrutiny goes back to 0. Offer too much and it's just gone.</span>
           {whyNotBribe(game, amount) && <span className="why small">{whyNotBribe(game, amount)}</span>}
         </div>
       </div>
@@ -533,28 +531,23 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
   );
 }
 
-/** The Marketing Center's work: hype and approval, campaigns, smears against rival labs, and events. */
+/** The Marketing Center's work: approval, campaigns, smears against other labs, and events. */
 function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
   const fund = fundEventDeal(game);
   return (
     <section className="side-card" id="marketing">
       <h3>Marketing</h3>
       <dl className="stat-grid compact">
-        <div title="How much buzz there is about you, 0 to 100. More people try your models, and investors think you're worth more. It fades unless releases, campaigns or public relations keep it up.">
-          <dt>Hype</dt>
-          <dd>{Math.round(game.hype)}</dd>
-        </div>
         <ApprovalStat game={game} id="approval-info" />
         <ScrutinyStat game={game} id="scrutiny-info" />
-        <div title="What investors think you're worth: your best released model or your revenue, whichever is bigger, times hype and approval.">
+        <div title="What investors think you're worth: your best released model or your revenue, whichever is bigger, times approval.">
           <dt>Valuation</dt>
           <dd>{money(companyValuation(game))}</dd>
         </div>
       </dl>
       <p className="muted small">
-        Hype and approval decide how many people pick your models over a rival's of the same intelligence: right now hype gives ×{hypeTaste(game.hype).toFixed(2)} and approval ×
-        {approvalTaste(game.approval).toFixed(2)}. Releasing a model clearly better than everyone else's builds hype best. Approval drifts back toward{" "}
-        {Math.round(restingApproval(game))}% on its own.
+        Approval decides how many people pick your models over another lab's of the same intelligence: right now ×{approvalTaste(game.approval).toFixed(2)}. Good deeds raise it and
+        incidents lower it, and it drifts back toward {Math.round(restingApproval(game))}% on its own.
       </p>
 
       <h4 className="sub-head">Campaigns</h4>
@@ -565,11 +558,11 @@ function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
       {recruitingOpen(game) && <TalentSlot game={game} update={update} task="recruiting" />}
       <div className="op-row">
         <Action id="event-fund" why={whyNotFundEvent(game)} onClick={() => update(hostFundEvent)} label={`Fundraising event · ${money(fundEventCost(game))}`}>
-          {pctText(fundEventChance(game))} chance investors put in about {money(fund.amount)} for {pctText(fund.stake)} of the company. Better with fundraisers, hype and approval.
+          {pctText(fundEventChance(game))} chance investors put in about {money(fund.amount)} for {pctText(fund.stake)} of the company. Better with fundraisers and approval.
           Every two months.
         </Action>
         <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
-          {pctText(recruitEventChance(game))} chance some talent wants to talk afterwards. Better with recruiters, hype and approval. Once a month.
+          {pctText(recruitEventChance(game))} chance some talent wants to talk afterwards. Better with recruiters and approval. Once a month.
         </Action>
       </div>
     </section>

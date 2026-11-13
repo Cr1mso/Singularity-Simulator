@@ -143,6 +143,12 @@ export function MoneyPanel({ game, update, goTo, onOpenModels, onClose }: Props)
               <span className="mono bad">−{money(costs.rental)}</span>
             </li>
           )}
+          {costs.marketing > 0 && (
+            <li className="money-row">
+              <span>Campaigns <button className="link-btn" onClick={() => jump("ops")}>Operations →</button></span>
+              <span className="mono bad">−{money(costs.marketing)}</span>
+            </li>
+          )}
           {costs.overhead > 0 && (
             <li className="money-row">
               <span>Legal and other overhead</span>

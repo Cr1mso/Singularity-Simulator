@@ -59,11 +59,10 @@ export interface Algorithm {
   defense?: number; // share of sabotage blocked on top of your security team
   counterintel?: number; // added chance each month of catching a rival spy
   recon?: number; // added chance your spies succeed and stay hidden
-  hypeMult?: number; // multiplies hype from campaigns, releases and public relations
   demandAll?: number; // multiplies demand for every model you serve
   approvalShield?: number; // multiplies approval lost to incidents
   approvalBase?: number; // points added to where approval settles (50)
-  campaignPower?: number; // added to how hard hype, image and ad campaigns push
+  campaignPower?: number; // added to every campaign's skills factor
   smearPower?: number; // added to how hard your smear campaigns hit
   smearStealth?: number; // taken off the chance a smear campaign is traced back to you
   recruitEventBonus?: number; // added chance a recruiting event finds talent
@@ -81,7 +80,7 @@ export interface Algorithm {
   bribeShield?: number; // multiplies what a failed bribe costs you
   poachBonus?: number; // added chance a poaching attempt lands someone
   sabotagePower?: number; // multiplies what sabotaging a rival does; any of it lets you try
-  unlock?: string; // a building tier ("ml_lab:2"), a data center ("farm:small") it lets you build, or a marketing operation ("op:hype")
+  unlock?: string; // a building tier ("ml_lab:2"), a data center ("farm:small") it lets you build, or a marketing operation ("op:image")
   starting?: boolean; // every lab starts with it
   year: number; // when it happened in the real world (after 2026: theoretical); sets the price
   cost: number; // research points
@@ -122,7 +121,6 @@ export const BRANCHES: Branch[] = [
   { id: "defense", field: "security", row: 0, name: "Cyber defense" },
   { id: "counterintel", field: "security", row: 1, name: "Counterintelligence" },
   { id: "weights", field: "security", row: 2, name: "Weight security", gate: { kind: "frontier" }, why: "Nobody steals the second-best weights. Once yours are the best, they're a target." },
-  { id: "brand", field: "marketing", row: 0, name: "Hype" },
   { id: "smear", field: "marketing", row: 0, name: "Smear campaigns" },
   { id: "image", field: "marketing", row: 1, name: "Image" },
   { id: "reach", field: "marketing", row: 1, name: "Advertising" },
@@ -382,15 +380,8 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "insider", parent: "weightsec", year: 2025, name: "Insider threat program", counterintel: 0.15 },
     { id: "enclaves", parent: "weightsec", year: 2025, name: "Secure enclaves", defense: 0.1 },
   ],
-  brand: [
-    { id: "hypecamp", year: 2017, name: "Hype campaigns", unlock: "op:hype" },
-    { id: "brand1", parent: "hypecamp", family: "brand", year: 2017, name: "Launch events I", hypeMult: 1.3 },
-    { id: "brand2", parent: "brand1", family: "brand", year: 2020, name: "Launch events II", hypeMult: 1.6 },
-    { id: "brand3", parent: "brand2", family: "brand", year: 2024, name: "Household name", hypeMult: 2.2 },
-    { id: "influencer", parent: "hypecamp", year: 2021, name: "Influencer program", hypeMult: 1.15 },
-  ],
   smear: [
-    { id: "smear1", requires: ["hypecamp"], year: 2018, name: "Smear campaigns", unlock: "op:smear" },
+    { id: "smear1", year: 2018, name: "Smear campaigns", unlock: "op:smear" },
     { id: "oppo", parent: "smear1", year: 2019, name: "Opposition research", smearPower: 0.4 },
     { id: "astroturf", parent: "oppo", year: 2022, name: "Astroturfing", smearStealth: 0.1, smearPower: 0.3 },
     { id: "cutouts", parent: "smear1", year: 2020, name: "Cutout agencies", smearStealth: 0.1 },

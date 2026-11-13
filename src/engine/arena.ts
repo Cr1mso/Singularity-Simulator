@@ -7,7 +7,7 @@ import { ARENA_START } from "../content/starts";
 import type { DifficultyId } from "../content/difficulty";
 import { botDay, type Brain } from "./bot";
 import { BRAINS, type BrainLevel } from "../content/brains";
-import { addNews, bestModel, createGame, modelPull, modelServed, tick, type GameState, type PeerLab } from "./game";
+import { addNews, bestModel, campaignFactors, companyValuation, createGame, modelPull, modelServed, tick, type GameState, type PeerLab } from "./game";
 
 /** The labs an equal-start game can have, after yours. Names and colours from the rival labs; their founders run them. */
 export const ARENA_LABS = ["openintel", "infini", "humane", "farseek", "bastion"];
@@ -83,8 +83,8 @@ function peerOf(lab: ArenaLab): PeerLab {
     best: best ? { name: best.name, score: best.score } : null,
     pull: live.reduce((n, m) => n + modelPull(s, m), 0),
     users: live.reduce((n, m) => n + modelServed(s, m), 0),
-    hype: s.hype,
     approval: s.approval,
+    valuation: companyValuation(s),
     out: !!s.gameOver,
   };
 }
@@ -98,7 +98,12 @@ function sync(w: World): World {
   const labs = w.labs.map((l) => {
     const taken = Object.keys(hiredBy).filter((id) => hiredBy[id] !== l.id);
     const candidates = l.state.candidates.filter((c) => c.kind !== "elite" || !taken.includes(c.eliteId));
-    return { ...l, state: { ...l.state, aiUsers, candidates, arena: { self: l.id, peers: peers.filter((p) => p.id !== l.id), taken } } };
+    // other labs' smear campaigns make this lab's incidents more frequent
+    let smear = 1;
+    for (const o of w.labs)
+      if (o.id !== l.id && !o.state.gameOver)
+        for (const c of o.state.campaigns) if (c.kind === "smear" && c.target === l.id) smear *= campaignFactors(o.state, "smear", c).mult;
+    return { ...l, state: { ...l.state, aiUsers, candidates, arena: { self: l.id, peers: peers.filter((p) => p.id !== l.id), taken, smear } } };
   });
   return { ...w, labs };
 }

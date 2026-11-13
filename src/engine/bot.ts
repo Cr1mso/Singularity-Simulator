@@ -16,7 +16,6 @@ import {
   buyGpus,
   buyLand,
   buyRack,
-  CAMPAIGN_KINDS,
   campaignBudgets,
   campaignLeads,
   chipPrice,
@@ -61,6 +60,8 @@ import {
   setAiGpus,
   setServing,
   startCampaign,
+  stopCampaign,
+  smearTargets,
   startPostTraining,
   startTraining,
   unlockAlgorithm,
@@ -228,7 +229,11 @@ function models(s: GameState, b: Brain): GameState {
   const top = bestModel(g, true);
   // an older model keeps serving until the newest has more users than it
   for (const m of g.models) if (m.released && top && m.id !== top.id && m.serving > 0 && (top.users ?? 0) >= (m.users ?? 0)) g = setServing(g, m.id, 0);
-  if (top) {
+  const cap = riskCap(g);
+  const risk = (m: Model) => 1 - (1 - incidentChance(g, { ...m, serving: Math.max(1, m.serving) })) ** 30;
+  if (top && cap !== null && risk(top) > cap) {
+    if (top.serving > 0) g = setServing(g, top.id, 0);
+  } else if (top) {
     // once it's big, a third of its compute stays free for training and research
     const want = Math.min(gpusToServe(g, top), g.gpus < 5000 ? Infinity : Math.floor(g.gpus * 0.65));
     const cur = g.models.find((m) => m.id === top.id)!.serving;
@@ -239,14 +244,14 @@ function models(s: GameState, b: Brain): GameState {
 
   // a model out there doing harm gets alignment post-training before anything else; how much harm it puts up
   // with is its safety. A new model is judged as if it already had the current one's users.
-  const tolerable = 0.05 + 0.6 * (1 - b.safety);
+  const tolerable = Math.min(cap ?? 1, 0.05 + 0.6 * (1 - b.safety));
   const alignable = (m: Model) => m.alignment < 80 + 15 * b.safety; // past this, more alignment training barely helps and costs intelligence
   const monthlyRisk = (m: Model) => {
-    const asServed = m.released ? m : { ...m, released: true, serving: top?.serving ?? 1, users: top?.users ?? 0 };
+    const asServed = m.released ? { ...m, serving: Math.max(1, m.serving) } : { ...m, released: true, serving: top?.serving ?? 1, users: top?.users ?? 0 };
     return 1 - (1 - incidentChance(g, asServed)) ** 30;
   };
   const alignGpus = Math.floor(freeGpus(g));
-  const risky = g.models.filter((m) => m.released && m.serving > 0).sort((x, y) => monthlyRisk(y) - monthlyRisk(x))[0];
+  const risky = g.models.filter((m) => m.released && (m.serving > 0 || m.id === top?.id)).sort((x, y) => monthlyRisk(y) - monthlyRisk(x))[0];
   if (risky && alignGpus >= 1 && alignable(risky) && monthlyRisk(risky) > tolerable && !whyNotProtocol(g, risky.id, "align", alignGpus)) return startProtocol(g, risky.id, "align", alignGpus);
 
   // the newest unreleased model: post-train it, release it, or set it aside
@@ -263,7 +268,7 @@ function models(s: GameState, b: Brain): GameState {
     }
     if (alignGpus >= 1 && alignable(fresh) && monthlyRisk(fresh) > tolerable && !whyNotProtocol(g, fresh.id, "align", alignGpus)) return startProtocol(g, fresh.id, "align", alignGpus);
     const gpus = Math.max(1, Math.min(Math.floor(freeGpus(g)), gpusToServe(g, fresh)));
-    if (!whyNotRelease(g, fresh.id, gpus)) g = releaseModel(g, fresh.id, gpus);
+    if (!whyNotRelease(g, fresh.id, gpus) && (cap === null || monthlyRisk(fresh) <= cap)) g = releaseModel(g, fresh.id, gpus);
   }
 
   // its own AI does research with some of the free compute
@@ -418,40 +423,58 @@ function talent(s: GameState, b: Brain): GameState {
   return g;
 }
 
-/** Campaigns: hype first, then ads for its best model, then image; smears only when it's behind. */
+/** Campaigns: ads for its best model, then image; a smear against the leading lab when it's behind. All of them stop when money runs short. */
 function marketing(s: GameState, b: Brain): GameState {
   let g = s;
   // money first: a Marketing Center once it has a model out, then a fundraising event whenever investors will come
   if (bestModel(g, true) && !g.buildings.some((x) => x.type === "marketing_pod") && g.cash > BUILDINGS.marketing_pod.cost * 3) g = makeRoom(g, "pr");
   if (!whyNotFundEvent(g)) g = hostFundEvent(g);
+  // campaigns cost every day: drop them when the bank gets thin
+  if (g.cash < reserve(g, b) * 0.5) {
+    for (const c of [...g.campaigns]) g = stopCampaign(g, c.kind);
+    return g;
+  }
   if (b.marketing < 0.15) return g;
-  const order: CampaignKind[] = ["hype", "ad", "image"];
-  for (const kind of order) {
-    if (!CAMPAIGN_KINDS.includes(kind) || !marketingOpen(g, kind) || g.campaigns.some((c) => c.kind === kind)) continue;
-    const lead = campaignLeads(g)[0];
+  const top = bestModel(g, true);
+  const mine = top ? top.score : 0;
+  const leader = smearTargets(g)
+    .map((t) => ({ t, score: g.arena?.peers.find((p) => p.id === t.id)?.best?.score ?? 0 }))
+    .sort((x, y) => y.score - x.score)[0];
+  const order: { kind: CampaignKind; target?: string }[] = [{ kind: "ad" }, { kind: "image" }];
+  if (b.marketing >= 0.5 && leader && leader.score > mine) order.push({ kind: "smear", target: leader.t.id });
+  for (const { kind, target } of order) {
+    if (!marketingOpen(g, kind) || g.campaigns.some((c) => c.kind === kind)) continue;
+    const lead = campaignLeads(g).filter((id) => id !== "you")[0]; // the founder stays on research
     if (!lead) break;
-    const budgets = campaignBudgets(g);
+    const budgets = campaignBudgets(g, kind, target);
     const step = Math.min(budgets.length - 1, Math.floor(b.marketing * budgets.length));
     const budget = budgets[step];
-    if (budget > spare(g, b) * 0.4) continue;
-    const top = bestModel(g, true);
-    const plan = { lead, staff: freeMarketingStaff(g), budget, modelId: top?.id };
+    if (budget > spare(g, b) * 0.15 || g.cash < reserve(g, b) + budget * 3) continue;
+    const plan = { lead, staff: freeMarketingStaff(g), budget, modelId: top?.id, target };
     if (whyNotCampaign(g, kind, plan)) continue;
     g = startCampaign(g, kind, plan);
   }
   return g;
 }
 
-/** A federal agent on the case: find out what they're like, then pay them off if they'd take it. */
+/** The most monthly incident risk it will serve: less the closer scrutiny gets to a case, or a case to a seizure. Null when it doesn't care. */
+function riskCap(s: GameState): number | null {
+  if (s.govCase) return s.scrutiny >= 70 ? 0.01 : 0.03;
+  return s.scrutiny >= 30 ? 0.15 : null;
+}
+
+/** Scrutiny and a federal agent: risky models go dark as scrutiny climbs; on a case, find out what the agent is like and pay them off if they'd take it. */
 function feds(s: GameState): GameState {
   const c = s.govCase;
-  if (!c) return s;
-  if (!c.intel) return whyNotReconAgent(s) ? s : reconAgent(s);
-  const price = Math.ceil(c.price / 50_000) * 50_000;
-  if (c.amenable >= 0.45 && s.cash > price * 1.5 && !whyNotBribe(s, price)) return bribeAgent(s, price);
-  // past 70%, anything likely to do harm this month goes dark until the agent leaves
   let g = s;
-  if (c.progress >= 70) for (const m of g.models) if (m.released && m.serving > 0 && 1 - (1 - incidentChance(g, m)) ** 30 > 0.1) g = setServing(g, m.id, 0);
+  if (c && !c.intel && !whyNotReconAgent(g)) g = reconAgent(g);
+  const k = g.govCase;
+  if (k?.intel) {
+    const price = Math.ceil(k.price / 50_000) * 50_000;
+    if (k.amenable >= 0.45 && g.cash > price * 1.5 && !whyNotBribe(g, price)) return bribeAgent(g, price);
+  }
+  const limit = riskCap(g);
+  if (limit !== null) for (const m of g.models) if (m.released && m.serving > 0 && 1 - (1 - incidentChance(g, m)) ** 30 > limit) g = setServing(g, m.id, 0);
   return g;
 }
 

@@ -679,7 +679,6 @@ function rogueDay(next: GameState, date: string): void {
       next.news = addNews(next, `${rg.name} has been caught and shut down${byYou ? ` by ${next.companyName}` : ""}.`);
       if (byYou) {
         next.approval = moveApproval(next.approval, 10);
-        next.hype = Math.min(100, next.hype + 10);
       }
       continue;
     }

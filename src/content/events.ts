@@ -14,7 +14,6 @@ export interface WorldEvent {
     cash?: number; // flat cash lost
     dataPct?: number; // share of data lost
     approval?: number; // added to approval (negative hurts)
-    hype?: number;
     scrutiny?: number;
     chipShock?: number; // multiplies GPU prices
     chipSupply?: number; // multiplies GPUs left on the market
@@ -41,7 +40,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     date: "2020-03-11",
     title: "Global pandemic",
     text: "A new virus shuts down offices around the world. Markets crash, and {company} loses money on its reserves. The upside: everyone is online, and more people try AI.",
-    effect: { cashPct: 0.15, hype: -5, aiUsersPct: 0.2 },
+    effect: { cashPct: 0.15, aiUsersPct: 0.2 },
   },
   {
     id: "privacy",
@@ -95,7 +94,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     stage: "late",
     title: "Mass unemployment protests",
     text: "Millions have lost their jobs to AI, and the anger has spilled into the streets. Protesters break into one of your data centers and smash a tenth of your GPUs.",
-    effect: { gpusPct: 0.1, approval: -12, hype: -10 },
+    effect: { gpusPct: 0.1, approval: -12 },
   },
   // ---------- Any time ----------
   {

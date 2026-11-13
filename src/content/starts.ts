@@ -37,7 +37,6 @@ export interface StartCondition {
   bootstrap?: boolean; // you start with nothing: extra first objectives, and the later ones wait for your seed round
   firstJob?: string; // what the briefing tells you to do first
   data?: number; // TB of training data you start with (default 5)
-  hype?: number; // 0-100 (default 10)
   placeholderCompany?: string; // you have no company yet: what you're called until you found one ({founder} is your first name)
   campusCardUntil?: string; // your old university card works until this date: steal GPUs and data before then
 }
@@ -72,7 +71,6 @@ export const STARTS: StartCondition[] = [
     bootstrap: true,
     placeholderCompany: "{founder} & Wes",
     data: 0,
-    hype: 0,
     campusCardUntil: "2018-01-01",
     firstJob: "get GPUs and training data. You can't afford them. Your campus card still opens the GPU lab until New Year (Operations, under Your old campus card). Then train a model smarter than anything out there, release it and take it to investors before the rent runs you dry.",
     gpus: 0,

@@ -70,13 +70,8 @@ export function giveApproval(state: GameState, points: number): GameState {
   return note({ ...state, approval }, `approval ${points > 0 ? "+" : "−"}${Math.abs(points)}, now ${Math.round(approval)}%.`);
 }
 
-export function giveHype(state: GameState, points: number): GameState {
-  const hype = Math.max(0, Math.min(100, state.hype + points));
-  return note({ ...state, hype }, `hype ${points > 0 ? "+" : "−"}${Math.abs(points)}, now ${Math.round(hype)}.`);
-}
-
 export function maxReputation(state: GameState): GameState {
-  return note({ ...state, hype: 100, approval: 90, scrutiny: 0, govCase: null }, "hype maxed, approval 90%, scrutiny cleared.");
+  return note({ ...state, approval: 90, scrutiny: 0, govCase: null }, "approval 90%, scrutiny cleared.");
 }
 
 /** Hire a random executive who is available now, for free. */
@@ -113,7 +108,6 @@ export function jumpToAgi(state: GameState): GameState {
     date,
     incorporated: true,
     cash: state.cash + 60_000_000_000,
-    hype: Math.max(state.hype, 70),
     approval: Math.max(state.approval, 60),
     scrutiny: Math.min(state.scrutiny, 20),
     govCase: null,

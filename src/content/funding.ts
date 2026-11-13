@@ -3,13 +3,13 @@
 export interface FundingRound {
   name: string;
   minIq: number; // intelligence of the best released model needed
-  baseValuation: number; // company valuation at exactly minIq and 50 hype
+  baseValuation: number; // company valuation at exactly minIq and 50% approval
   stake: number; // fraction of the company investors buy
   closeDays: number; // due diligence time before the money arrives
 }
 
 // Only a seed round and a Series A for now: after that, money comes from your models and fundraising events.
-// A round pays about baseValuation × stake at its minimum intelligence, 50 hype and 50% approval; a smarter
+// A round pays about baseValuation × stake at its minimum intelligence and 50% approval; a smarter
 // model pays more, in proportion to intelligence, up to twice as much.
 export const ROUNDS: FundingRound[] = [
   { name: "Seed round", minIq: 6, baseValuation: 4_000_000, stake: 0.15, closeDays: 30 },

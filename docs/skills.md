@@ -295,23 +295,13 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 ## Marketing
 
 
-**Hype**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Hype campaigns | 25 | unlocks an operation in Marketing |  |
-| Launch events I | 25 | hype from releases, campaigns and PR ×1.3 | hype |
-| Launch events II | 440 | hype from releases, campaigns and PR ×1.6 | hype |
-| Household name | 20,000 | hype from releases, campaigns and PR ×2.2 | hype |
-| Influencer program | 1,100 | hype from releases, campaigns and PR ×1.15 | hype |
-
 **Smear campaigns**
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
 | Smear campaigns | 65 | unlocks an operation in Marketing |  |
-| Opposition research | 170 | smears hit +0.4 harder | rivals |
-| Astroturfing | 3,000 | smears hit +0.3 harder; smears 10 points less likely to be traced | rivals |
+| Opposition research | 170 | smear skills factor +0.4 | rivals |
+| Astroturfing | 3,000 | smear skills factor +0.3; smears 10 points less likely to be traced | rivals |
 | Cutout agencies | 440 | smears 10 points less likely to be traced | rivals |
 
 **Image**
@@ -321,7 +311,7 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 | Image campaigns | 25 | unlocks an operation in Marketing |  |
 | Community programs | 170 | approval settles 3 points higher | approval |
 | Transparency reports | 7,700 | approval settles 4 points higher | approval |
-| Brand storytelling | 1,100 | campaigns push +0.25 | marketing |
+| Brand storytelling | 1,100 | every campaign's skills factor +0.25 | marketing |
 
 **Advertising**
 
@@ -430,9 +420,9 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Compliance office | 65 | harm adds ×0.85 to a government case | law |
-| Lobbyists | 1,100 | harm adds ×0.7 to a government case | law |
-| Regulatory capture | 52,000 | harm adds ×0.5 to a government case | law |
+| Compliance office | 65 | harm adds ×0.85 scrutiny | law |
+| Lobbyists | 1,100 | harm adds ×0.7 scrutiny | law |
+| Regulatory capture | 52,000 | harm adds ×0.5 scrutiny | law |
 
 **Lawfare** (sealed until: Suing rivals takes a legal department, not a lawyer on retainer.)
 

@@ -120,7 +120,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
               {!FUNDING_ROUNDS_ON && (
                 <p className="small">
                   Investors value {game.incorporated ? game.companyName : "what you're building"} at <strong>{money(companyValuation(game))}</strong>: your best released model or a
-                  year of revenue, whichever says more, times hype and approval.
+                  year of revenue, whichever says more, times approval.
                 </p>
               )}
               {!game.incorporated && <FoundCompany game={game} update={update} name={name} setName={setName} />}
@@ -132,7 +132,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
                 {money(offer.valuation)}.
               </p>
               {!game.incorporated && <FoundCompany game={game} update={update} name={name} setName={setName} />}
-              {offer.round >= 0 && <p className="muted small">The offer grows with your best released model's intelligence, hype and your fundraisers' skill. You can wait for a better one.</p>}
+              {offer.round >= 0 && <p className="muted small">The offer grows with your best released model's intelligence, approval and your fundraisers' skill. You can wait for a better one.</p>}
               <button id="accept-offer" className="hq-btn" disabled={!!whyNotAcceptOffer(game)} onClick={() => update(acceptOffer)}>
                 {offer.round >= 0 ? "Sign the term sheet" : "Take the check"}
               </button>

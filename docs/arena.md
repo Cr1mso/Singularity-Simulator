@@ -16,9 +16,11 @@ colours, founders and cities of OpenIntelligence, Moodol (`infini`), Humane, Far
 Each lab is a full `GameState` run on the normal rules. `worldTick` ticks every lab one day, lets each AI lab make its
 moves (`botDay`), then `sync` tells every lab about the others through `GameState.arena`:
 
-- `peers`: each other lab's best released model, its pull on users, its users, hype and approval (`PeerLab`). Their pull
+- `peers`: each other lab's best released model, its pull on users, its users, approval and valuation (`PeerLab`). Their pull
   joins the market (`peerPull` in `marketPull`) and their models count as rival models everywhere one is needed
-  (`peerModels`: smartest rival, release hype, seed-round bar, Known models).
+  (`peerModels`: smartest rival, seed-round bar, Known models).
+- `smear`: how much other labs' smear campaigns aimed at this lab multiply its incidents (each smear's
+  `campaignFactors` multiplier, worked out on the smearing lab's side against this lab's valuation).
 - `aiUsers`: everyone sees the largest count of people using AI.
 - `taken`: talent another lab has hired can't be hired; two labs signing the same person on the same day, the first
   listed keeps them.
@@ -53,13 +55,13 @@ Not a language model. A bot is a fixed plan with tunable knobs, a `Brain`:
 On its thinking days the bot, in order:
 
 1. names its company, and cuts back when money runs low (it keeps twice its reserve before the Series A);
-2. deals with a federal agent: looks into them, bribes them if they'd take it, and past 70% takes risky models offline;
+2. deals with a federal agent: looks into them, bribes them if they'd take it, and past 70 scrutiny takes risky models offline until the case closes;
 3. takes funding offers, and learns skills (fundraising events and alignment post-training first, then the cheapest);
 4. handles models: serves the best release (at most two thirds of its compute once it's big, so training has room),
    gives a risky model alignment post-training before anything else (how much risk it accepts is its `safety`),
    post-trains and releases a better one, puts its own AI on research, and starts the next pretraining run;
 5. gets data, buys GPUs and room for them (racks, data centers, land, then new campuses), hires and signs talent;
-6. builds a Marketing Center, holds fundraising events whenever investors will come, and runs campaigns;
+6. builds a Marketing Center, holds fundraising events whenever investors will come, and runs campaigns (ads for its best model, image, and a smear against the leading lab when it's behind; all stop when cash falls under its reserve);
 7. after AGI, the leapfrog: up to two AGIs improve themselves, and whichever nears the edge of its alignment is
    aligned again by the other (or by its researchers). One nobody can align any more stops improving.
 

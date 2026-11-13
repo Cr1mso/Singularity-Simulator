@@ -1,43 +1,49 @@
 import { useState } from "react";
 import {
   CAMPAIGN_KINDS,
+  CAMPAIGN_STRENGTH,
   CAMPAIGNS,
   BUDGET_STEPS,
   campaignBudgets,
-  campaignLanding,
+  campaignFactors,
   campaignLeads,
+  changeCampaign,
   eliteName,
-  expectedShare,
   freeMarketingStaff,
   marketingOpen,
   marketingStaff,
   pctText,
   smearCaughtChance,
+  smearedMult,
+  smearTargets,
   startCampaign,
+  stopCampaign,
   taskSkill,
-  visibleRivals,
   whyNotCampaign,
+  whyNotChangeCampaign,
   whyNotMarketing,
+  type Campaign,
+  type CampaignFactors,
   type CampaignKind,
   type GameState,
 } from "../../engine/game";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { money } from "../format";
-import { Meter } from "./OpAction";
 
 type Update = (fn: (g: GameState) => GameState) => void;
 
-const BUDGET_NAMES = ["Shoestring", "Modest", "Serious", "Big", "Massive"];
+const BUDGET_NAMES = ["Shoestring", "Modest", "Standard", "Big", "Massive"];
 
-/** Your campaigns, one card per kind, and what the rival labs are running against you. */
+/** Your campaigns, one card per kind, and the smears other labs are running against you. */
 export function Campaigns({ game, update }: { game: GameState; update: Update }) {
   const leads = campaignLeads(game);
   const running = game.campaigns.length;
   return (
     <>
       <p className="muted small">
-        Each campaign runs for a month, led by one of your marketing talent ({leads.length} free) with marketing employees ({freeMarketingStaff(game)} of {marketingStaff(game)} free) and a budget.
-        What it does depends on its share of the voice: everyone else talking about AI, and every rival campaign of the same kind, drown it out.
+        A campaign runs until you stop it, led by one of your marketing talent ({leads.length} free) with PR agents ({freeMarketingStaff(game)} of {marketingStaff(game)} free) and a
+        monthly budget, paid a day at a time. Its multiplier is talent × PR agents × skills × money, where money is the budget against the valuation of the company it works on: yours,
+        or the target's for a smear.
       </p>
       <div className="op-row">
         {CAMPAIGN_KINDS.map((k) => (
@@ -45,54 +51,72 @@ export function Campaigns({ game, update }: { game: GameState; update: Update })
         ))}
       </div>
       {running === 0 && leads.length === 0 && <p className="why small">You need talent who can do marketing to run a campaign.</p>}
-      <RivalCampaigns game={game} />
+      <SmearsOnYou game={game} />
     </>
   );
 }
 
+/** A campaign's multiplier and what it's made of. */
+function Factors({ kind, f, budget }: { kind: CampaignKind; f: CampaignFactors; budget: number }) {
+  return (
+    <div className="campaign-factors small">
+      <span>
+        <strong className="campaign-mult">×{f.mult.toFixed(2)}</strong> {CAMPAIGNS[kind].effect}
+      </span>
+      <ul className="muted">
+        <li>Talent ×{f.talent.toFixed(2)}</li>
+        <li>PR agents ×{f.team.toFixed(2)}</li>
+        <li>Skills ×{f.skills.toFixed(2)}</li>
+        <li>
+          Money ×{f.money.toFixed(2)} ({money(budget)} a month; {money(f.reference)} gives ×1)
+        </li>
+      </ul>
+      <span className="muted">
+        Power {f.power.toFixed(2)}, so ×(1 + {CAMPAIGN_STRENGTH[kind] === 1 ? "" : `${CAMPAIGN_STRENGTH[kind]} × `}
+        {f.power.toFixed(2)}).
+      </span>
+    </div>
+  );
+}
+
+function targetName(game: GameState, id?: string): string {
+  return smearTargets(game).find((t) => t.id === id)?.name ?? (id ? RIVAL_BY_ID[id]?.name : undefined) ?? "a lab";
+}
+
 function CampaignCard({ kind, game, update }: { kind: CampaignKind; game: GameState; update: Update }) {
-  const leads = campaignLeads(game);
-  const budgets = campaignBudgets(game);
-  const released = game.models.filter((m) => m.released && m.serving > 0);
-  const rivals = visibleRivals(game);
-  const [lead, setLead] = useState("");
-  const [staff, setStaff] = useState(0);
-  const [step, setStep] = useState(1);
-  const [model, setModel] = useState<number | null>(null);
-  const [target, setTarget] = useState<string | null>(null);
   const def = CAMPAIGNS[kind];
   const c = game.campaigns.find((x) => x.kind === kind);
-  if (c)
-    return (
-      <div className="op-action campaign-card" id={`campaign-${kind}`}>
-        <strong className="small">
-          {def.name}
-          {c.modelId !== undefined ? ` for ${game.models.find((m) => m.id === c.modelId)?.name ?? "a model"}` : ""}
-          {c.target ? ` against ${RIVAL_BY_ID[c.target]?.name ?? "a rival"}` : ""}
-        </strong>
-        <span className="muted small">
-          {eliteName(game, c.lead)} with {c.staff} {c.staff === 1 ? "employee" : "employees"} · {money(c.budget)} · {c.daysLeft} days left, {campaignLanding(c)}.
-        </span>
-        <span className="small">Share of the voice: <strong>{pctText(c.share)}</strong></span>
-        <Meter value={c.days - c.daysLeft} max={c.days} />
-      </div>
-    );
+  if (c) return <RunningCampaign key={`${kind}-${c.since}`} c={c} game={game} update={update} />;
   if (!marketingOpen(game, kind))
     return (
       <div className="op-action campaign-card">
         <strong className="small">{def.name}</strong>
+        <span className="muted small">{def.description}</span>
         <span className="why small">{whyNotMarketing(game, kind)}</span>
       </div>
     );
+  return <NewCampaign kind={kind} game={game} update={update} />;
+}
+
+function NewCampaign({ kind, game, update }: { kind: CampaignKind; game: GameState; update: Update }) {
+  const leads = campaignLeads(game);
+  const released = game.models.filter((m) => m.released && m.serving > 0);
+  const targets = smearTargets(game);
+  const [lead, setLead] = useState("");
+  const [staff, setStaff] = useState(0);
+  const [step, setStep] = useState(2);
+  const [model, setModel] = useState<number | null>(null);
+  const [target, setTarget] = useState<string | null>(null);
+  const def = CAMPAIGNS[kind];
   const pickLead = leads.includes(lead) ? lead : leads[0] ?? "";
   const free = freeMarketingStaff(game);
   const pickStaff = Math.min(staff, free);
-  const budget = budgets[step];
   const modelId = kind === "ad" ? (released.some((m) => m.id === model) ? model! : released[0]?.id) : undefined;
-  const rivalId = kind === "smear" ? (rivals.some((r) => r.id === target) ? target! : rivals[0]?.id) : undefined;
-  const plan = { lead: pickLead, staff: pickStaff, budget, modelId, target: rivalId };
+  const targetId = kind === "smear" ? (targets.some((t) => t.id === target) ? target! : targets[0]?.id) : undefined;
+  const budgets = campaignBudgets(game, kind, targetId);
+  const budget = budgets[step];
+  const plan = { lead: pickLead, staff: pickStaff, budget, modelId, target: targetId };
   const why = whyNotCampaign(game, kind, plan);
-  const share = pickLead ? expectedShare(game, kind, pickLead, pickStaff, budget, rivalId) : 0;
   return (
     <div className="op-action campaign-card" id={`campaign-${kind}`}>
       <strong className="small">{def.name}</strong>
@@ -109,62 +133,120 @@ function CampaignCard({ kind, game, update }: { kind: CampaignKind; game: GameSt
         </select>
       </label>
       <label className="small campaign-field">
-        Employees{" "}
-        <input type="number" min={0} max={free} value={pickStaff} onChange={(e) => setStaff(Math.max(0, Math.min(free, Math.floor(Number(e.target.value) || 0))))} aria-label="Marketing employees on it" />
+        PR agents{" "}
+        <input type="number" min={0} max={free} value={pickStaff} onChange={(e) => setStaff(Math.max(0, Math.min(free, Math.floor(Number(e.target.value) || 0))))} aria-label="PR agents on it" />
         <span className="muted"> of {free}</span>
       </label>
-      <label className="small campaign-field">
-        Budget{" "}
-        <select className="assign-select" value={step} onChange={(e) => setStep(Number(e.target.value))} aria-label="Budget">
-          {budgets.map((b, i) => (
-            <option key={BUDGET_STEPS[i]} value={i}>
-              {BUDGET_NAMES[i]} · {money(b)}
-            </option>
-          ))}
-        </select>
-      </label>
+      {kind === "smear" && targets.length > 0 && (
+        <label className="small campaign-field">
+          Against{" "}
+          <select className="assign-select" aria-label="Lab to smear" value={targetId} onChange={(e) => setTarget(e.target.value)}>
+            {targets.map((t) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {kind === "ad" && released.length > 0 && (
-        <select className="assign-select" aria-label="Model to advertise" value={modelId} onChange={(e) => setModel(Number(e.target.value))}>
-          {released.map((m) => (
-            <option key={m.id} value={m.id}>{m.name}</option>
-          ))}
-        </select>
+        <label className="small campaign-field">
+          Selling{" "}
+          <select className="assign-select" aria-label="Model to advertise" value={modelId} onChange={(e) => setModel(Number(e.target.value))}>
+            {released.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
+            ))}
+          </select>
+        </label>
       )}
-      {kind === "smear" && rivals.length > 0 && (
-        <select className="assign-select" aria-label="Rival lab to smear" value={rivalId} onChange={(e) => setTarget(e.target.value)}>
-          {rivals.map((r) => (
-            <option key={r.id} value={r.id}>{r.name}</option>
-          ))}
-        </select>
-      )}
-      {pickLead && (
-        <span className="small">
-          Expected share of the voice: <strong>{pctText(share)}</strong>
-          {kind === "smear" ? ` · ${pctText(smearCaughtChance(game))} chance it's traced to you` : ""}
-        </span>
-      )}
+      <BudgetPick budgets={budgets} step={step} setStep={setStep} />
+      {pickLead && <Factors kind={kind} f={campaignFactors(game, kind, plan)} budget={budget} />}
+      {kind === "smear" && pickLead && <span className="muted small">{pctText(smearCaughtChance(game))} chance a month it's traced to you.</span>}
       <button className="hq-btn" disabled={!!why} onClick={() => update((g) => startCampaign(g, kind, plan))}>
-        Start · {money(budget)}
+        Start · {money(budget)} a month
       </button>
       {why && <span className="why small">{why}</span>}
     </div>
   );
 }
 
-/** What the rival labs are running right now. */
-function RivalCampaigns({ game }: { game: GameState }) {
-  const list = game.rivalCampaigns ?? [];
-  if (!list.length) return <p className="muted small">No rival lab is running a campaign right now.</p>;
+function BudgetPick({ budgets, step, setStep }: { budgets: number[]; step: number; setStep: (n: number) => void }) {
+  return (
+    <label className="small campaign-field">
+      Budget{" "}
+      <select className="assign-select" value={step} onChange={(e) => setStep(Number(e.target.value))} aria-label="Monthly budget">
+        {budgets.map((b, i) => (
+          <option key={BUDGET_STEPS[i]} value={i}>
+            {BUDGET_NAMES[i]} · {money(b)} a month
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function RunningCampaign({ c, game, update }: { c: Campaign; game: GameState; update: Update }) {
+  const def = CAMPAIGNS[c.kind];
+  const budgets = campaignBudgets(game, c.kind, c.target);
+  const nearest = budgets.reduce((best, b, i) => (Math.abs(b - c.budget) < Math.abs(budgets[best] - c.budget) ? i : best), 0);
+  const [step, setStep] = useState(nearest);
+  const [staff, setStaff] = useState(c.staff);
+  const max = c.staff + freeMarketingStaff(game);
+  const pickStaff = Math.min(staff, max);
+  const budget = budgets[step];
+  const changed = pickStaff !== c.staff || budget !== c.budget;
+  const why = whyNotChangeCampaign(game, c.kind, pickStaff, budget);
+  return (
+    <div className="op-action campaign-card is-running" id={`campaign-${c.kind}`}>
+      <strong className="small">
+        {def.name}
+        {c.modelId !== undefined ? ` for ${game.models.find((m) => m.id === c.modelId)?.name ?? "a model"}` : ""}
+        {c.target ? ` against ${targetName(game, c.target)}` : ""}
+      </strong>
+      <span className="muted small">
+        Running · led by {eliteName(game, c.lead)} with {c.staff} PR {c.staff === 1 ? "agent" : "agents"} · {money(c.budget)} a month
+      </span>
+      <Factors kind={c.kind} f={campaignFactors(game, c.kind, c)} budget={c.budget} />
+      {c.kind === "smear" && <span className="muted small">{pctText(smearCaughtChance(game))} chance a month it's traced to you.</span>}
+      <label className="small campaign-field">
+        PR agents{" "}
+        <input type="number" min={0} max={max} value={pickStaff} onChange={(e) => setStaff(Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0))))} aria-label="PR agents on it" />
+        <span className="muted"> of {max}</span>
+      </label>
+      <BudgetPick budgets={budgets} step={step} setStep={setStep} />
+      {changed && (
+        <span className="small">
+          With these: <strong>×{campaignFactors(game, c.kind, { ...c, staff: pickStaff, budget }).mult.toFixed(2)}</strong>
+        </span>
+      )}
+      <div className="campaign-buttons">
+        <button className="hq-btn" disabled={!changed || !!why} onClick={() => update((g) => changeCampaign(g, c.kind, pickStaff, budget))}>
+          Apply
+        </button>
+        <button className="hq-btn" onClick={() => update((g) => stopCampaign(g, c.kind))}>
+          Stop
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Smear campaigns other labs are running against you, and what they do to your incidents. */
+function SmearsOnYou({ game }: { game: GameState }) {
+  const mult = smearedMult(game);
+  const rivals = (game.rivalCampaigns ?? []).filter((rc) => rc.kind === "smear");
+  if (mult <= 1.001) return <p className="muted small">Nobody is running a smear campaign against you right now.</p>;
   return (
     <div className="rival-campaigns">
-      <h4 className="sub-head">Rival campaigns</h4>
-      <ul className="small">
-        {list.map((rc, i) => (
-          <li key={`${rc.rival}-${rc.kind}-${i}`} className={rc.kind === "smear" ? "why" : undefined}>
-            {RIVAL_BY_ID[rc.rival]?.name ?? rc.rival}: {rc.kind === "smear" ? "a smear campaign against you" : CAMPAIGNS[rc.kind].name.toLowerCase()} · {pctText(rc.share)} of the voice · {rc.daysLeft} days left
-          </li>
-        ))}
-      </ul>
+      <h4 className="sub-head">Smears against you</h4>
+      <p className="why small">Your incidents happen ×{mult.toFixed(2)} as often while they run.</p>
+      {rivals.length > 0 && (
+        <ul className="small">
+          {rivals.map((rc, i) => (
+            <li key={`${rc.rival}-${i}`}>
+              {RIVAL_BY_ID[rc.rival]?.name ?? rc.rival}: ×{(1 + CAMPAIGN_STRENGTH.smear * rc.power).toFixed(2)} · {rc.daysLeft} days left
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

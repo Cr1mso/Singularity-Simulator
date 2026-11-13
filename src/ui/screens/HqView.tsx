@@ -684,6 +684,7 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
               <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
               <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>
               {costs.research > 0 && <div><dt>Power for your model doing research</dt><dd>{money(costs.research)}</dd></div>}
+              {costs.marketing > 0 && <div><dt>Campaigns</dt><dd>{money(costs.marketing)}</dd></div>}
               <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
               {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
               <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
