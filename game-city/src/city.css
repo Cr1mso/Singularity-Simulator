@@ -4,42 +4,75 @@
 .city-game { --top-base: 72px; --top-h: calc(var(--top-base) + var(--strip, 0px)); position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--ink); }
 .city-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 
+/* ---------- the abyss ----------
+   The city edition is always dark, whatever the theme (high contrast still wins). */
+html:not([data-skin="contrast"]) .city-game {
+  --ink: #07080a; --panel: rgba(14, 15, 18, 0.94); --panel-2: #1a1c21; --edge: #2c2f36;
+  --land: #1f2226; --land-hi: #2e3238; --land-edge: #4a4f57; --sea: #0a0c0f; --grid-line: rgba(255, 255, 255, 0.06);
+  --text: #d6d3cc; --muted: #7f7c76; --brass: #e0452f; --brass-dim: #6b2a20; --signal: #ff3b3b;
+  --good: #6fbf73; --warn: #e3a33a; --bad: #ff5a4a; --label-bg: rgba(8, 9, 11, 0.9); --label-bg-hi: #1d1f24; --on-accent: #0b0b0c;
+  --net-line: rgba(224, 69, 47, 0.25); --net-dot: rgba(224, 69, 47, 0.7); --glow: #0d0e11;
+  color-scheme: dark;
+  color: var(--text);
+}
+.city-game .bpanel-title h2, .city-game .rival-head h2 { color: var(--text); }
+.city-game .modal, .city-game .side-card { box-shadow: 0 0 0 1px rgba(255, 60, 40, 0.06), 0 24px 60px rgba(0, 0, 0, 0.7); }
+
 /* the town */
-.cityview { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--sky) 70%, #fff) 0%, var(--sky) 100%); }
-.city-svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+.cityview {
+  position: absolute; inset: 0; overflow: hidden;
+  background:
+    radial-gradient(120% 60% at 50% 105%, color-mix(in srgb, var(--haze) 26%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, var(--sky-top) 0%, var(--sky-top) 25%, var(--sky-low) 100%);
+}
+.city-svg { position: relative; z-index: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
 .city-svg:active { cursor: grabbing; }
 .cityview.is-placing .city-svg { cursor: crosshair; }
 .cityplot { cursor: pointer; outline: none; }
 .cityplot-locked { cursor: default; }
 .cityplot .plot-ground { transition: filter 0.15s; }
-.cityplot:hover .plot-ground, .cityplot:focus-visible .plot-ground { filter: brightness(1.06); }
-.plot-plus ellipse { fill: rgba(255, 255, 255, 0.28); stroke: rgba(255, 255, 255, 0.9); stroke-width: 1.5; stroke-dasharray: 4 3; }
-.plot-plus path { stroke: #fff; stroke-width: 2; stroke-linecap: round; }
-.cityplot:hover .plot-plus ellipse { fill: rgba(255, 255, 255, 0.5); }
+.cityplot:hover .plot-ground, .cityplot:focus-visible .plot-ground { filter: brightness(1.25); }
+.plot-plus ellipse { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.7; }
+.plot-plus path { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; opacity: 0.8; }
+.cityplot:hover .plot-plus ellipse { fill: color-mix(in srgb, var(--accent) 25%, transparent); opacity: 1; }
 .plot-place { animation: place-pulse 1.4s ease-in-out infinite; }
-.cityplot.is-ok .plot-place { fill: rgba(70, 220, 120, 0.38); stroke: #2fbf5f; stroke-width: 2.5; }
-.cityplot.is-blocked .plot-place { fill: rgba(230, 80, 60, 0.22); stroke: #d64545; stroke-width: 2; stroke-dasharray: 5 4; animation: none; }
+.cityplot.is-ok .plot-place { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 2.5; }
+.cityplot.is-blocked .plot-place { fill: rgba(255, 40, 40, 0.16); stroke: #ff3030; stroke-width: 2; stroke-dasharray: 5 4; animation: none; }
 .cityplot.is-blocked { cursor: not-allowed; }
-@keyframes place-pulse { 50% { fill-opacity: 0.6; } }
-.plot-sel { fill: rgba(255, 216, 74, 0.12); stroke: #ffd84a; stroke-width: 3; stroke-dasharray: 10 6; animation: sel-march 1.2s linear infinite; pointer-events: none; }
-.plot-hover { fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 2; pointer-events: none; }
+@keyframes place-pulse { 50% { fill-opacity: 0.55; } }
+.plot-sel { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 10 6; animation: sel-march 1.2s linear infinite; pointer-events: none; filter: drop-shadow(0 0 4px var(--accent)); }
+.plot-hover { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; pointer-events: none; }
 @keyframes sel-march { to { stroke-dashoffset: -32; } }
-.sign-text { font: 700 10px var(--f-display); letter-spacing: 0.1em; fill: #4a3410; }
-.price-text { font: 600 12px var(--f-mono); fill: #2b2b2b; paint-order: stroke; stroke: rgba(255, 255, 255, 0.85); stroke-width: 3px; }
-.helipad { font: 700 8px var(--f-body); fill: #f2c94c; }
+.sign-text { font: 700 10px var(--f-display); letter-spacing: 0.1em; fill: #1a1612; }
+.price-text { font: 600 12px var(--f-mono); fill: #e8e2d4; paint-order: stroke; stroke: rgba(0, 0, 0, 0.85); stroke-width: 3px; }
+.lot-sign { font: 700 7px var(--f-mono); letter-spacing: 0.08em; fill: #1a1612; }
+.billboard-text { font: 700 9px var(--f-display); letter-spacing: 0.12em; animation: flicker 7s steps(1) infinite; }
+.screen-text { font: 700 8px var(--f-mono); letter-spacing: 0.1em; fill: var(--accent); animation: flicker 5s steps(1) infinite; }
 
-.badge rect:first-child, .badge path { stroke: rgba(0, 0, 0, 0.25); stroke-width: 1; }
-.badge text { font: 700 11px var(--f-body); fill: #fff; letter-spacing: 0.02em; }
-.badge-bar { fill: rgba(255, 255, 255, 0.9); stroke: none !important; }
-.badge-busy rect:first-child, .badge-busy path { fill: #2f6fbf; }
-.badge-alert rect:first-child, .badge-alert path { fill: #d0413a; }
+/* town blocks: homes you can buy out */
+.townblock.is-homes { cursor: pointer; }
+.townblock-hit { fill: transparent; }
+.townblock.is-homes:hover .townblock-hit { fill: rgba(255, 255, 255, 0.05); stroke: rgba(255, 255, 255, 0.3); stroke-width: 1.5; }
+.townblock-edge { fill: none; stroke: transparent; stroke-width: 2; pointer-events: none; }
+.cityview.is-buying .townblock-edge { stroke: #ff3030; stroke-dasharray: 8 5; animation: sel-march 1.6s linear infinite; filter: drop-shadow(0 0 3px #ff0000); }
+.cityview.is-buying .townblock.is-buyable .townblock-hit { fill: rgba(255, 30, 30, 0.08); }
+.buy-tag rect { fill: rgba(10, 0, 0, 0.9); stroke: #ff3030; stroke-width: 1; }
+.buy-tag text { font: 600 11px var(--f-mono); fill: #ff8a7a; }
+.cityplot-owned.is-selected { filter: drop-shadow(0 0 6px var(--accent)); }
+
+.badge rect:first-child, .badge path { stroke: rgba(255, 255, 255, 0.25); stroke-width: 1; }
+.badge text { font: 700 11px var(--f-mono); fill: #fff; letter-spacing: 0.02em; }
+.badge-bar { fill: rgba(255, 255, 255, 0.85); stroke: none !important; }
+.badge-busy rect:first-child, .badge-busy path { fill: #1d3550; }
+.badge-alert rect:first-child, .badge-alert path { fill: #8a1010; }
 .badge-alert { animation: badge-bob 1.6s ease-in-out infinite; }
-.badge-info rect:first-child, .badge-info path { fill: #6b55c9; }
-.badge-good rect:first-child, .badge-good path { fill: #2f9e63; }
+.badge-alert rect:first-child { filter: drop-shadow(0 0 4px #ff2020); }
+.badge-info rect:first-child, .badge-info path { fill: #3a2470; }
+.badge-good rect:first-child, .badge-good path { fill: #1d5a36; }
 @keyframes badge-bob { 50% { transform: translateY(-3px); } }
 .badge-alert { transform-box: fill-box; }
-.nametag rect { fill: rgba(16, 24, 28, 0.88); }
-.nametag text { font: 600 13px var(--f-display); letter-spacing: 0.05em; fill: #fff; text-transform: uppercase; }
+.nametag rect { fill: rgba(0, 0, 0, 0.9); stroke: var(--accent); stroke-width: 1; }
+.nametag text { font: 600 13px var(--f-display); letter-spacing: 0.08em; fill: #eee; text-transform: uppercase; }
 
 /* little things that move */
 .steam { animation: steam 3.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -47,23 +80,78 @@
 .steam.s3 { animation-delay: -2.2s; }
 @keyframes steam { 0% { opacity: 0; transform: translateY(8px) scale(0.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px) scale(1.4); } }
 .blink { animation: blink 1.6s steps(2, jump-none) infinite; }
-@keyframes blink { 50% { opacity: 0.15; } }
-.flag { animation: flag 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: left center; }
-@keyframes flag { 50% { transform: skewY(-6deg) scaleX(0.92); } }
+@keyframes blink { 50% { opacity: 0.1; } }
 .fan { animation: fan 0.5s linear infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes fan { 50% { transform: scaleX(0.2); } }
-.wave { animation: wave 4s ease-in-out infinite; }
-@keyframes wave { 50% { opacity: 0.15; transform: translateX(6px); } }
-.spray { animation: spray 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
-@keyframes spray { 50% { transform: scale(1.3); opacity: 0.6; } }
-.crane-load { animation: crane 6s ease-in-out infinite; }
-.crane-cable { animation: crane 6s ease-in-out infinite; }
-@keyframes crane { 50% { transform: translateX(20px); } }
+.wave { animation: wave 5s ease-in-out infinite; }
+@keyframes wave { 50% { opacity: 0.1; transform: translateX(6px); } }
 .ring { animation: ring 3s linear infinite; }
 @keyframes ring { to { stroke-dashoffset: -56; } }
+.crane-load, .crane-cable { animation: crane 6s ease-in-out infinite; }
+@keyframes crane { 50% { transform: translateX(20px); } }
+.flicker, .neon { animation: flicker 6s steps(1) infinite; }
+.neon { filter: drop-shadow(0 0 3px currentColor); }
+@keyframes flicker { 0%, 100% { opacity: 1; } 41% { opacity: 1; } 42% { opacity: 0.2; } 43% { opacity: 1; } 44% { opacity: 0.3; } 46% { opacity: 1; } 88% { opacity: 0.85; } }
+.pulse-glow { animation: pulse-glow 2.8s ease-in-out infinite; }
+@keyframes pulse-glow { 50% { opacity: 0.08; } }
+.holo { animation: holo 4s ease-in-out infinite; }
+@keyframes holo { 50% { opacity: 0.55; transform: translateY(-2px); } }
+.beam { animation: beam 3.5s ease-in-out infinite; }
+@keyframes beam { 50% { opacity: 0.04; } }
+.dish { animation: dish 9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes dish { 50% { transform: rotate(14deg); } }
+.sweep { animation: sweep 7s ease-in-out infinite; transform-box: fill-box; transform-origin: 100% 100%; }
+.sweep.s2 { animation-delay: -3.5s; transform-origin: 0% 100%; }
+@keyframes sweep { 50% { transform: rotate(-24deg); } }
+.searchlight { animation: searchlight 8s ease-in-out infinite; transform-box: fill-box; transform-origin: 100% 100%; }
+@keyframes searchlight { 50% { transform: rotate(70deg); } }
+.screen { filter: drop-shadow(0 0 4px currentColor); }
+.weld { animation: weld 0.9s steps(3) infinite; }
+@keyframes weld { 33% { opacity: 0.6; } 66% { opacity: 0.05; } }
+.flame { animation: flame 0.35s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes flame { to { transform: scaleY(1.3) scaleX(0.85); } }
+.flame-glow { animation: pulse-glow 1.3s ease-in-out infinite; }
+.pumpjack { animation: pumpjack 3s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes pumpjack { 50% { transform: rotate(10deg); } }
+.biohazard { animation: pulse-glow 3s ease-in-out infinite; }
+.lamp-dying { animation: dying 4s steps(1) infinite; }
+@keyframes dying { 0% { opacity: 1; } 10% { opacity: 0.1; } 12% { opacity: 0.9; } 30% { opacity: 0.2; } 31%, 100% { opacity: 1; } }
+.smog { animation: smog 40s linear infinite alternate; }
+@keyframes smog { to { transform: translateX(120px); } }
+.protester { animation: protest 0.9s ease-in-out infinite alternate; }
+@keyframes protest { to { transform: translateY(-1.5px); } }
+.eye-iris, .hq-eye, .dome-eye { animation: pulse-glow 4s ease-in-out infinite; }
+.hq-eye, .dome-eye { filter: drop-shadow(0 0 4px var(--accent)); }
+
+/* the thing in the smog that watches */
+.abyss-eye { position: absolute; z-index: 1; left: 50%; top: 2%; width: min(80vw, 900px); transform: translateX(-50%); pointer-events: none; transition: opacity 2s; mix-blend-mode: screen; filter: blur(1.2px); }
+.abyss-eye.is-awake { filter: blur(0.6px) drop-shadow(0 0 30px rgba(255, 0, 0, 0.5)); animation: awake 6s ease-in-out infinite; }
+@keyframes awake { 50% { opacity: 0.6; } }
+.abyss-blink { animation: abyss-blink 11s ease-in-out infinite; transform-origin: 0 0; }
+@keyframes abyss-blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.05); } }
+.abyss-eye g[transform] { transition: transform 0.6s cubic-bezier(.2,.7,.2,1); }
+
+/* weather, and the dark around the edges */
+.weather, .vignette { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.vignette { background: radial-gradient(ellipse at 50% 55%, transparent 45%, rgba(0, 0, 0, 0.75) 100%); }
+.weather-rain { background-image: repeating-linear-gradient(105deg, transparent 0 14px, rgba(160, 180, 210, 0.08) 14px 15px); background-size: 200px 200px; animation: rain 0.45s linear infinite; }
+@keyframes rain { to { background-position: -60px 200px; } }
+.weather-ash, .weather-snow, .weather-spores, .weather-dust {
+  background-image: radial-gradient(1.5px 1.5px at 20px 30px, var(--flake) 50%, transparent 51%), radial-gradient(1px 1px at 90px 120px, var(--flake) 50%, transparent 51%),
+    radial-gradient(2px 2px at 150px 60px, var(--flake) 50%, transparent 51%), radial-gradient(1px 1px at 60px 170px, var(--flake) 50%, transparent 51%);
+  background-size: 200px 200px; animation: fall 9s linear infinite;
+}
+.weather-ash { --flake: rgba(150, 140, 130, 0.5); }
+.weather-snow { --flake: rgba(230, 240, 255, 0.75); animation-duration: 7s; }
+.weather-spores { --flake: rgba(170, 255, 90, 0.55); animation: drift 14s linear infinite; }
+.weather-dust { --flake: rgba(200, 140, 80, 0.4); animation: blow 3s linear infinite; background-color: rgba(120, 60, 20, 0.08); }
+@keyframes fall { to { background-position: 40px 200px; } }
+@keyframes drift { to { background-position: 200px -200px; } }
+@keyframes blow { to { background-position: -200px 30px; } }
+
 @media (prefers-reduced-motion: reduce) {
-  .city-svg * { animation: none !important; }
-  .city-svg animateMotion { display: none; }
+  .city-svg *, .weather, .abyss-eye, .abyss-eye * { animation: none !important; }
+  .city-svg animateMotion, .city-svg animateTransform { display: none; }
 }
 
 .city-zoom-btns { position: absolute; left: var(--gutter-l); bottom: 14px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
@@ -213,4 +301,38 @@
   .bpanel { left: 8px; right: 8px; width: auto; top: auto; height: 62%; border-radius: 14px 14px 0 0; bottom: 0; }
   .city-dock-right { margin-left: 0; width: 100%; justify-content: space-between; }
   .city-tool-cost { display: none; }
+}
+
+/* ---------- grim HUD ---------- */
+.city-co, .city-chip, .city-objective, .city-round, .city-zoom-btns button, .bpanel, .city-hint, .city-tool { backdrop-filter: blur(6px); }
+.city-co { border-color: #3a1c18; }
+.city-co-name { color: var(--text); text-shadow: 0 0 12px rgba(255, 50, 30, 0.45); }
+.city-chip.is-on { color: #fff; background: #5a1410; border-color: #ff3b3b; box-shadow: 0 0 12px rgba(255, 40, 40, 0.35); }
+.city-round.is-on, .city-round.is-on:hover:not(:disabled) { background: #5a1410; color: #fff; border-color: #ff3b3b; }
+.city-round.is-on span { color: #fff; }
+.bpanel { border-color: #33201d; box-shadow: 0 0 0 1px rgba(255, 50, 30, 0.05), 0 30px 70px rgba(0, 0, 0, 0.8); }
+.bpanel-head { border-bottom-color: #3a1c18; }
+.bpanel-icon { filter: saturate(0.5) brightness(0.7); }
+.block-icon { background: #2a0e0c; color: #ff6a5a; font-size: 26px; filter: none; }
+.bpanel-tab.is-on { color: #fff; background: #5a1410; }
+.city-dock { border-top: 1px solid #3a1c18; background: rgba(8, 8, 10, 0.97); }
+.city-tool-icon { filter: saturate(0.45) brightness(0.65); }
+.city-tool.is-on { border-color: #ff3b3b; box-shadow: 0 0 0 1px #ff3b3b inset, 0 0 12px rgba(255, 40, 40, 0.3); }
+.city-tool-buyout .city-tool-icon { background: #2a0e0c; color: #ff6a5a; font-size: 20px; filter: none; }
+.city-hint { border-color: #ff3b3b; }
+.hq-btn.danger { background: #6a1410; border-color: #ff3b3b; color: #fff; }
+.hq-btn.danger:hover:not(:disabled) { background: #8a1a14; }
+.city-pitch { font-family: var(--f-quote); font-size: 20px; font-style: italic; color: var(--text); margin: 4px 0 10px; }
+.city-overlay-x { background: #5a1410; color: #fff; }
+
+/* a rival's town, with its page beside it */
+.rival-city { position: relative; height: 100%; }
+.rival-city-panel {
+  position: absolute; top: 12px; right: var(--gutter-r); bottom: 12px; width: min(26rem, calc(100% - 32px)); overflow-y: auto; z-index: 2;
+  background: var(--panel); border: 1px solid #33201d; border-radius: 14px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.8);
+}
+.rival-city-panel .campus-frame, .rival-city-panel .rival-head > .link-btn:first-child { display: none; }
+.rival-city-panel .rival-head { padding: 16px; }
+@media (max-width: 640px) {
+  .rival-city-panel { top: auto; height: 50%; left: 8px; right: 8px; width: auto; bottom: 0; border-radius: 14px 14px 0 0; }
 }

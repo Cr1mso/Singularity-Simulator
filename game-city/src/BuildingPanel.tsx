@@ -4,7 +4,7 @@ import { BUILDINGS, isHq, TIERED } from "../../src/content/buildings";
 import { FARM_BY_KIND } from "../../src/content/farms";
 import { Emblem } from "../../src/ui/components/BuildingArt";
 import { campusName, facility, plotContents, type GameState } from "../../src/engine/game";
-import { Inspector } from "./panels/Facility";
+import { Inspector, SitePanel } from "./panels/Facility";
 import { fallbackNote, isHqPlace, opsAt, type OpProps, type Place, type Update } from "./ops";
 import { artColor, type Art } from "./city/art";
 
@@ -12,7 +12,8 @@ interface Props {
   game: GameState;
   update: Update;
   campus: number;
-  plot: number;
+  plot: number | null; // null for a data center on bought-out land (`farmId`)
+  farmId?: number;
   tab: string | null; // an operation to open on, if any
   onTab: (tab: string) => void;
   onClose: () => void;
@@ -21,8 +22,8 @@ interface Props {
   readOnly: boolean;
 }
 
-export function BuildingPanel({ game, update, campus, plot, tab, onTab, onClose, openModels, openPlace, readOnly }: Props) {
-  const { building: b, farm: f } = plotContents(game, campus, plot);
+export function BuildingPanel({ game, update, campus, plot, farmId, tab, onTab, onClose, openModels, openPlace, readOnly }: Props) {
+  const { building: b, farm: f } = plot !== null ? plotContents(game, campus, plot) : { building: null, farm: game.farms.find((x) => x.id === farmId) ?? null };
   const place: Place | null = b ? { building: b.id } : f ? { farm: f.id } : null;
   const ops = place && (b ? b.daysLeft === 0 : f!.daysLeft === 0) ? opsAt(game, place) : [];
   const hq = place ? isHqPlace(game, place) : false;
@@ -33,10 +34,10 @@ export function BuildingPanel({ game, update, campus, plot, tab, onTab, onClose,
   const name = b ? (isHq(b.type) ? game.companyName : facility(game, b.id)?.name ?? BUILDINGS[b.type].name) : f ? FARM_BY_KIND[f.kind].name : null;
   const where = campusName(game, campus).replace(" (main campus)", "");
   const eyebrow = b
-    ? `${where} · ${b.daysLeft > 0 ? "Under construction" : isHq(b.type) ? BUILDINGS[b.type].name : TIERED.includes(b.type) ? `Tier ${b.tier}` : "Plot " + (plot + 1)}`
+    ? `${where} · ${b.daysLeft > 0 ? "Under construction" : isHq(b.type) ? BUILDINGS[b.type].name : TIERED.includes(b.type) ? `Tier ${b.tier}` : "Plot " + ((plot ?? 0) + 1)}`
     : f
-      ? `${where} · ${f.daysLeft > 0 ? "Under construction" : "Data center"}`
-      : `${where} · Plot ${plot + 1}`;
+      ? `${where} · ${f.daysLeft > 0 ? "Under construction" : plot === null ? "On bought-out land" : "Data center"}`
+      : `${where} · Plot ${(plot ?? 0) + 1}`;
   const props: OpProps = { game, update, openModels, openPlace };
 
   return (
@@ -70,7 +71,11 @@ export function BuildingPanel({ game, update, campus, plot, tab, onTab, onClose,
       <div className="bpanel-body">
         {current === "place" || !active ? (
           <div className={place ? "bpanel-place" : ""}>
-            <Inspector campus={campus} plot={plot} game={game} update={update} onGo={() => onClose()} />
+            {plot !== null ? (
+              <Inspector campus={campus} plot={plot} game={game} update={update} onGo={() => onClose()} />
+            ) : (
+              f && <SitePanel id={-f.id} game={game} update={update} onGo={() => onClose()} eyebrow="Data center" />
+            )}
           </div>
         ) : (
           <>

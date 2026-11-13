@@ -1,47 +1,81 @@
-// The town around a campus: climate, ground colours and what stands on each block that isn't yours.
-// Everything here is decoration, made the same way every time from the city's name.
+// The town around a campus: what the ground, sky and weather look like in each setting, and what
+// stands on each block that isn't yours. Everything is made the same way every time from the
+// place's name. No shops, no parks: homes people can be bought out of, ruins, and industry.
+import { settingOf, type Setting } from "../rules";
 
-export type Climate = "temperate" | "snow" | "desert" | "coastal" | "tropical" | "metro";
-
-const CLIMATES: [Climate, RegExp][] = [
-  ["snow", /toronto|zurich|denver|salt lake|montreal|oslo|stockholm|helsinki|moscow|seoul/i],
-  ["desert", /austin|phoenix|dalles|quincy|nevada|vegas|texas|utah|dubai|riyadh|abilene|arizona/i],
-  ["tropical", /bangalore|singapore|miami|mumbai|jakarta|hong kong|shenzhen|hangzhou/i],
-  ["metro", /tokyo|new york|london|paris|berlin|beijing|shanghai|chicago/i],
-  ["coastal", /san francisco|seattle|boston|mountain view|palo alto|pittsburgh|raleigh|los angeles|sydney/i],
-];
-
-export function climateOf(city: string): Climate {
-  return CLIMATES.find(([, re]) => re.test(city))?.[0] ?? "temperate";
-}
+export type { Setting };
 
 export interface Palette {
-  grass: string;
-  grass2: string; // a second shade, for patches
-  lawn: string; // your campus
+  ground: string; // dead ground between things
+  ground2: string; // patches
+  pad: string; // your campus: poured concrete
+  padLine: string; // its grid
   edge: string; // the cut side of the ground slab
   edge2: string;
   road: string;
-  walk: string; // sidewalks and campus paths
-  water: string;
-  tree: "round" | "pine" | "palm" | "cactus";
+  walk: string;
+  water: string; // never clean
+  waterHi: string;
+  skyTop: string;
+  skyLow: string;
+  haze: string; // the glow on the horizon
+  lamp: string; // street lights
+  tree: "dead" | "pine" | "stump" | "swamp";
+  walls: string[]; // other people's homes
   roofs: string[];
-  walls: string[];
+  weather: "rain" | "ash" | "dust" | "snow" | "spores";
+  extra: "neon" | "stacks" | "pumpjacks" | "flood" | "silos" | "pylons" | "ice";
 }
 
-export const PALETTES: Record<Climate, Palette> = {
-  temperate: { grass: "#7fb35f", grass2: "#74a957", lawn: "#93c66d", edge: "#7a5a3a", edge2: "#5e4429", road: "#5d6368", walk: "#cfc8b4", water: "#4f9fd0", tree: "round", roofs: ["#b4523f", "#8c4a3a", "#5d6f7e", "#6b5444"], walls: ["#efe3c8", "#e2d2b0", "#d9c9b8", "#f2eee6", "#c9d6d9"] },
-  coastal: { grass: "#86b866", grass2: "#79ad5b", lawn: "#9bcc74", edge: "#7a5a3a", edge2: "#5e4429", road: "#5b6268", walk: "#d6cfbc", water: "#3f97cf", tree: "round", roofs: ["#c45f45", "#7f8f9a", "#a8664a", "#53606b"], walls: ["#f3ead6", "#e6dccb", "#cfe0e4", "#f6efe2", "#e8c9b0"] },
-  snow: { grass: "#e9eff2", grass2: "#dce6ea", lawn: "#f4f8fa", edge: "#8a8f96", edge2: "#6b7077", road: "#6b7176", walk: "#c4ccd1", water: "#7fb3d1", tree: "pine", roofs: ["#f7fbfd", "#e8eef2", "#8d4a3a"], walls: ["#b9744f", "#c99c76", "#d8d2c8", "#8f6b56"] },
-  desert: { grass: "#dcc28f", grass2: "#d1b47c", lawn: "#a9c278", edge: "#a7804f", edge2: "#86653c", road: "#6d6a64", walk: "#e6d6b2", water: "#4fa4c4", tree: "cactus", roofs: ["#c86f4b", "#b85d3d", "#e1c79c"], walls: ["#f0dcb6", "#e8c999", "#f5e8cf", "#d9b88a"] },
-  tropical: { grass: "#6fbe5d", grass2: "#62b052", lawn: "#84d070", edge: "#8a5e3b", edge2: "#6a4529", road: "#5e6266", walk: "#ddd3b8", water: "#36b0c9", tree: "palm", roofs: ["#d06a3f", "#3f8a8a", "#c9a03c", "#b64d4d"], walls: ["#f6e8c8", "#fbd9a8", "#d7efe2", "#f4c6b8"] },
-  metro: { grass: "#8db27a", grass2: "#82a86f", lawn: "#9cc787", edge: "#6f6a62", edge2: "#55514b", road: "#565b60", walk: "#c8c4ba", water: "#4a8fbf", tree: "round", roofs: ["#5a6470", "#73808c", "#8a5c4a", "#3f4952"], walls: ["#d8d4cc", "#bfc8cf", "#e8e2d6", "#a9b4bd", "#cfc2b0"] },
+export const PALETTES: Record<Setting, Palette> = {
+  sprawl: {
+    ground: "#1c2023", ground2: "#22272b", pad: "#262a2f", padLine: "#30363c", edge: "#121417", edge2: "#0c0e10", road: "#121518", walk: "#2c3136",
+    water: "#14262b", waterHi: "#2a5560", skyTop: "#05070b", skyLow: "#2a1422", haze: "#ff2d6f", lamp: "#ff9440", tree: "dead",
+    walls: ["#3a3f45", "#2f3439", "#45403c", "#383d47"], roofs: ["#1e2226", "#26292d", "#2b2723"], weather: "rain", extra: "neon",
+  },
+  rustbelt: {
+    ground: "#28221d", ground2: "#30281f", pad: "#2c2925", padLine: "#38332d", edge: "#16120f", edge2: "#0f0c0a", road: "#181614", walk: "#36312b",
+    water: "#2f2a1a", waterHi: "#5a4f2a", skyTop: "#0d0907", skyLow: "#3f2412", haze: "#ff7a1a", lamp: "#ffae42", tree: "stump",
+    walls: ["#4a3b30", "#3d342d", "#55463a", "#423a33"], roofs: ["#221d19", "#2a2420", "#1b1815"], weather: "ash", extra: "stacks",
+  },
+  wasteland: {
+    ground: "#3d2b1f", ground2: "#4a3322", pad: "#332a23", padLine: "#40352c", edge: "#1f150e", edge2: "#160f0a", road: "#231d18", walk: "#46392d",
+    water: "#3a2f18", waterHi: "#6b5525", skyTop: "#120905", skyLow: "#5c2a12", haze: "#ff5a1f", lamp: "#ffb35c", tree: "dead",
+    walls: ["#5a4636", "#4d3c2f", "#634c39"], roofs: ["#2a201a", "#33271f"], weather: "dust", extra: "pumpjacks",
+  },
+  frozen: {
+    ground: "#3b4148", ground2: "#454c54", pad: "#2a2f35", padLine: "#353b42", edge: "#191c20", edge2: "#121417", road: "#1a1d21", walk: "#3a4047",
+    water: "#1c2833", waterHi: "#3d5566", skyTop: "#05070a", skyLow: "#1f2a36", haze: "#4fb8ff", lamp: "#cfe6ff", tree: "pine",
+    walls: ["#4a4f55", "#3e4349", "#55504b"], roofs: ["#5d646b", "#6a7178"], weather: "snow", extra: "ice",
+  },
+  bayou: {
+    ground: "#1e271b", ground2: "#243020", pad: "#272c25", padLine: "#31382e", edge: "#10140e", edge2: "#0b0e0a", road: "#161a14", walk: "#2f352b",
+    water: "#203018", waterHi: "#4b6a2a", skyTop: "#050805", skyLow: "#1c2a16", haze: "#9cff3a", lamp: "#d8ff8a", tree: "swamp",
+    walls: ["#3f4436", "#36392f", "#4a4639"], roofs: ["#1f231b", "#2a2c22"], weather: "spores", extra: "flood",
+  },
+  plains: {
+    ground: "#35301f", ground2: "#3f3824", pad: "#2e2b24", padLine: "#3a362e", edge: "#18150d", edge2: "#110f09", road: "#1d1b16", walk: "#3d382d",
+    water: "#2b2a1c", waterHi: "#55522e", skyTop: "#0a0907", skyLow: "#3a3018", haze: "#ffc23a", lamp: "#ffd27a", tree: "stump",
+    walls: ["#504737", "#463e31", "#5a5040"], roofs: ["#25211a", "#2e2920"], weather: "dust", extra: "silos",
+  },
+  rainforest: {
+    ground: "#18201c", ground2: "#1d2722", pad: "#232a27", padLine: "#2d3531", edge: "#0d110f", edge2: "#090c0a", road: "#121614", walk: "#2a312d",
+    water: "#142425", waterHi: "#2c5052", skyTop: "#040607", skyLow: "#152522", haze: "#35ffc8", lamp: "#9ff5d8", tree: "pine",
+    walls: ["#3a403c", "#323834", "#43403a"], roofs: ["#1a1f1c", "#222824"], weather: "rain", extra: "pylons",
+  },
 };
 
-/** What stands on a block of town. */
-export type Lot = "houses" | "apartments" | "shops" | "tower" | "park" | "forest" | "field" | "parking" | "water" | "plaza";
+export function paletteOf(place: string): { setting: Setting; pal: Palette } {
+  const setting = settingOf(place);
+  return { setting, pal: PALETTES[setting] };
+}
 
-/** A small, steady random number generator, so the same city always looks the same. */
+/** What stands on a block of town. Homes can be bought out; nothing else can. */
+export type Lot = "tenements" | "shacks" | "ruins" | "junkyard" | "billboard" | "industry" | "tower" | "deadpark" | "water";
+
+export const RESIDENTIAL: Lot[] = ["tenements", "shacks"];
+
+/** A small, steady random number generator, so the same town always looks the same. */
 export function rng(seed: number): () => number {
   let s = seed >>> 0 || 1;
   return () => {
@@ -59,31 +93,30 @@ export function hash(text: string): number {
   return h >>> 0;
 }
 
-/**
- * The block at (bx, by), counted in blocks from the campus's top corner. `ring` is how many blocks
- * away from the campus it is (1 = next door).
- */
-export function lotAt(city: string, climate: Climate, bx: number, by: number, ring: number, waterRow: number | null): Lot {
+/** The block at (bx, by), counted in blocks from the campus's top corner; `ring` is how far out it is. */
+export function lotAt(place: string, setting: Setting, bx: number, by: number, ring: number, waterRow: number | null): Lot {
   if (waterRow !== null && by >= waterRow) return "water";
-  const r = rng(hash(`${city}:${bx}:${by}`))();
-  const dense = climate === "metro";
+  const r = rng(hash(`${place}:${bx}:${by}`))();
   if (ring === 1) {
-    // next door: something to look at from the office windows
-    if (r < 0.22) return "park";
-    if (r < 0.42) return "shops";
-    if (r < 0.55) return "parking";
-    if (r < 0.65) return dense ? "tower" : "plaza";
-    return dense ? "apartments" : "houses";
+    // right up against the wall: the people who were here first
+    if (r < 0.5) return setting === "sprawl" ? "tenements" : r < 0.25 ? "tenements" : "shacks";
+    if (r < 0.75) return setting === "sprawl" || setting === "rustbelt" ? "tenements" : "shacks";
+    if (r < 0.88) return "ruins";
+    return "billboard";
   }
-  if (dense) return r < 0.35 ? "tower" : r < 0.65 ? "apartments" : r < 0.8 ? "shops" : r < 0.92 ? "park" : "plaza";
-  if (climate === "desert") return r < 0.3 ? "field" : r < 0.6 ? "houses" : r < 0.75 ? "shops" : r < 0.85 ? "parking" : "park";
-  if (ring >= 3 && r < 0.3) return climate === "snow" || climate === "temperate" ? "forest" : "field";
-  return r < 0.45 ? "houses" : r < 0.6 ? "apartments" : r < 0.72 ? "shops" : r < 0.84 ? "park" : r < 0.92 ? "tower" : "forest";
+  if (setting === "sprawl") return r < 0.35 ? "tower" : r < 0.65 ? "tenements" : r < 0.8 ? "ruins" : r < 0.9 ? "billboard" : "junkyard";
+  if (setting === "rustbelt") return r < 0.3 ? "industry" : r < 0.6 ? "tenements" : r < 0.75 ? "ruins" : r < 0.88 ? "shacks" : "junkyard";
+  if (setting === "wasteland") return r < 0.3 ? "industry" : r < 0.55 ? "shacks" : r < 0.75 ? "junkyard" : r < 0.88 ? "ruins" : "deadpark";
+  if (setting === "plains") return r < 0.35 ? "industry" : r < 0.6 ? "shacks" : r < 0.8 ? "deadpark" : "ruins";
+  return r < 0.4 ? "shacks" : r < 0.6 ? "tenements" : r < 0.75 ? "deadpark" : r < 0.88 ? "ruins" : "industry";
 }
 
-/** Cities by the sea or a big river get water along one edge. */
-export function hasWater(climate: Climate, city: string): boolean {
-  if (climate === "coastal" || climate === "tropical") return true;
-  if (climate === "desert") return false;
-  return hash(city) % 2 === 0;
+/** Places by water get a shore along one edge: harbours, rivers, floods. */
+export function hasWater(setting: Setting, place: string): boolean {
+  if (setting === "bayou" || setting === "sprawl" || setting === "rainforest") return true;
+  if (setting === "wasteland" || setting === "plains") return false;
+  return hash(place) % 2 === 0;
 }
+
+/** Slogans on the billboards around town. */
+export const SLOGANS = ["ALIGNMENT IS A FEELING", "YOUR JOB IS SAFE", "TRUST THE MODEL", "COMPUTE IS FREEDOM", "DON'T LOOK UP", "IT LOVES YOU", "NOTHING TO FEAR", "OBEY · OPTIMIZE", "THE FUTURE IS AUTOMATIC", "SLEEP. WE'LL THINK."];

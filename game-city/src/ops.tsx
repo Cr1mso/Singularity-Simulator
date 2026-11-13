@@ -170,7 +170,7 @@ function homesOf(g: GameState, home: (BuildingType | "farm")[]): Place[] {
   const out: Place[] = [];
   for (const b of [...g.buildings].sort((a, b) => (a.campus ?? 0) - (b.campus ?? 0) || a.plot - b.plot))
     if (b.daysLeft === 0 && home.includes(b.type)) out.push({ building: b.id });
-  if (home.includes("farm")) for (const f of g.farms) if (f.daysLeft === 0 && f.campus !== null) out.push({ farm: f.id });
+  if (home.includes("farm")) for (const f of g.farms) if (f.daysLeft === 0 && f.site === null) out.push({ farm: f.id });
   return out;
 }
 

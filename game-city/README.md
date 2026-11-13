@@ -21,10 +21,23 @@ screen, so every rule and balance change made there shows up here too.
   Until you've built one of these, its work runs out of headquarters.
 - Badges float over buildings when something is going on there: a training run, leads waiting,
   a federal case, construction.
-- Top right: Skills, the world map (visit rivals and places, and buy land for a new campus at the
+- Top right: Skills, the world map (visit rivals and places, and buy land for a new campus at any
   yellow pin), and the menu. Your campuses are the chips at the top left.
-- Each city has its own climate: snow in Toronto, desert in Austin, water along the edge in
-  coastal cities, and so on.
+- It's dark. Your campus is a walled compound with guard towers and searchlights; inside it there
+  is nothing but your lab's buildings. Around it is a grim town: tenements, shacks, ruins,
+  junkyards, industry and propaganda billboards, with protesters at the gate when approval is low.
+  An eye in the smog opens wider as the best known AI gets smarter, turns red at AGI (150), and
+  follows your cursor.
+- Each lab builds in its own look (`labStyle` in `city/art.tsx`: an accent colour and a
+  headquarters form: monolith, spire, bunker or ziggurat). Rivals' campuses are drawn as their own
+  towns when you visit them.
+- New campuses go in a US state you pick on the map (`US_STATES` in `rules.ts`), and the state sets
+  the setting: desert, rust belt, bayou, frozen north, plains, rain country or a dead downtown,
+  each with its own weather and industry (`city/terrain.ts`).
+- Buy out homes: the Buy out homes tool outlines the residential blocks next to your wall. Buying
+  one out costs money (more each time) and approval (5 for flats, 3 for houses, logged as an
+  incident), and the cleared block holds one data center that grows like any other. Buyouts are
+  kept in an extra `buyouts` field on the save (`rules.ts`); the engine carries it along.
 
 ## Running it
 
