@@ -15,7 +15,7 @@ import { toIq } from "../src/content/difficulty";
 const GENERATIONS = Number(process.argv[2] ?? 12);
 const POP = Number(process.argv[3] ?? 16);
 const LABS = 4; // per game
-const END = "2029-01-01"; // no game runs past this (later years are slow to simulate)
+const END = "2031-01-01"; // no game runs past this (later years are slow to simulate)
 let seed = 20_171_206;
 
 function rnd(): number {

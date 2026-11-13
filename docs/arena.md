@@ -50,10 +50,18 @@ Not a language model. A bot is a fixed plan with tunable knobs, a `Brain`:
 | `safety` | how far past its alignment limit it lets a model go before re-aligning |
 | `thinkEvery` | how often it decides (days); a slower bot reacts late |
 
-On its thinking days the bot, in order: names its company, cuts back when money runs low, raises money, learns the
-cheapest skill, handles models (serve the best release, post-train, release when better, put its AI on research,
-start the next run), gets data, buys GPUs and room, hires, signs talent, runs campaigns, and after AGI keeps its
-models aligned and self-improving.
+On its thinking days the bot, in order:
+
+1. names its company, and cuts back when money runs low (it keeps twice its reserve before the Series A);
+2. deals with a federal agent: looks into them, bribes them if they'd take it, and past 70% takes risky models offline;
+3. takes funding offers, and learns skills (fundraising events and alignment post-training first, then the cheapest);
+4. handles models: serves the best release (at most two thirds of its compute once it's big, so training has room),
+   gives a risky model alignment post-training before anything else (how much risk it accepts is its `safety`),
+   post-trains and releases a better one, puts its own AI on research, and starts the next pretraining run;
+5. gets data, buys GPUs and room for them (racks, data centers, land, then new campuses), hires and signs talent;
+6. builds a Marketing Center, holds fundraising events whenever investors will come, and runs campaigns;
+7. after AGI, the leapfrog: up to two AGIs improve themselves, and whichever nears the edge of its alignment is
+   aligned again by the other (or by its researchers). One nobody can align any more stops improving.
 
 ## Training (`scripts/train-bots.ts`)
 

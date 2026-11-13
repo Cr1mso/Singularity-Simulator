@@ -7,7 +7,7 @@ import { BUILDINGS, CAMPUS_SIZES, MAX_PLOTS, type BuildingType } from "../conten
 import { abilitiesOf } from "../content/elites";
 import type { TaskId } from "../content/tasks";
 import { ROLES } from "../content/roles";
-import { aligningJob, driftDanger, inRsi, isAgi, startAlign, startRsi, whyNotAlign, whyNotRsi } from "./agi";
+import { aligningJob, driftDanger, inRsi, isAgi, startAlign, startRsi, stopRsi, whyNotAlign, whyNotRsi } from "./agi";
 import {
   acceptOffer,
   bestModel,
@@ -453,23 +453,33 @@ function feds(s: GameState): GameState {
   return g;
 }
 
-/** After AGI: its smartest AGI improves itself on most of the free compute; re-aligned before it drifts too far. */
+/** After AGI: the leapfrog. Up to two AGIs improve themselves; whichever nears the edge of its alignment is aligned
+ * again by the other (or by its researchers while it's small enough). One that nobody can align any more stops
+ * improving rather than drift into escaping. */
 function agi(s: GameState, b: Brain): GameState {
   let g = s;
-  const agis = g.models.filter((m) => isAgi(m));
-  if (!agis.length) return g;
-  // re-align anything drifting past its brain's comfort
-  const limit = 0.4 + 0.9 * (1 - b.safety);
-  for (const m of agis) {
+  const agis = () => g.models.filter((m) => isAgi(m));
+  if (!agis().length) return g;
+  const limit = 0.4 + 0.5 * (1 - b.safety); // how close to the edge it lets a model get
+  for (const m of agis().sort((x, y) => y.score - x.score)) {
     if (aligningJob(g, m.id) || driftDanger(m) < limit) continue;
-    const overseer = agis.filter((o: Model) => o.id !== m.id && !aligningJob(g, o.id) && driftDanger(o) < 1).sort((x, y) => y.score - x.score)[0] ?? null;
-    if (!whyNotAlign(g, m.id, overseer?.id ?? null)) g = startAlign(g, m.id, overseer?.id ?? null);
-    else if (overseer === null && !whyNotAlign(g, m.id, null)) g = startAlign(g, m.id, null);
+    const overseers: (Model | null)[] = [
+      ...agis()
+        .filter((o) => o.id !== m.id && !aligningJob(g, o.id) && driftDanger(o) < 0.8)
+        .sort((x, y) => y.score - x.score),
+      null,
+    ];
+    const ok = overseers.find((o) => !whyNotAlign(g, m.id, o?.id ?? null));
+    if (ok !== undefined) g = startAlign(g, m.id, ok?.id ?? null);
+    else if (inRsi(g, m.id)) g = stopRsi(g, m.id);
   }
-  const top = agis.filter((m) => !aligningJob(g, m.id)).sort((x, y) => y.score - x.score)[0];
-  if (top && !inRsi(g, top.id)) {
-    const gpus = Math.floor(freeGpus(g) * 0.9);
-    if (!whyNotRsi(g, top.id, gpus)) g = startRsi(g, top.id, gpus);
+  // self-improvement for the two smartest that are safe to grow, sharing most of the free compute
+  const growing = () => g.rsi.length;
+  for (const m of agis().sort((x, y) => y.score - x.score)) {
+    if (growing() >= 2) break;
+    if (inRsi(g, m.id) || aligningJob(g, m.id) || driftDanger(m) >= limit) continue;
+    const gpus = Math.floor(freeGpus(g) * (growing() ? 0.8 : 0.45));
+    if (!whyNotRsi(g, m.id, gpus)) g = startRsi(g, m.id, gpus);
   }
   return g;
 }
