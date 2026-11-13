@@ -1423,7 +1423,7 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     game.fieldsOpen = [...new Set([...(game.fieldsOpen ?? []), ...game.algorithms.filter((id) => !fresh.algorithms.includes(id)).map((id) => ALGORITHM_BY_ID[id].field)])].filter((f) => !STARTING_FIELDS.includes(f));
     if (saved.bankruptDays === undefined) game.bankruptDays = game.cash < 0 ? BANKRUPT_DAYS : null;
     // the race now follows real history, with superintelligence in 2027: older saves move to the new timeline
-    if (game.race.siDate > "2028-12-31") game.race = { ...game.race, siDate: game.date < fresh.race.siDate ? fresh.race.siDate : addDays(game.date, 365) };
+    if (game.race.siDate > "2028-12-31" && !game.arena) game.race = { ...game.race, siDate: game.date < fresh.race.siDate ? fresh.race.siDate : addDays(game.date, 365) };
     game.aiUsers = Math.max(game.aiUsers, aiUsersOn(game.date));
     if (!saved.aiSplit) {
       const field: AiField = game.aiTask === "alignment" || game.aiTask === "security" ? game.aiTask : "ml";
@@ -5491,7 +5491,8 @@ export function tick(state: GameState): GameState {
   }
 
   // the race: random breakthroughs and setbacks move the lead lab's date, within the difficulty's window
-  if (date.endsWith("-01") && date >= REAL_END && date < state.race.siDate) {
+  // none of this in an equal-start game: there the race is the labs themselves
+  if (date.endsWith("-01") && date >= REAL_END && date < state.race.siDate && !state.arena) {
     let evRoll: number;
     [evRoll, next.seed] = rand(next.seed);
     if (evRoll < 0.12) {
@@ -5511,17 +5512,17 @@ export function tick(state: GameState): GameState {
   }
   const progress = raceProgress(next, date);
   const seen = next.race.milestones;
-  if (seen < RACE_MILESTONES.length && progress >= RACE_MILESTONES[seen].at) {
+  if (!state.arena && seen < RACE_MILESTONES.length && progress >= RACE_MILESTONES[seen].at) {
     next.race = { ...next.race, milestones: seen + 1 };
     next.news = addNews(next, RACE_MILESTONES[seen].text.replace("{lab}", raceLeader(state).name));
   }
   // once the lead rival reaches superintelligence, its AI improves itself; when it ascends, you've lost
   const lead = leadRival(state);
-  if (state.date < state.race.siDate && date >= state.race.siDate) {
+  if (!state.arena && state.date < state.race.siDate && date >= state.race.siDate) {
     next.news = addNews(next, `${lead.name} has built an AGI. Its AI is now improving itself, and turning on rival labs.`);
     if (BIG_THREE.includes(lead.id)) twidEvent(next, lead.id === "openintel" ? "agiOpenintel" : lead.id === "humane" ? "agiHumane" : "agiMoodol", {}, 2);
   }
-  if (date >= ascendDate(state)) {
+  if (!state.arena && date >= ascendDate(state)) {
     const text = `${lead.name}'s AI has ascended, reaching intelligence 1,000,000. The future belongs to it now, and ${state.companyName} didn't get there first.`;
     next.gameOver = { date, text, won: false };
     next.news = addNews(next, text);

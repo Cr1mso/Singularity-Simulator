@@ -647,7 +647,7 @@ function alignDay(next: GameState): void {
 
 function rogueDay(next: GameState, date: string): void {
   // rival labs lose control of their AIs now and then, once the race is past AGI
-  if (date.endsWith("-01") && date >= next.race.siDate) {
+  if (date.endsWith("-01") && date >= next.race.siDate && !next.arena) {
     let r: number, k: number;
     [r, next.seed] = rand(next.seed);
     [k, next.seed] = rand(next.seed);
@@ -776,7 +776,7 @@ function robotDay(next: GameState, date: string): void {
     }
   }
   // the leading lab's own robots, a year after its AGI
-  if (date.endsWith("-01") && date >= addDays(next.race.siDate, 365)) {
+  if (date.endsWith("-01") && date >= addDays(next.race.siDate, 365) && !next.arena) {
     let r: number;
     [r, next.seed] = rand(next.seed);
     if (r < 0.02) {

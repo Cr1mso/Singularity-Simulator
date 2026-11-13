@@ -36,6 +36,9 @@ export interface ArenaSetup {
   brains?: Partial<Record<BrainLevel, Brain>>; // for training: brains other than the shipped ones
 }
 
+/** How often each level looks at its lab, at the most (days). Training finds that daily is best; easier bots react slower. */
+export const THINK_EVERY: Record<BrainLevel, number> = { easy: 7, medium: 3, hard: 1 };
+
 /** Your lab's id in an equal-start game. */
 export const YOU = "you";
 
@@ -51,7 +54,8 @@ export function createWorld(setup: ArenaSetup): World {
   if (setup.you) labs.push({ id: YOU, name: setup.you.companyName, color: "#b5452f", seat: "human", brain: null, state: make(YOU, setup.you.founderName, setup.you.companyName) });
   setup.bots.forEach((level, i) => {
     const r = RIVAL_BY_ID[ARENA_LABS[i % ARENA_LABS.length]];
-    const brain = setup.brains?.[level] ?? BRAINS[level];
+    const trained = setup.brains?.[level] ?? BRAINS[level];
+    const brain = { ...trained, thinkEvery: Math.max(trained.thinkEvery, THINK_EVERY[level]) };
     labs.push({ id: r.id, name: r.name, color: r.color, seat: level, brain, state: make(r.id, r.founder ?? `${r.name} founder`, r.name, r.hq) });
   });
   return sync({ labs, over: null });

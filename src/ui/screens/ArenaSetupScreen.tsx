@@ -13,9 +13,9 @@ interface Props {
 }
 
 const LEVEL_TEXT: Record<BrainLevel, string> = {
-  easy: "Early in its training. Slow to react and loose with money.",
-  medium: "Halfway through its training. Knows the basics.",
-  hard: "The best brain self-play has found so far.",
+  easy: "The best brain from early in its training. Looks at its lab once a week.",
+  medium: "A well-trained brain that plays it very safe. Looks at its lab every few days.",
+  hard: "The brain that won most in test games. Looks at its lab every day.",
 };
 
 /** Set up an equal-start game: you against AI labs, or just the AI labs while you watch. */

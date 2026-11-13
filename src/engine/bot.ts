@@ -7,7 +7,7 @@ import { BUILDINGS, CAMPUS_SIZES, MAX_PLOTS, type BuildingType } from "../conten
 import { abilitiesOf } from "../content/elites";
 import type { TaskId } from "../content/tasks";
 import { ROLES } from "../content/roles";
-import { aligningJob, driftDanger, inRsi, isAgi, startAlign, startRsi, stopRsi, whyNotAlign, whyNotRsi } from "./agi";
+import { aligningJob, driftDanger, inRsi, isAgi, setRsiGpus, startAlign, startRsi, stopRsi, whyNotAlign, whyNotRsi } from "./agi";
 import {
   acceptOffer,
   bestModel,
@@ -27,6 +27,8 @@ import {
   freeGpus,
   freeMarketingStaff,
   freeSlots,
+  testAlignment,
+  whyNotTestAlignment,
   incidentChance,
   startProtocol,
   whyNotProtocol,
@@ -461,11 +463,13 @@ function agi(s: GameState, b: Brain): GameState {
   const agis = () => g.models.filter((m) => isAgi(m));
   if (!agis().length) return g;
   const limit = 0.4 + 0.5 * (1 - b.safety); // how close to the edge it lets a model get
+  // test every AGI that's growing: one caught hiding its goals stops and gets aligned again
+  for (const slot of g.rsi) if (!whyNotTestAlignment(g, slot.modelId)) g = testAlignment(g, slot.modelId);
   for (const m of agis().sort((x, y) => y.score - x.score)) {
-    if (aligningJob(g, m.id) || driftDanger(m) < limit) continue;
+    if (aligningJob(g, m.id) || (driftDanger(m) < limit && !m.flagged)) continue;
     const overseers: (Model | null)[] = [
       ...agis()
-        .filter((o) => o.id !== m.id && !aligningJob(g, o.id) && driftDanger(o) < 0.8)
+        .filter((o) => o.id !== m.id && !o.flagged && !aligningJob(g, o.id) && driftDanger(o) < 0.8)
         .sort((x, y) => y.score - x.score),
       null,
     ];
@@ -477,9 +481,14 @@ function agi(s: GameState, b: Brain): GameState {
   const growing = () => g.rsi.length;
   for (const m of agis().sort((x, y) => y.score - x.score)) {
     if (growing() >= 2) break;
-    if (inRsi(g, m.id) || aligningJob(g, m.id) || driftDanger(m) >= limit) continue;
+    if (inRsi(g, m.id) || aligningJob(g, m.id) || m.flagged || driftDanger(m) >= limit) continue;
     const gpus = Math.floor(freeGpus(g) * (growing() ? 0.8 : 0.45));
     if (!whyNotRsi(g, m.id, gpus)) g = startRsi(g, m.id, gpus);
+  }
+  // compute grows: each self-improving AGI keeps its share of what's free
+  if (g.rsi.length) {
+    const share = Math.floor(((freeGpus(g) + g.rsi.reduce((n, x) => n + x.gpus, 0)) * 0.9) / g.rsi.length);
+    for (const slot of g.rsi) if (slot.gpus < share * 0.8) g = setRsiGpus(g, slot.modelId, share);
   }
   return g;
 }

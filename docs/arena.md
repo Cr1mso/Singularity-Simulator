@@ -69,4 +69,7 @@ On its thinking days the bot, in order:
 whole games at tables of four (worker threads, one game per core). It is ranked within each table: winning beats
 everything, then the smartest model built, then how long it lasted and its cash. The top third survive; the rest are
 replaced by mixes of them with random changes. Easy, medium and hard are the best brains from early, middle and late
-in the run, written to `src/content/brains.ts`.
+in the run, written to `src/content/brains.ts` after every generation. Check them in test games afterwards and swap
+levels if a later brain is too careful to win (the current file notes one such swap). In a game, easy looks at its lab at most once a
+week and medium every three days (`THINK_EVERY` in `arena.ts`): training found that looking daily is best, so slower bots
+are weaker.
