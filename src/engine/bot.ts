@@ -7,7 +7,37 @@ import { BUILDINGS, CAMPUS_SIZES, MAX_PLOTS, type BuildingType } from "../conten
 import { abilitiesOf } from "../content/elites";
 import type { TaskId } from "../content/tasks";
 import { ROLES } from "../content/roles";
-import { aligningJob, driftDanger, inRsi, isAgi, setRsiGpus, startAlign, startRsi, stopRsi, whyNotAlign, whyNotRsi } from "./agi";
+import {
+  aligningJob,
+  driftDanger,
+  inRsi,
+  isAgi,
+  setRsiGpus,
+  startAlign,
+  startRsi,
+  stopRsi,
+  whyNotAlign,
+  whyNotRsi,
+  labsLeft,
+  labScore,
+  buildRobotFactory,
+  whyNotRobotFactory,
+  ROBOT_FACTORY_COST,
+  ROBOTS_FOR_GOV,
+  startWar,
+  whyNotWar,
+  warChance,
+  startBio,
+  whyNotBio,
+  releaseVirus,
+  whyNotRelease as whyNotReleaseVirus,
+  releaseGoo,
+  whyNotGoo,
+  startMatrix,
+  whyNotMatrix,
+  MATRIX_COST,
+} from "./agi";
+import { FRONTIER_LABS } from "../content/buildings";
 import {
   acceptOffer,
   bestModel,
@@ -96,7 +126,7 @@ import {
 } from "./game";
 import { MODEL_SIZES } from "../content/funding";
 import { BOT_STYLES, type BotStyle, type BotStyleId } from "../content/botStyles";
-import { hostRecruitEvent, whyNotRecruitEvent, RECRUIT_EVENT_COST, testAlignment as runAlignmentTest } from "./game";
+import { hostRecruitEvent, whyNotRecruitEvent, RECRUIT_EVENT_COST, testAlignment as runAlignmentTest, hasUnlock } from "./game";
 
 /** The kinds of work a bot hires people for. */
 export const BOT_TASKS = ["ml", "training", "data", "alignment", "pr", "fundraising", "security"] as const;
@@ -178,6 +208,7 @@ export function botDay(state: GameState, brain: Brain): GameState {
   s = talent(s, brain);
   s = marketing(s, brain);
   s = agi(s, brain);
+  s = science(s, brain);
   return s;
 }
 
@@ -229,8 +260,12 @@ function fundraise(s: GameState): GameState {
 
 /** Spend research points: the cheapest upgrade it can take in each field, a few at a time. */
 function research(s: GameState, b: Brain): GameState {
-  const prefer = styleOf(b)?.fields ?? {};
+  const prefer: Partial<Record<string, number>> = { science: 3, ...(styleOf(b)?.fields ?? {}) };
   let g = s;
+  // after AGI, frontier labs before any other Company expansion skill: they lead to Science
+  const frontier = ["labauto", "robolab", "biolab", "physlab", "foundry"];
+  for (const id of frontier) if (!whyNotUnlock(g, id)) g = unlockAlgorithm(g, id);
+  const saving = !g.algorithms.includes("labauto") && g.models.some((m) => isAgi(m));
   // fundraising events first: selling a little of the company keeps the lights on between rounds
   if (!whyNotUnlock(g, "fundevents")) g = unlockAlgorithm(g, "fundevents");
   if (!whyNotUnlock(g, "aligntune")) g = unlockAlgorithm(g, "aligntune");
@@ -238,6 +273,7 @@ function research(s: GameState, b: Brain): GameState {
     let best: { id: string; cost: number } | null = null;
     for (const a of ALGORITHMS) {
       if (g.algorithms.includes(a.id) || whyNotUnlock(g, a.id)) continue;
+      if (saving && a.field === "buildings") continue; // saving its points for frontier labs
       // the cheapest, weighed by how much its style cares about the field
       const cost = unlockCost(a.id) / (prefer[a.field] ?? 1);
       if (!best || cost < best.cost) best = { id: a.id, cost };
@@ -561,4 +597,63 @@ function agi(s: GameState, b: Brain): GameState {
     for (const slot of g.rsi) if (slot.gpus < share * 0.8) g = setRsiGpus(g, slot.modelId, share);
   }
   return g;
+}
+
+/** After AGI, science: frontier labs, then whatever the Science skill opens. Robots against the lab they can most
+ * likely take, a virus (only once its own people are vaccinated) against the strongest, the upload, and grey goo.
+ * Careful labs (Safety first) stop at robots and the upload; the rest also make viruses, and the bolder ones goo. */
+function science(s: GameState, b: Brain): GameState {
+  let g = s;
+  if (!g.models.some((m) => isAgi(m))) return g;
+  // frontier labs: robotics and biology first, then physics and the foundry
+  const order: BuildingType[] = ["robotics_lab", "bio_lab", "physics_lab", "chip_foundry"];
+  for (const type of order.filter((t) => FRONTIER_LABS.includes(t))) {
+    if (!hasUnlock(g, `build:${type}`) || g.buildings.some((x) => x.type === type)) continue;
+    if (g.cash < BUILDINGS[type].cost + reserve(g, b) * 0.5) break;
+    const spot = freePlot(g);
+    if (!spot) {
+      g = g.land < MAX_PLOTS ? buyLand(g) : newCampus(g, g.cash / 4);
+      break;
+    }
+    if (!whyNotBuild(g, type, spot.plot, spot.campus)) g = build(g, type, spot.plot, spot.campus);
+    break;
+  }
+  // its own AI works on Company expansion until the frontier labs are open, then on Science
+  const aiTarget = Math.floor(g.gpus * Math.max(0.1, b.aiResearch) * 0.25);
+  const field = !g.algorithms.includes("labauto") ? "buildings" : g.fieldsOpen.includes("science") ? "science" : null;
+  if (field && g.deployedModelId !== null && g.aiSplit[field] < aiTarget * 0.8) g = setAiGpus(g, field, Math.min(aiTarget, g.aiSplit[field] + Math.floor(freeGpus(g) * 0.5)));
+  const bold = 1 - b.safety; // 0 careful … 1 reckless
+  const careful = b.style === "safety" || b.safety >= 0.97; // no viruses or goo
+  // robot factories while there's money, then war on whichever lab its robots can most likely take
+  if (!whyNotRobotFactory(g) && g.cash > reserve(g, b) + ROBOT_FACTORY_COST * 2 && (g.robotFactories ?? 0) < 4 + Math.floor(g.cash / 2e10)) g = buildRobotFactory(g);
+  if (hasUnlock(g, "op:robots") && !g.war) {
+    const need = 0.7 - 0.25 * bold;
+    if (!g.govFallen && g.robots >= ROBOTS_FOR_GOV * 1.5 && warChance(g, "gov") >= need && !whyNotWar(g, "gov")) g = startWar(g, "gov");
+    else {
+      const best = labsLeft(g)
+        .map((id) => ({ id, p: warChance(g, id) }))
+        .sort((x, y) => y.p - x.p)[0];
+      if (best && best.p >= need && !whyNotWar(g, best.id)) g = startWar(g, best.id);
+    }
+  }
+  // a virus, its vaccine, its own people vaccinated, then the strongest lab gets it
+  if (!careful) {
+    for (const kind of ["virus", "vaccine", "vaccinate"] as const) {
+      if (whyNotBio(g, kind)) continue;
+      if (g.cash < reserve(g, b) * 0.5 + 1e9) break;
+      g = startBio(g, kind);
+      break;
+    }
+    if (g.bio.vaccinated && g.bio.virus !== null) {
+      const target = labsLeft(g)
+        .filter((id) => !g.bio.outbreaks.some((o) => o.lab === id))
+        .sort((x, y) => labScore(g, y) - labScore(g, x))[0];
+      if (target && !whyNotReleaseVirus(g, target)) g = releaseVirus(g, target);
+    }
+  }
+  // the upload: anyone who can pay for it
+  if (!whyNotMatrix(g) && g.cash > MATRIX_COST + reserve(g, b)) g = startMatrix(g);
+  // grey goo: only the reckless
+  if (!careful && bold > 0.1 && !g.matrix && !whyNotGoo(g)) g = releaseGoo(g);
+  return { ...g, popups: [] };
 }

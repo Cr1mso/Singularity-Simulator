@@ -96,6 +96,8 @@ function peerOf(lab: ArenaLab): PeerLab {
     approval: s.approval,
     valuation: companyValuation(s),
     out: !!s.gameOver,
+    top: Math.max(0, ...s.models.map((m) => m.score)),
+    robots: Math.floor(s.robots ?? 0),
   };
 }
 
@@ -137,6 +139,16 @@ export function worldTick(w: World): World {
     if (!clash.length) return l;
     return { ...l, state: { ...l.state, elites: l.state.elites.filter((id) => !clash.includes(id)), news: addNews(l.state, `${clash.map((id) => ELITE_BY_ID[id]?.name ?? id).join(" and ")} signed with another lab first.`) } };
   });
+  // robots, viruses and rogue AIs that took out another lab today: that lab is out
+  const hits = labs.flatMap((l) => (l.state.arenaHits ?? []).map((h) => ({ ...h, by: l.id })));
+  if (hits.length) {
+    labs = labs.map((l) => {
+      const hit = hits.find((h) => h.lab === l.id && h.by !== l.id);
+      const own = l.state.arenaHits?.length ? { ...l.state, arenaHits: [] } : l.state;
+      if (!hit || own.gameOver) return own === l.state ? l : { ...l, state: own };
+      return { ...l, state: { ...own, gameOver: { date: own.date, text: hit.text, won: false }, news: addNews(own, hit.text) } };
+    });
+  }
   // labs that are out keep the world's date, so the clock never stops while anyone is still running
   const date = labs.reduce((d, l) => (l.state.date > d ? l.state.date : d), labs[0].state.date);
   labs = labs.map((l) => (l.state.gameOver && l.state.date !== date ? { ...l, state: { ...l.state, date } } : l));

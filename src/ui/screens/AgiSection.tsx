@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { RIVAL_BY_ID } from "../../content/rivals";
 import {
   agiModels,
   alignDays,
@@ -16,6 +15,7 @@ import {
   inRsi,
   iqDoublingDays,
   labsLeft,
+  labName,
   MATRIX_COST,
   MATRIX_DAYS,
   startMatrix,
@@ -103,7 +103,7 @@ export function AgiSection({ game, update }: Props) {
       {hasUnlock(game, "op:matrix") && <MatrixPart game={game} update={update} />}
       {hasUnlock(game, "op:ecophagy") && <GooPart game={game} update={update} />}
       {(game.takenLabs ?? []).length > 0 && (
-        <p className="small muted">Out of the game: {game.takenLabs.map((id) => RIVAL_BY_ID[id]?.name ?? id).join(", ")}.</p>
+        <p className="small muted">Out of the game: {game.takenLabs.map((id) => labName(game, id)).join(", ")}.</p>
       )}
     </section>
   );
@@ -230,7 +230,7 @@ function RoguePart({ game, update }: Props) {
         return (
           <div className="op-action" key={r.id}>
             <strong className="small">
-              {r.name} · intelligence {iqText(r.score)} · {r.good ? "means well" : "hostile"} · from {r.from === "you" ? "your lab" : RIVAL_BY_ID[r.from]?.name ?? r.from}
+              {r.name} · intelligence {iqText(r.score)} · {r.good ? "means well" : "hostile"} · from {r.from === "you" ? "your lab" : labName(game, r.from)}
             </strong>
             <span className="muted small">
               Caught {Math.round(r.caught)}% · +{(h.you + h.rivals).toFixed(1)} a day ({h.you.toFixed(1)} from you, {h.rivals.toFixed(1)} from the other labs)
@@ -286,8 +286,8 @@ function RobotPart({ game, update }: Props) {
       {w && (
         <div className="op-action">
           <strong className="small">
-            At war with {w.target === "gov" ? "the government" : RIVAL_BY_ID[w.target].name}
-            {w.helpers.length ? `, helped by ${w.helpers.map((id) => RIVAL_BY_ID[id].name).join(" and ")}` : ""}
+            At war with {w.target === "gov" ? "the government" : labName(game, w.target)}
+            {w.helpers.length ? `, helped by ${w.helpers.map((id) => labName(game, id)).join(" and ")}` : ""}
           </strong>
           <span className="muted small">
             {w.daysLeft} days left · {pct(warChance(game, w.target, game.robots, w.helpers.length))} chance you win as things stand
@@ -305,7 +305,7 @@ function RobotPart({ game, update }: Props) {
           </Action>
         )}
         {labs.map((id) => (
-          <Action key={id} id={`war-${id}`} why={whyNotWar(game, id)} onClick={() => update((g) => startWar(g, id))} label={`Attack ${RIVAL_BY_ID[id].name}`}>
+          <Action key={id} id={`war-${id}`} why={whyNotWar(game, id)} onClick={() => update((g) => startWar(g, id))} label={`Attack ${labName(game, id)}`}>
             About a month. {pct(warChance(game, id))} chance to win now.
           </Action>
         ))}
@@ -342,7 +342,7 @@ function BioPart({ game, update }: Props) {
       {b.virus !== null && (
         <div className="op-row">
           {labs.map((id) => (
-            <Action key={id} id={`virus-${id}`} why={whyNotRelease(game, id)} onClick={() => update((g) => releaseVirus(g, id))} label={`Send it to ${RIVAL_BY_ID[id].name}`}>
+            <Action key={id} id={`virus-${id}`} why={whyNotRelease(game, id)} onClick={() => update((g) => releaseVirus(g, id))} label={`Send it to ${labName(game, id)}`}>
               They'll have weeks to make a vaccine. It may spread.
             </Action>
           ))}
@@ -350,7 +350,7 @@ function BioPart({ game, update }: Props) {
       )}
       {b.outbreaks.map((o) => (
         <div className="op-action" key={o.lab}>
-          <strong className="small">Outbreak at {RIVAL_BY_ID[o.lab]?.name}</strong>
+          <strong className="small">Outbreak at {labName(game, o.lab)}</strong>
           <span className="muted small">{o.daysLeft} days until it's decided.</span>
           <Meter value={o.days - o.daysLeft} max={o.days} danger />
         </div>

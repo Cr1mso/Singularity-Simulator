@@ -6,8 +6,14 @@ New game → Vanilla (the first start). Every lab starts on 12 June 2017 in San 
 `src/content/starts.ts`): $5M, 16 GPUs, a research lab and a small data center, four employees and a founder. Envy's
 chips come out on their real schedule. Nothing else from history happens: no scripted rival labs or releases, no dated
 twids, no history items except ones that unlock something. Nobody reaches superintelligence on a schedule
-(`race.siDate` is pushed out). A lab wins by being the last one left (the others bankrupt, seized or destroyed), by an
-aligned ascension, by uploading humanity or by grey goo, whichever comes first; if every lab is out, nobody does.
+(`race.siDate` is pushed out). A lab wins by being the last one left (the others bankrupt, seized, taken by robots,
+killed by a virus or destroyed by an escaped AI), by uploading humanity or by grey goo, whichever comes first; if every
+lab is out, nobody does. Ascending doesn't win here: a model that reaches 1,000,000 just stops improving.
+
+Science works between labs: `labsLeft`, `labName` and `labScore` in `agi.ts` read the other players from
+`GameState.arena.peers` (which carry each lab's smartest model, `top`, and its `robots`). Robot wars, viruses and rogue
+AIs that take a lab out record it in `arenaHits`, and `worldTick` puts that lab out. A lab's robots add to its defense.
+Other labs can still stop an upload or grey goo.
 
 You either **play** (your lab plus one to five AI labs) or **watch** (two to five AI labs). The AI labs take the names,
 colours, founders and cities of OpenIntelligence, Moodol (`infini`), Humane, Farseek and Bastion (`ARENA_LABS`).
@@ -65,6 +71,10 @@ On its thinking days the bot, in order:
 6. builds a Marketing Center, holds fundraising events whenever investors will come, and runs campaigns (image, and a smear against the leading lab when it's behind; all stop when cash falls under its reserve);
 7. after AGI, the leapfrog: up to two AGIs improve themselves, and whichever nears the edge of its alignment is
    aligned again by the other (or by its researchers). One nobody can align any more stops improving.
+8. after AGI, science (`science` in `bot.ts`): its AI works on Company expansion until it has the frontier labs, then on Science; it builds
+   robotics and biology labs first, robot factories, and goes to war when its robots can probably win (bolder brains
+   sooner); every style but Safety first makes a virus, its vaccine, vaccinates its people and then infects the
+   strongest lab; anyone rich enough starts the upload, and bolder brains release grey goo.
 
 ## Play styles (`src/content/botStyles.ts`)
 

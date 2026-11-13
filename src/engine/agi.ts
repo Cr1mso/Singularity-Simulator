@@ -83,6 +83,15 @@ export interface BioState {
   vaccinated: boolean;
   project: { kind: "virus" | "vaccine" | "vaccinate"; days: number; daysLeft: number } | null;
   outbreaks: { lab: string; days: number; daysLeft: number }[]; // labs fighting your virus
+  immune?: string[]; // labs that beat your virus: they have a vaccine for it now
+}
+
+/** Chance a lab makes a vaccine in time: a quarter for the story's labs; in Vanilla, better the smarter its AI is next to yours. */
+export function outbreakSurvival(state: GameState, lab: string): number {
+  if (!state.arena) return 0.25;
+  const mine = toIq(bestModel(state)?.score ?? SUPERINTELLIGENCE);
+  const theirs = toIq(labScore(state, lab));
+  return 0.3 + 0.55 * Math.max(0, Math.min(1, theirs / Math.max(1, mine)));
 }
 
 export function emptyBio(): BioState {
@@ -162,6 +171,7 @@ export function whyNotRsi(state: GameState, modelId: number, gpus: number): stri
   const m = state.models.find((x) => x.id === modelId);
   if (!m || !isAgi(m)) return "Only a model at intelligence 150 or more can improve itself.";
   if (inRsi(state, modelId)) return "It's already improving itself.";
+  if (m.score >= ASCENSION) return "It's as smart as a mind gets. There's nothing left to improve.";
   if (aligningJob(state, modelId)) return "It's being aligned.";
   if (gpus <= 0) return "Give it some GPUs.";
   if (gpus > freeGpus(state)) return `Only ${Math.max(0, Math.floor(freeGpus(state))).toLocaleString("en-US")} GPUs are free.`;
@@ -260,7 +270,7 @@ export function huntRate(state: GameState, r: Rogue): { you: number; rivals: num
   const mine = bestModel(state);
   const iq = toIq(r.score);
   const you = r.hunting && mine ? 3 * (toIq(mine.score) / iq) ** 2 * (1 + Math.min(1, effort(state).security * 0.02)) : 0;
-  const best = labsLeft(state).reduce((n, lab) => Math.max(n, rivalModel(state, RIVAL_BY_ID[lab]).score), 0);
+  const best = labsLeft(state).reduce((n, lab) => Math.max(n, labScore(state, lab)), 0);
   const rivals = best > 0 ? 0.6 * (toIq(best) / iq) ** 2 : 0;
   return { you: Math.min(25, you), rivals: Math.min(10, rivals) };
 }
@@ -275,8 +285,21 @@ export function whyNotHunt(state: GameState): string | null {
 
 // ---------- Labs that are out of the game ----------
 
-/** Rival labs still in the game (appeared, have a model, not taken out). */
+/** A lab's name: another player's lab in Vanilla, a scripted rival in the story. */
+export function labName(state: GameState, id: string): string {
+  return state.arena?.peers.find((p) => p.id === id)?.name ?? RIVAL_BY_ID[id]?.name ?? id;
+}
+
+/** A lab's smartest model (raw score), as far as the world can tell. */
+export function labScore(state: GameState, id: string): number {
+  if (state.arena) return state.arena.peers.find((p) => p.id === id)?.top ?? 0;
+  const r = RIVAL_BY_ID[id];
+  return r ? rivalModel(state, r).score : 0;
+}
+
+/** Rival labs still in the game (appeared, have a model, not taken out). In Vanilla, the other players still in. */
 export function labsLeft(state: GameState): string[] {
+  if (state.arena) return state.arena.peers.filter((p) => !p.out && !(state.takenLabs ?? []).includes(p.id)).map((p) => p.id);
   return visibleRivals(state)
     .filter((r) => rivalModel(state, r).score > 0)
     .map((r) => r.id);
@@ -287,6 +310,11 @@ function knockOut(next: GameState, lab: string, how: string): void {
   if (next.takenLabs.includes(lab)) return;
   next.takenLabs = [...next.takenLabs, lab];
   next.news = addNews(next, how);
+  if (next.arena) {
+    // the world puts that lab out (worldTick); the last lab standing wins there
+    next.arenaHits = [...(next.arenaHits ?? []), { lab, text: how }];
+    return;
+  }
   if (next.race.lead === lab) {
     const left = labsLeft(next);
     const lead = BIG_THREE.find((id) => left.includes(id)) ?? left[0];
@@ -350,8 +378,9 @@ export function buildRobotFactory(state: GameState): GameState {
 /** What a target throws against your robots. */
 export function warDefense(state: GameState, target: string, helpers = 0): number {
   if (target === "gov") return 800_000 + 300_000 * helpers;
-  const agi = rivalModel(state, RIVAL_BY_ID[target]).score >= SUPERINTELLIGENCE;
-  return 150_000 + (state.govFallen ? 0 : 500_000) + (agi ? 300_000 : 0);
+  const agi = labScore(state, target) >= SUPERINTELLIGENCE;
+  const theirRobots = state.arena?.peers.find((p) => p.id === target)?.robots ?? 0; // another player's robots fight back
+  return 150_000 + (state.govFallen ? 0 : 500_000) + (agi ? 300_000 : 0) + theirRobots;
 }
 
 export function warChance(state: GameState, target: string, robots = state.robots, helpers = 0): number {
@@ -375,7 +404,7 @@ export function whyNotWar(state: GameState, target: string): string | null {
 export function startWar(state: GameState, target: string): GameState {
   if (whyNotWar(state, target)) return state;
   const days = target === "gov" ? 60 : 30;
-  const who = target === "gov" ? "the government" : RIVAL_BY_ID[target].name;
+  const who = target === "gov" ? "the government" : labName(state, target);
   return { ...state, war: { target, days, daysLeft: days, helpers: [] }, news: addNews(state, `${state.companyName}'s robots are marching on ${who}.`) };
 }
 
@@ -416,6 +445,7 @@ export function whyNotRelease(state: GameState, lab: string): string | null {
   if (state.bio.virus === null) return "Design a virus first.";
   if (!labsLeft(state).includes(lab)) return "That lab is gone.";
   if (state.bio.outbreaks.some((o) => o.lab === lab)) return "It's already spreading there.";
+  if ((state.bio.immune ?? []).includes(lab)) return "They beat it once. They have a vaccine now.";
   return null;
 }
 
@@ -426,7 +456,7 @@ export function releaseVirus(state: GameState, lab: string): GameState {
   let r: number, seed = state.seed;
   [r, seed] = rand(seed);
   const next: GameState = { ...state, seed, bio: { ...state.bio, outbreaks: [...state.bio.outbreaks, { lab, days: outbreakDays(s), daysLeft: outbreakDays(s) }] } };
-  next.news = addNews(next, `A strange illness is going round ${RIVAL_BY_ID[lab].name}'s offices.`);
+  next.news = addNews(next, `A strange illness is going round ${labName(state, lab)}'s offices.`);
   if (r < 0.25 * s) {
     // it got out
     next.approval = moveApproval(next.approval, -30);
@@ -446,7 +476,7 @@ export const GOO_DAYS = 7;
 
 /** Chance a day one rival lab stops your assemblers: likelier with an AGI, less likely the smarter your best model is. */
 export function gooStopChance(state: GameState, lab: string): number {
-  const theirs = rivalModel(state, RIVAL_BY_ID[lab]).score;
+  const theirs = labScore(state, lab);
   const mine = bestModel(state)?.score ?? SUPERINTELLIGENCE;
   const base = theirs >= SUPERINTELLIGENCE ? 0.02 : 0.005;
   return base * Math.max(0.1, Math.min(1, (2 * toIq(theirs)) / toIq(mine)));
@@ -476,7 +506,7 @@ export const MATRIX_COST = 100_000_000_000;
 
 /** Chance a day one rival lab breaks into the upload and stops it. */
 export function matrixStopChance(state: GameState, lab: string): number {
-  const theirs = rivalModel(state, RIVAL_BY_ID[lab]).score;
+  const theirs = labScore(state, lab);
   const mine = bestModel(state)?.score ?? SUPERINTELLIGENCE;
   const base = theirs >= SUPERINTELLIGENCE ? 0.012 : 0.003;
   return base * Math.max(0.1, Math.min(1, (2 * toIq(theirs)) / toIq(mine)));
@@ -509,8 +539,8 @@ function matrixDay(next: GameState, date: string): void {
       next.matrix = null;
       next.approval = moveApproval(next.approval, -40);
       Object.assign(next, harm(next, 60, undefined, "A rival lab stopped your upload of humanity."));
-      next.popups = [...next.popups, { kind: "event", title: "The upload has been stopped", text: `${RIVAL_BY_ID[id].name} broke into the upload network and shut it down. The people already inside are fine. Everyone else is furious with you.` }];
-      next.news = addNews(next, `${RIVAL_BY_ID[id].name} stopped ${next.companyName}'s upload of humanity.`);
+      next.popups = [...next.popups, { kind: "event", title: "The upload has been stopped", text: `${labName(next, id)} broke into the upload network and shut it down. The people already inside are fine. Everyone else is furious with you.` }];
+      next.news = addNews(next, `${labName(next, id)} stopped ${next.companyName}'s upload of humanity.`);
       return;
     }
   }
@@ -563,6 +593,13 @@ function rsiDay(next: GameState, date: string): void {
     const d = driftDanger(model);
     if (!model.misaligned && r < 0.004 * Math.max(0, d - 0.5) ** 2) model = { ...model, misaligned: true, alignment: Math.min(model.alignment, 30) };
     next.models = next.models.map((x) => (x.id === m.id ? model : x));
+    if (grown >= ASCENSION && next.arena && !model.misaligned) {
+      // in Vanilla ascending isn't a win: the model stops at the top, and the race goes on until one lab is left
+      next.models = next.models.map((x) => (x.id === m.id ? { ...model, score: ASCENSION } : x));
+      next.rsi = next.rsi.filter((x) => x.modelId !== m.id);
+      next.news = addNews(next, `${m.name} reached intelligence 1,000,000. There's nothing left for it to improve, but the race isn't over until the other labs are.`);
+      continue;
+    }
     if (grown >= ASCENSION) {
       const text = model.misaligned
         ? `${m.name} reached intelligence 1,000,000, but it was misaligned. It ascended, and it took no one with it.`
@@ -691,13 +728,14 @@ function rogueDay(next: GameState, date: string): void {
 }
 
 function rogueMove(next: GameState, rg: Rogue): void {
-  const targets = ["you", ...labsLeft(next).filter((id) => id !== rg.from)];
+  const SELF = "@self"; // this lab (in Vanilla another lab may be called "you")
+  const targets = [SELF, ...labsLeft(next).filter((id) => id !== rg.from)];
   let r: number, k: number;
   [r, next.seed] = rand(next.seed);
   [k, next.seed] = rand(next.seed);
   const t = targets[Math.floor(r * targets.length)];
   const iq = toIq(rg.score);
-  if (t === "you") {
+  if (t === SELF) {
     const mine = bestModel(next);
     const block = securityDefense(next) * Math.min(1, mine ? toIq(mine.score) / iq : 0);
     if (k < block) {
@@ -717,13 +755,13 @@ function rogueMove(next: GameState, rg: Rogue): void {
     next.news = addNews(next, `${rg.name} broke into your systems: ${fmtMoney(cash)} gone and 15% of your data wiped.`);
     return;
   }
-  const lab = RIVAL_BY_ID[t];
+  const lab = { name: labName(next, t) };
   if (rg.good) {
     if (next.race.lead === t) next.race = { ...next.race, siDate: addDays(next.race.siDate, 15) };
     next.news = addNews(next, `${rg.name} quietly deleted ${lab.name}'s riskiest experiments.`);
     return;
   }
-  const theirs = toIq(rivalModel(next, lab).score);
+  const theirs = toIq(labScore(next, t));
   if (iq >= 3 * theirs && k < 0.3) {
     knockOut(next, t, `${rg.name} destroyed ${lab.name}. Its labs are dark, and its people have scattered.`);
     return;
@@ -744,7 +782,7 @@ function robotDay(next: GameState, date: string): void {
       if (can.length) {
         const lab = can[Math.floor((r / 0.01) * can.length)];
         next.war = { ...w, helpers: [...w.helpers, lab], daysLeft: w.daysLeft + 20, days: w.days + 20 };
-        next.news = addNews(next, `${RIVAL_BY_ID[lab].name} has thrown its machines in on the government's side.`);
+        next.news = addNews(next, `${labName(next, lab)} has thrown its machines in on the government's side.`);
       }
     }
     const cur = next.war!;
@@ -766,10 +804,10 @@ function robotDay(next: GameState, date: string): void {
         }
       } else if (won) {
         next.robots *= 0.8;
-        knockOut(next, cur.target, `${next.companyName}'s robots have taken ${RIVAL_BY_ID[cur.target].name}. Its labs and its AI are yours now.`);
+        knockOut(next, cur.target, `${next.companyName}'s robots have taken ${labName(next, cur.target)}. Its labs and its AI are yours now.`);
       } else {
         next.robots *= 0.4;
-        next.news = addNews(next, `${RIVAL_BY_ID[cur.target].name} held off your robots. You lost most of them.`);
+        next.news = addNews(next, `${labName(next, cur.target)} held off your robots. You lost most of them.`);
         Object.assign(next, harm(next, 30, undefined, "Your robots attacked a rival lab and were beaten back."));
       }
     }
@@ -826,8 +864,11 @@ function bioDay(next: GameState): void {
       }
       let r: number;
       [r, next.seed] = rand(next.seed);
-      if (r < 0.25) next.news = addNews(next, `${RIVAL_BY_ID[o.lab].name} made a vaccine in time. It survived the outbreak.`);
-      else knockOut(next, o.lab, `The outbreak at ${RIVAL_BY_ID[o.lab].name} was too fast for them. The lab is gone.`);
+      if (r < outbreakSurvival(next, o.lab)) {
+        next.news = addNews(next, `${labName(next, o.lab)} made a vaccine in time. It survived the outbreak.`);
+        bio = { ...bio, immune: [...(bio.immune ?? []), o.lab] };
+      }
+      else knockOut(next, o.lab, `The outbreak at ${labName(next, o.lab)} was too fast for them. The lab is gone.`);
     }
     bio = { ...bio, outbreaks: left };
   }
@@ -843,8 +884,8 @@ function gooDay(next: GameState, date: string): void {
       next.goo = null;
       next.approval = 0;
       Object.assign(next, harm(next, 100, undefined, "A rival lab stopped your grey goo."));
-      next.popups = [...next.popups, { kind: "event", title: "The assemblers are dead", text: `${RIVAL_BY_ID[id].name} found a way to shut your assemblers down. The whole world knows what you tried to do.` }];
-      next.news = addNews(next, `${RIVAL_BY_ID[id].name} stopped ${next.companyName}'s grey goo.`);
+      next.popups = [...next.popups, { kind: "event", title: "The assemblers are dead", text: `${labName(next, id)} found a way to shut your assemblers down. The whole world knows what you tried to do.` }];
+      next.news = addNews(next, `${labName(next, id)} stopped ${next.companyName}'s grey goo.`);
       return;
     }
   }

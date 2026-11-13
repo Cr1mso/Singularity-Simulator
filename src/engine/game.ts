@@ -920,6 +920,8 @@ export interface PeerLab {
   approval: number;
   valuation: number; // what investors think it's worth
   out: boolean; // bankrupt, seized or destroyed
+  top?: number; // its smartest model, released or not (raw score)
+  robots?: number; // its robot army, which defends it
 }
 
 /** An equal-start game, from one lab's side: no scripted rivals, only the other labs. */
@@ -963,7 +965,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 49;
+export const SAVE_VERSION = 50;
 
 export type AiField = Field;
 
@@ -1071,6 +1073,7 @@ export interface GameState {
   bio: BioState; // your virus and vaccine
   goo: { daysLeft: number } | null; // self-replicating assemblers loose
   matrix: { days: number; daysLeft: number } | null; // humanity being uploaded
+  arenaHits?: { lab: string; text: string }[]; // in Vanilla: labs this lab knocked out today, for the world to put out
 }
 
 /** The AI race: when Moodol will reach superintelligence. */
