@@ -1,9 +1,30 @@
 // Autosave: one saved game, kept in this browser's local storage.
 import { ARENA_START, STARTS } from "../content/starts";
 import type { World } from "../engine/arena";
+import { compressToUTF16, decompressFromUTF16 } from "lz-string";
 import { SAVE_VERSION, upgradeSave, type GameState } from "../engine/game";
 
 const KEY = "sis.save";
+
+// A save is plain JSON, or, when that's too big for the browser's storage, compressed and marked with this.
+const PACKED = "lz:";
+
+function readFile<T>(key: string): T | null {
+  const raw = localStorage.getItem(key);
+  if (!raw) return null;
+  return JSON.parse(raw.startsWith(PACKED) ? decompressFromUTF16(raw.slice(PACKED.length)) ?? "null" : raw) as T;
+}
+
+/** Plain JSON is quick to write; long games can outgrow storage, so those are compressed (about ten times smaller). */
+function writeFile(key: string, file: unknown) {
+  const json = JSON.stringify(file);
+  try {
+    localStorage.setItem(key, json);
+  } catch {
+    localStorage.removeItem(key); // make room: the old copy and the new one may not fit together
+    localStorage.setItem(key, PACKED + compressToUTF16(json));
+  }
+}
 
 interface SaveFile {
   version: number;
@@ -13,9 +34,8 @@ interface SaveFile {
 
 export function loadGame(): GameState | null {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return null;
-    const file = JSON.parse(raw) as SaveFile;
+    const file = readFile<SaveFile>(KEY);
+    if (!file) return null;
     const start = STARTS.find((s) => s.id === file.game?.startId);
     if (!start || !file.game?.date) return null;
     // Older saves are upgraded so updates to the game don't wipe a run in progress.
@@ -28,7 +48,7 @@ export function loadGame(): GameState | null {
 export function saveGame(game: GameState) {
   try {
     const file: SaveFile = { version: SAVE_VERSION, savedAt: new Date().toISOString(), game };
-    localStorage.setItem(KEY, JSON.stringify(file));
+    writeFile(KEY, file);
   } catch {
     // Storage unavailable (private window etc.): the game still plays, it just won't be saved.
   }
@@ -45,10 +65,8 @@ interface ArenaFile {
 
 export function loadArena(): World | null {
   try {
-    const raw = localStorage.getItem(ARENA_KEY);
-    if (!raw) return null;
-    const file = JSON.parse(raw) as ArenaFile;
-    if (!file.world?.labs?.length) return null;
+    const file = readFile<ArenaFile>(ARENA_KEY);
+    if (!file?.world?.labs?.length) return null;
     if (file.version === SAVE_VERSION) return file.world;
     // older saves: upgrade every lab, or drop the game if any can't be
     const labs = file.world.labs.map((l) => ({ ...l, state: upgradeSave(ARENA_START, l.state, file.version) }));
@@ -62,7 +80,7 @@ export function loadArena(): World | null {
 export function saveArena(world: World) {
   try {
     const file: ArenaFile = { version: SAVE_VERSION, savedAt: new Date().toISOString(), world };
-    localStorage.setItem(ARENA_KEY, JSON.stringify(file));
+    writeFile(ARENA_KEY, file);
   } catch {
     // no storage: it still plays
   }
@@ -78,8 +96,7 @@ export function clearArena() {
 
 function savedAt(key: string): string {
   try {
-    const raw = localStorage.getItem(key);
-    return raw ? ((JSON.parse(raw) as { savedAt?: string }).savedAt ?? "") : "";
+    return readFile<{ savedAt?: string }>(key)?.savedAt ?? "";
   } catch {
     return "";
   }
