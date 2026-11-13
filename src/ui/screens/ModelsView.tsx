@@ -81,6 +81,8 @@ import {
   whyNotBuyGpus,
   oldChips,
   swapGpus,
+  sellGpus,
+  gpuSaleValue,
   whyNotSwapGpus,
   whyNotDeploy,
   whyNotTrain,
@@ -456,12 +458,25 @@ export function ComputeCard({ game, update, onOpen }: Props & { onOpen: (facilit
       )}
       {game.chips.length > 0 && (
         <ul className="farm-list owned chip-list">
-          {[...game.chips].sort((x, y) => y.gen - x.gen).map((c) => (
-            <li key={c.gen}>
-              <span>{c.count.toLocaleString()} × {CHIP_GENS[c.gen].name}</span>
-              <span className="muted small">{flops(c.count * CHIP_GENS[c.gen].power)}</span>
-            </li>
-          ))}
+          {game.chips.map((c, i) => ({ c, i })).sort((x, y) => y.c.gen - x.c.gen).map(({ c, i }) => {
+            const part = Math.max(1, Math.round(c.count / 4));
+            return (
+              <li key={i}>
+                <span>{c.count.toLocaleString()} × {CHIP_GENS[c.gen].name}</span>
+                <span className="muted small">{flops(c.count * CHIP_GENS[c.gen].power * (c.boost ?? 1))}</span>
+                <span className="chip-sell">
+                  {part < c.count && (
+                    <button id={`sell-gpus-${i}`} className="hq-btn ghost small-btn" title="Half of what they cost you" onClick={() => update((g) => sellGpus(g, i, part))}>
+                      Sell {part.toLocaleString()} · {money(gpuSaleValue(game, i, part))}
+                    </button>
+                  )}
+                  <button id={`sell-all-gpus-${i}`} className="hq-btn ghost small-btn" title="Half of what they cost you" onClick={() => update((g) => sellGpus(g, i, c.count))}>
+                    Sell all · {money(gpuSaleValue(game, i, c.count))}
+                  </button>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
 

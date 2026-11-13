@@ -98,6 +98,7 @@ export interface Building {
   racks: number; // server racks for GPUs
   tier: number; // 1–3: upgrades add desks, posts and racks
   upgradeDays: number; // days left on an upgrade to the next tier; it keeps working meanwhile
+  paid?: number; // everything spent on it: building, racks and upgrades (estimated for old saves; see placePaid)
 }
 
 /** A campus beyond your first one. You own all its plots. */
@@ -192,6 +193,7 @@ export interface Farm {
   plot: number | null;
   daysLeft: number;
   upgrade: { kind: FarmKind; daysLeft: number } | null; // growing into the next size; it keeps working meanwhile
+  paid?: number; // everything spent on it (estimated for old saves; see placePaid)
 }
 
 /** GPUs of one Envy generation that you own. */
@@ -199,6 +201,7 @@ export interface ChipBatch {
   gen: number; // index into CHIP_GENS
   count: number;
   boost?: number; // designed by your own AI: this many times faster than Envy's chip of the same year
+  paid?: number; // what the whole batch cost (free GPUs cost nothing; launch price for old saves; see batchPaid)
 }
 
 /** A box that pops up in the middle of the screen: chip launches and world events. */
@@ -960,7 +963,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 47;
+export const SAVE_VERSION = 48;
 
 export type AiField = Field;
 
@@ -1841,7 +1844,7 @@ export function buyRack(state: GameState, buildingId: number): GameState {
   return {
     ...state,
     cash: state.cash - rackCost(state, buildingId),
-    buildings: state.buildings.map((b) => (b.id === buildingId ? { ...b, racks: b.racks + 1 } : b)),
+    buildings: state.buildings.map((b) => (b.id === buildingId ? { ...b, racks: b.racks + 1, paid: placePaid(state, { building: b.id }) + rackCost(state, buildingId) } : b)),
     news: addNews(state, `Installed a server rack: room for ${RACK_SLOTS} more GPUs.`),
   };
 }
@@ -2412,7 +2415,7 @@ export function whyNotBuild(state: GameState, type: BuildingType, plot: number, 
 export function build(state: GameState, type: BuildingType, plot: number, campus = 0): GameState {
   if (whyNotBuild(state, type, plot, campus)) return state;
   const def = BUILDINGS[type];
-  const b: Building = { id: state.nextBuildingId, type, plot, campus, daysLeft: Math.ceil(def.buildDays / algoProduct(state, "buildSpeed")), racks: 0, tier: 1, upgradeDays: 0 };
+  const b: Building = { id: state.nextBuildingId, type, plot, campus, daysLeft: Math.ceil(def.buildDays / algoProduct(state, "buildSpeed")), racks: 0, tier: 1, upgradeDays: 0, paid: def.cost };
   return {
     ...state,
     cash: state.cash - def.cost,
@@ -3836,7 +3839,7 @@ export function buyFarm(state: GameState, campus: number, plot: number): GameSta
   return {
     ...state,
     cash: state.cash - farmCost(state, "small"),
-    farms: [...state.farms, { id: state.farms.reduce((n, f) => Math.max(n, f.id), 0) + 1, kind: "small", site: null, campus, plot, daysLeft: days, upgrade: null }],
+    farms: [...state.farms, { id: state.farms.reduce((n, f) => Math.max(n, f.id), 0) + 1, kind: "small", site: null, campus, plot, daysLeft: days, upgrade: null, paid: farmCost(state, "small") }],
     news: addNews(state, `Started building a small data center: ${def.racks.toLocaleString("en-US")} server racks with room for ${(def.racks * RACK_SLOTS).toLocaleString("en-US")} GPUs, ready in ${days} days.`),
   };
 }
@@ -3873,7 +3876,7 @@ export function upgradeFarm(state: GameState, farmId: number): GameState {
   return {
     ...state,
     cash: state.cash - farmUpgradeCost(f.kind),
-    farms: state.farms.map((x) => (x.id === farmId ? { ...x, upgrade: { kind: to, daysLeft: days } } : x)),
+    farms: state.farms.map((x) => (x.id === farmId ? { ...x, upgrade: { kind: to, daysLeft: days }, paid: placePaid(state, { farm: x.id }) + farmUpgradeCost(f.kind) } : x)),
     news: addNews(state, `Started turning your ${FARM_BY_KIND[f.kind].name.toLowerCase()} into a ${FARM_BY_KIND[to].name.toLowerCase()}. Ready in ${days} days.`),
   };
 }
@@ -3957,43 +3960,37 @@ export function upgradeBuilding(state: GameState, buildingId: number): GameState
   return {
     ...state,
     cash: state.cash - tierCost(b.type, tier),
-    buildings: state.buildings.map((x) => (x.id === buildingId ? { ...x, upgradeDays: days } : x)),
+    buildings: state.buildings.map((x) => (x.id === buildingId ? { ...x, upgradeDays: days, paid: placePaid(state, { building: x.id }) + tierCost(b.type, tier) } : x)),
     news: addNews(state, `Builders started upgrading your ${BUILDINGS[b.type].name} to tier ${tier}. Done in ${days} days.`),
   };
 }
 
-/** What moving costs: a tenth of what it cost to build. */
-export function moveCost(state: GameState, what: { building?: number; farm?: number }): number {
+/** Everything spent on a building or data center. Old saves didn't record it, so it's estimated from today's prices. */
+export function placePaid(state: GameState, what: { building?: number; farm?: number }): number {
   const b = state.buildings.find((x) => x.id === what.building);
+  if (b) {
+    if (b.paid !== undefined) return b.paid;
+    let n = BUILDINGS[b.type].cost + b.racks * rackCost(state, b.id);
+    for (let t = 2; t <= b.tier; t++) n += tierCost(b.type, t);
+    return n;
+  }
   const f = state.farms.find((x) => x.id === what.farm);
-  return Math.max(10_000, Math.round(((b ? BUILDINGS[b.type].cost : 0) + (f ? FARM_BY_KIND[f.kind].buildCost : 0)) / 10));
+  if (!f) return 0;
+  return f.paid ?? FARM_BY_KIND[f.kind].buildCost;
 }
 
-export function whyNotMove(state: GameState, what: { building?: number; farm?: number }, campus: number, plot: number): string | null {
-  const b = state.buildings.find((x) => x.id === what.building);
-  const f = state.farms.find((x) => x.id === what.farm);
-  if (!b && !f) return "Nothing to move.";
-  if (b && isHq(b.type)) return "Headquarters stays where it is.";
-  if ((b?.daysLeft ?? 0) > 0 || (f?.daysLeft ?? 0) > 0) return "Finish building it first.";
-  const why = whyNotPlot(state, campus, plot);
-  if (why) return why === "This plot is taken." ? "Pick an empty plot." : why;
-  if (state.cash < moveCost(state, what)) return "Not enough cash.";
-  return null;
+/** Selling gets back half of what you paid. */
+export const SELL_SHARE = 0.5;
+
+/** What a building or data center sells for, including any GPUs that would have nowhere left to go. */
+export function sellValue(state: GameState, what: { building?: number; farm?: number }): { place: number; gpus: number; total: number } {
+  const place = Math.round(placePaid(state, what) * SELL_SHARE);
+  const stuck = demolishPreview(state, what).gpusStuck;
+  const gpus = stuck > 0 ? gpuSale(state, oldestFirst(state, stuck)).cash : 0;
+  return { place, gpus, total: place + gpus };
 }
 
-/** Move a building or data center to another plot, on this campus or another. People and GPUs move with it. */
-export function moveBuilding(state: GameState, what: { building?: number; farm?: number }, campus: number, plot: number): GameState {
-  if (whyNotMove(state, what, campus, plot)) return state;
-  return {
-    ...state,
-    cash: state.cash - moveCost(state, what),
-    buildings: state.buildings.map((b) => (b.id === what.building ? { ...b, campus, plot } : b)),
-    farms: state.farms.map((f) => (f.id === what.farm ? { ...f, campus, plot } : f)),
-    news: addNews(state, `Movers took a ${what.building ? BUILDINGS[state.buildings.find((b) => b.id === what.building)!.type].name : "data center"} apart and put it back together on plot ${plot + 1} in ${campusName(state, campus)}.`),
-  };
-}
-
-/** What tearing a place down would do: who has nowhere to go and would be fired, by role. */
+/** What selling a place would do: who has nowhere to go and would be fired, by role. */
 export function demolishPreview(state: GameState, what: { building?: number; farm?: number }): { fired: { role: Role; n: number }[]; gpusStuck: number } {
   const after = withoutPlace(state, what);
   const fid = what.building ?? -(what.farm ?? 0);
@@ -4018,17 +4015,18 @@ function withoutPlace(state: GameState, what: { building?: number; farm?: number
 export function whyNotDemolish(state: GameState, what: { building?: number; farm?: number }): string | null {
   const b = state.buildings.find((x) => x.id === what.building);
   const f = state.farms.find((x) => x.id === what.farm);
-  if (!b && !f) return "Nothing to tear down.";
-  if (b && isHq(b.type)) return "You can't tear down your headquarters.";
-  const stuck = demolishPreview(state, what).gpusStuck;
-  if (stuck > 0) return `Its ${stuck.toLocaleString("en-US")} GPUs have nowhere else to go. Make room in other racks first.`;
+  if (!b && !f) return "Nothing to sell.";
+  if (b && isHq(b.type)) return "You can't sell your headquarters.";
   return null;
 }
 
-/** Tear a building or data center down. Its people move to other buildings with room; anyone left over is fired. */
+/** Sell a building or data center for half what you paid. Its people move to other buildings with room; anyone left over is fired.
+ *  GPUs with no rack left to go to are sold too (oldest first), also for half. */
 export function demolish(state: GameState, what: { building?: number; farm?: number }): GameState {
   if (whyNotDemolish(state, what)) return state;
   const preview = demolishPreview(state, what);
+  const value = sellValue(state, what);
+  const sold = preview.gpusStuck > 0 ? gpuSale(state, oldestFirst(state, preview.gpusStuck)) : null;
   const fid = what.building ?? -(what.farm ?? 0);
   const next = withoutPlace(state, what);
   const places = facilities(next);
@@ -4045,7 +4043,9 @@ export function demolish(state: GameState, what: { building?: number; farm?: num
     ...next,
     staff,
     gpuHome,
-    news: addNews(state, `You tore down your ${name}.${firedN ? ` ${firedN} ${firedN === 1 ? "person had" : "people had"} nowhere to go and ${firedN === 1 ? "was" : "were"} let go.` : ""}`),
+    cash: state.cash + value.total,
+    ...(sold ? { chips: sold.chips, gpus: computeOf(sold.chips) } : {}),
+    news: addNews(state, `You sold your ${name} for $${value.place.toLocaleString("en-US")}.${sold ? ` ${preview.gpusStuck.toLocaleString("en-US")} GPUs with nowhere to go were sold for $${value.gpus.toLocaleString("en-US")}.` : ""}${firedN ? ` ${firedN} ${firedN === 1 ? "person had" : "people had"} nowhere to go and ${firedN === 1 ? "was" : "were"} let go.` : ""}`),
   };
 }
 
@@ -4077,15 +4077,80 @@ export function chipBoost(state: Pick<GameState, "chipDesign">): number {
   return 1 + (state.chipDesign ?? 0);
 }
 
-/** Add GPUs of today's generation (as many as fit; the rest are lost). */
-function installChips(state: GameState, count: number): Pick<GameState, "chips" | "gpus"> {
+/** What a batch of GPUs cost you in all. */
+export function batchPaid(c: ChipBatch): number {
+  return c.paid ?? c.count * CHIP_GENS[c.gen].price;
+}
+
+/** Take some GPUs out of a batch; what's left keeps its share of the price. */
+function shrinkBatch(c: ChipBatch, count: number): ChipBatch {
+  const left = Math.max(0, c.count - count);
+  return { ...c, count: left, paid: c.count > 0 ? (batchPaid(c) * left) / c.count : 0 };
+}
+
+/** How many to take from each batch (by index) to remove n GPUs, oldest generation first. */
+function oldestFirst(state: GameState, n: number): number[] {
+  const take = state.chips.map(() => 0);
+  const order = state.chips.map((c, i) => i).sort((x, y) => state.chips[x].gen - state.chips[y].gen);
+  for (const i of order) {
+    const t = Math.min(n, state.chips[i].count);
+    take[i] = t;
+    n -= t;
+  }
+  return take;
+}
+
+/** Selling GPUs: the batches left over and the cash, half of what the sold ones cost. */
+function gpuSale(state: GameState, take: number[]): { chips: ChipBatch[]; cash: number } {
+  let cash = 0;
+  const chips = state.chips
+    .map((c, i) => {
+      const t = Math.min(take[i] ?? 0, c.count);
+      if (t <= 0) return c;
+      cash += (batchPaid(c) * t) / c.count;
+      return shrinkBatch(c, t);
+    })
+    .filter((c) => c.count > 0);
+  return { chips, cash: Math.round(cash * SELL_SHARE) };
+}
+
+/** What selling some GPUs of one batch would bring in. */
+export function gpuSaleValue(state: GameState, batch: number, count: number): number {
+  return gpuSale(state, state.chips.map((_, i) => (i === batch ? count : 0))).cash;
+}
+
+export function whyNotSellGpus(state: GameState, batch: number, count: number): string | null {
+  const c = state.chips[batch];
+  if (!c) return "No such GPUs.";
+  if (count < 1 || count > c.count) return "You don't have that many.";
+  return null;
+}
+
+/** Sell GPUs from one batch for half what they cost. */
+export function sellGpus(state: GameState, batch: number, count: number): GameState {
+  if (whyNotSellGpus(state, batch, count)) return state;
+  const name = CHIP_GENS[state.chips[batch].gen].name;
+  const sale = gpuSale(state, state.chips.map((_, i) => (i === batch ? count : 0)));
+  return {
+    ...state,
+    cash: state.cash + sale.cash,
+    chips: sale.chips,
+    gpus: computeOf(sale.chips),
+    news: addNews(state, `Sold ${count.toLocaleString("en-US")} ${name} GPUs for $${sale.cash.toLocaleString("en-US")}.`),
+  };
+}
+
+/** Add GPUs of today's generation (as many as fit; the rest are lost), each costing `price`. */
+function installChips(state: GameState, count: number, price = 0): Pick<GameState, "chips" | "gpus"> {
   const gen = chipGenAt(state.date);
   const n = Math.min(count, freeSlots(state));
   if (n <= 0) return { chips: state.chips, gpus: state.gpus };
   const boost = chipBoost(state);
   const same = (c: ChipBatch) => c.gen === gen && (c.boost ?? 1) === boost;
   const have = state.chips.find(same);
-  const chips = have ? state.chips.map((c) => (same(c) ? { ...c, count: c.count + n } : c)) : [...state.chips, boost > 1 ? { gen, count: n, boost } : { gen, count: n }];
+  const chips = have
+    ? state.chips.map((c) => (same(c) ? { ...c, count: c.count + n, paid: batchPaid(c) + n * price } : c))
+    : [...state.chips, boost > 1 ? { gen, count: n, boost, paid: n * price } : { gen, count: n, paid: n * price }];
   return { chips, gpus: computeOf(chips) };
 }
 
@@ -4133,7 +4198,7 @@ export function buyGpus(state: GameState, count: number, facilityId?: number): G
     gpuHome,
     cash: state.cash - chipPrice(state) * count,
     chipsLeft: state.chipsLeft - count,
-    ...installChips(state, count),
+    ...installChips(state, count, chipPrice(state)),
     news: addNews(state, `Bought ${count.toLocaleString("en-US")} ${gen.name} GPUs: +${Math.round(count * gen.power).toLocaleString("en-US")} compute.`),
   };
 }
@@ -4162,11 +4227,12 @@ export function swapGpus(state: GameState, count: number): GameState {
       if (c.gen >= gen || left === 0) return c;
       const take = Math.min(left, c.count);
       left -= take;
-      return { ...c, count: c.count - take };
+      return shrinkBatch(c, take);
     })
     .filter((c) => c.count > 0);
   const have = kept.find((c) => c.gen === gen);
-  const chips = have ? kept.map((c) => (c.gen === gen ? { ...c, count: c.count + count } : c)) : [...kept, { gen, count }];
+  const cost = chipPrice(state) * count;
+  const chips = have ? kept.map((c) => (c.gen === gen ? { ...c, count: c.count + count, paid: batchPaid(c) + cost } : c)) : [...kept, { gen, count, paid: cost }];
   return {
     ...state,
     cash: state.cash - chipPrice(state) * count,
@@ -5160,7 +5226,7 @@ function applyWorldEvent(state: GameState, ev: WorldEvent): Partial<GameState> {
   if (e.trainingDays && state.training) out.training = { ...state.training, daysLeft: Math.min(state.training.days + e.trainingDays, state.training.daysLeft + e.trainingDays) };
   if (e.raceDays) out.race = { ...state.race, siDate: addDays(state.race.siDate, e.raceDays) };
   if (e.gpusPct) {
-    const chips = state.chips.map((c) => ({ ...c, count: Math.floor(c.count * (1 - e.gpusPct!)) })).filter((c) => c.count > 0);
+    const chips = state.chips.map((c) => shrinkBatch(c, c.count - Math.floor(c.count * (1 - e.gpusPct!)))).filter((c) => c.count > 0);
     out.chips = chips;
     out.gpus = computeOf(chips);
     // anything that no longer fits comes off serving, research and training, in that order

@@ -771,6 +771,8 @@ html[data-skin="contrast"] {
 .popup-chip { border-top-color: var(--good); }
 .popup-event { border-top-color: var(--bad); }
 .chip-list { margin-top: 8px; }
+.chip-list li { flex-wrap: wrap; }
+.chip-list .chip-sell { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
 .hire-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .hire-form select { font: inherit; font-size: 13px; background: var(--panel-2); color: var(--text); border: 1px solid var(--edge); padding: 4px 6px; }
 .sub-h3 { margin-top: 10px; }

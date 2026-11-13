@@ -53,8 +53,7 @@ import {
   demolishPreview,
   farmCost,
   farmUpgradeCost,
-  moveBuilding,
-  moveCost,
+  sellValue,
   nextFarmKind,
   plotContents,
   upgradeBuilding,
@@ -62,7 +61,6 @@ import {
   whyNotBuyCampus,
   whyNotBuyFarm,
   whyNotDemolish,
-  whyNotMove,
   whyNotPlot,
   whyNotUpgradeBuilding,
   whyNotUpgradeFarm,
@@ -215,10 +213,8 @@ function BuyCampusWindow({ game, update, onClose, onBought }: Props & { onClose:
   );
 }
 
-/** Upgrade, move or tear down a building or data center. */
+/** Upgrade or sell a building or data center. */
 function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void }) {
-  const [moving, setMoving] = useState(false);
-  const [moveTo, setMoveTo] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const b = game.buildings.find((x) => x.id === what.building);
   const f = game.farms.find((x) => x.id === what.farm);
@@ -229,10 +225,9 @@ function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameSta
   const upWhy = b ? whyNotUpgradeBuilding(game, b.id) : whyNotUpgradeFarm(game, f!.id);
   const nextKind = f ? nextFarmKind(f.kind) : null;
   const upgrading = b ? b.upgradeDays > 0 : !!f?.upgrade;
-  const campuses = [0, ...game.campuses.map((c) => c.id)];
-  const free = Array.from({ length: campusGrid(game, moveTo).owned }, (_, i) => i).filter((i) => !whyNotPlot(game, moveTo, i));
   const preview = confirm ? demolishPreview(game, what) : null;
   const tearWhy = whyNotDemolish(game, what);
+  const value = sellValue(game, what);
   const name = b ? facility(game, b.id)?.name ?? BUILDINGS[b.type].name : FARM_BY_KIND[f!.kind].name;
   return (
     <div className="place-actions">
@@ -262,51 +257,17 @@ function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameSta
       )}
       {!hq && (
         <>
-          <h4 className="sub-head">Move or tear down</h4>
-          <div className="btn-row">
-            <button id="move-place" className="hq-btn ghost small-btn" onClick={() => setMoving(!moving)}>
-              {moving ? "Cancel move" : `Move · ${money(moveCost(game, what))}`}
-            </button>
-            <button id="demolish-place" className="hq-btn ghost small-btn danger" disabled={!!tearWhy} title={tearWhy ?? undefined} onClick={() => setConfirm(true)}>
-              Tear down
-            </button>
-          </div>
+          <h4 className="sub-head">Sell</h4>
+          <button id="demolish-place" className="hq-btn ghost small-btn danger" disabled={!!tearWhy} title={tearWhy ?? "Get back half of what you paid for it"} onClick={() => setConfirm(true)}>
+            Sell · {money(value.place)}
+          </button>
           {tearWhy && <span className="why small">{tearWhy}</span>}
-          {moving && (
-            <div className="move-picker">
-              {campuses.length > 1 && (
-                <label className="small">
-                  Campus{" "}
-                  <select id="move-campus" value={moveTo} onChange={(e) => setMoveTo(Number(e.target.value))}>
-                    {campuses.map((c) => (
-                      <option key={c} value={c}>{campusName(game, c)}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {free.length === 0 ? (
-                <p className="muted small">No empty plots there.</p>
-              ) : (
-                <div className="btn-row">
-                  {free.map((i) => {
-                    const w = whyNotMove(game, what, moveTo, i);
-                    return (
-                      <button key={i} id={`move-to-${i}`} className="hq-btn ghost small-btn" disabled={!!w} title={w ?? undefined} onClick={() => (update((g) => moveBuilding(g, what, moveTo, i)), setMoving(false), onGo(moveTo, i))}>
-                        Plot {i + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <p className="muted small">People and GPUs move with it. Moving takes a tenth of what it cost to build.</p>
-            </div>
-          )}
         </>
       )}
       {preview && (
         <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && setConfirm(false)}>
           <section className="modal hire-popup" role="dialog" aria-modal="true" aria-labelledby="demolish-title">
-            <p className="eyebrow">Tear down</p>
+            <p className="eyebrow">Sell</p>
             <h2 id="demolish-title">{name}</h2>
             {preview.fired.length ? (
               <p className="warn">
@@ -317,11 +278,14 @@ function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameSta
             ) : (
               <p>Everyone who works here will move to free desks in your other buildings. Are you sure?</p>
             )}
-            <p className="muted small">You don't get any money back.</p>
+            <p className="small">
+              You get back half of what you paid: {money(value.place)}.
+              {preview.gpusStuck > 0 && ` Its ${preview.gpusStuck.toLocaleString("en-US")} GPUs have no other racks to go to, so they are sold too (oldest first) for ${money(value.gpus)}.`}
+            </p>
             <div className="modal-actions">
               <button className="link-btn" onClick={() => setConfirm(false)}>Cancel</button>
               <button id="demolish-confirm" className="primary-btn danger" onClick={() => (update((g) => demolish(g, what)), setConfirm(false), onGo(b ? b.campus : f!.campus ?? 0, null))}>
-                Tear it down
+                Sell for {money(value.total)}
               </button>
             </div>
           </section>
