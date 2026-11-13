@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
-import { STARTS, type StartCondition } from "../../content/starts";
+import { ARENA_START, STARTS, type StartCondition } from "../../content/starts";
+
+/** Vanilla (the equal-start game against AI labs) comes first, then the history starts. */
+const CHOICES = [ARENA_START, ...STARTS];
 import { BUILDINGS } from "../../content/buildings";
 import { ELITE_BY_ID } from "../../content/elites";
 import { createGame, monthlyCosts, totalStaff } from "../../engine/game";
@@ -14,7 +17,7 @@ interface Props {
 
 export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
   const [selectedId, setSelectedId] = useState(initialId);
-  const selected = STARTS.find((s) => s.id === selectedId) ?? STARTS[0];
+  const selected = CHOICES.find((s) => s.id === selectedId) ?? CHOICES[0];
   const preview = useMemo(() => createGame(selected, "", "", "easy", 1), [selected]);
 
   return (
@@ -28,7 +31,7 @@ export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
 
       <div className="starts-body">
         <ul className="start-row" role="listbox" aria-label="Start conditions">
-          {STARTS.map((s) => (
+          {CHOICES.map((s) => (
             <li key={s.id}>
               <button
                 id={`start-${s.id}`}

@@ -1,8 +1,8 @@
-# Level Playing Field (equal-start mode) and the AI labs
+# Vanilla (the equal-start game) and the AI labs
 
 ## The mode
 
-Main menu → Level Playing Field. Every lab starts on 12 June 2017 in San Francisco with the same company (`ARENA_START` in
+New game → Vanilla (the first start). Every lab starts on 12 June 2017 in San Francisco with the same company (`ARENA_START` in
 `src/content/starts.ts`): $5M, 16 GPUs, a research lab and a small data center, four employees and a founder. Envy's
 chips come out on their real schedule. Nothing else from history happens: no scripted rival labs or releases, no dated
 twids, no history items except ones that unlock something. Nobody reaches superintelligence on a schedule

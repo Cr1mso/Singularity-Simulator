@@ -1148,7 +1148,7 @@ html[data-skin="contrast"] {
 .agi-model-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .agi-model .btn-row { align-items: center; gap: 6px; }
 
-/* Level Playing Field: the setup's lab list, the lab switcher (doubles as standings) and the watching banner */
+/* Vanilla (equal-start) games: the setup's lab list, the lab switcher (doubles as standings) and the watching banner */
 .arena-bot-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 4px 10px; padding: 6px 10px; border: 1px solid var(--edge); background: var(--panel-2); }
 .arena-bot-row .muted { grid-column: 2 / -1; order: 5; }
 .arena-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }

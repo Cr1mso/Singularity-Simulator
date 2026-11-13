@@ -261,7 +261,7 @@ export const STARTS: StartCondition[] = [
 /** The equal start: every lab in an arena game begins with exactly this, on the day the transformer paper comes out. */
 export const ARENA_START: StartCondition = {
   id: "arena",
-  name: "Level Playing Field",
+  name: "Vanilla",
   tagline: "Every lab starts with the same money, people and GPUs. Envy's chips arrive on schedule. The rest is up to you.",
   difficulty: "Normal",
   startDate: "2017-06-12",
@@ -284,6 +284,6 @@ export const ARENA_START: StartCondition = {
     "{company} has what every other lab has: $5 million, sixteen GPUs, four employees and you. There is no history to lean on. The other labs are run by AI players that learned this game by playing it against themselves, and they will not wait for you.",
     "Envy releases its chips on schedule. The first lab whose AI ascends wins.",
   ],
-  strengths: ["Exactly what everyone else has"],
-  weaknesses: ["Exactly what everyone else has"],
+  strengths: ["Exactly what everyone else has", "Play against AI labs of your chosen difficulty, or just watch them"],
+  weaknesses: ["Exactly what everyone else has", "No history to lean on: the other labs are AI players"],
 };

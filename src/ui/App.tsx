@@ -31,7 +31,7 @@ export function App() {
     // Our own attribute: the artifact host sets data-theme on <html> itself after load, which used to override this.
     document.documentElement.dataset.skin = theme;
   }, [theme]);
-  const [lastStartId, setLastStartId] = useState(STARTS[0].id);
+  const [lastStartId, setLastStartId] = useState(ARENA_START.id);
   const [run, setRun] = useState(0); // changes on restart so the game screen starts fresh
   // Re-read the save each time the home screen shows, so Continue reflects the latest autosave.
   const saved = screen.name === "home" || screen.name === "setup" ? loadGame() : null;
@@ -47,7 +47,7 @@ export function App() {
       return (
         <ArenaSetupScreen
           saved={loadArena()}
-          onBack={() => setScreen({ name: "home" })}
+          onBack={() => setScreen({ name: "starts" })}
           onResume={(world) => setScreen({ name: "arena", world, resumed: true })}
           onStart={(setup) => {
             clearArena();
@@ -83,7 +83,6 @@ export function App() {
             setScreen({ name: "game", start, game: saved, resumed: true });
           }}
           onSingleplayer={() => setScreen({ name: "starts" })}
-          onArena={() => setScreen({ name: "arena-setup" })}
           onShowLoading={(quote) => setScreen({ name: "loading", quote })}
           onBrowseQuotes={() => setScreen({ name: "quotes" })}
         />
@@ -95,7 +94,7 @@ export function App() {
           onBack={() => setScreen({ name: "home" })}
           onChoose={(start) => {
             setLastStartId(start.id);
-            setScreen({ name: "setup", start });
+            setScreen(start.id === ARENA_START.id ? { name: "arena-setup" } : { name: "setup", start });
           }}
         />
       );

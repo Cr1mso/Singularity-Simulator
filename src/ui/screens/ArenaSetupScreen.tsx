@@ -39,7 +39,7 @@ export function ArenaSetupScreen({ saved, onBack, onResume, onStart }: Props) {
     <main className="screen setup">
       <header className="screen-head">
         <button className="link-btn" onClick={onBack}>
-          ← Main menu
+          ← Starts
         </button>
         <h2>{ARENA_START.name}</h2>
       </header>
