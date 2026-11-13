@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GameState } from "../../engine/game";
+import type { BotStyle } from "../../content/botStyles";
 import { longDate } from "../format";
 
 /** An info button that opens a lab's move history: every action it took and what it did. */
-export function MoveHistoryButton({ game, name, id }: { game: GameState; name: string; id: string }) {
+export function MoveHistoryButton({ game, name, id, style }: { game: GameState; name: string; id: string; style?: BotStyle }) {
   const [open, setOpen] = useState(false);
   const show = (e: React.SyntheticEvent) => {
     e.stopPropagation();
@@ -25,13 +26,13 @@ export function MoveHistoryButton({ game, name, id }: { game: GameState; name: s
       >
         i
       </span>
-      {open && createPortal(<MoveHistory game={game} name={name} onClose={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<MoveHistory game={game} name={name} style={style} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
 
 /** Everything a lab did, newest first, with what each move did. */
-function MoveHistory({ game, name, onClose }: { game: GameState; name: string; onClose: () => void }) {
+function MoveHistory({ game, name, style, onClose }: { game: GameState; name: string; style?: BotStyle; onClose: () => void }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -48,11 +49,16 @@ function MoveHistory({ game, name, onClose }: { game: GameState; name: string; o
       <section className="modal public-record" role="dialog" aria-modal="true" aria-labelledby="move-history-title" onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
           <div>
-            <p className="eyebrow">Move history · {moves.length.toLocaleString("en-US")} moves</p>
+            <p className="eyebrow">Move history · last {moves.length.toLocaleString("en-US")} moves</p>
             <h2 id="move-history-title">{name}</h2>
           </div>
           <button id="move-history-close" className="link-btn" onClick={onClose}>Close</button>
         </header>
+        {style && (
+          <p className="small">
+            <strong>Plays as {style.name}.</strong> {style.description}
+          </p>
+        )}
         {moves.length === 0 ? (
           <p className="muted small">No moves yet. Everything this lab does, like training models, hiring, building and raising money, shows up here with what it did.</p>
         ) : (

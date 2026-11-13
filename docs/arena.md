@@ -65,6 +65,26 @@ On its thinking days the bot, in order:
 7. after AGI, the leapfrog: up to two AGIs improve themselves, and whichever nears the edge of its alignment is
    aligned again by the other (or by its researchers). One nobody can align any more stops improving.
 
+## Play styles (`src/content/botStyles.ts`)
+
+So the AI labs don't all play alike, each one in a game is dealt a different play style at random (`styleBrain` in
+`bot.ts`, kept in its `brain.style`), and every knob is then nudged up to 15% either way. A style sets some knobs
+outright, multiplies the hiring mix, weights research toward its favourite fields (an upgrade's cost is divided by the
+field's weight), and can add moves of its own:
+
+| Style | Plays like |
+|---|---|
+| Big bets | GPUs and long runs (`gpuShare` 0.65, `trainDays` 150), releases only big steps up; research ML and Company expansion |
+| Ship fast | short runs (40 days), releases every small gain, quantizes what it serves |
+| Safety first | `safety` 1, safety-focused post-training, 3.5× alignment hiring, tests each model before release and keeps back any caught misaligned |
+| Spin doctors | `marketing` 0.95, 3× PR, smears the strongest lab even when ahead, holds recruiting events |
+| Data hoarders | buys every dataset, 3.5× data engineers, long runs on lots of data |
+| Lean | 14 months of reserve, fewer GPUs, 3× fundraisers, its own AI does much of the research |
+| Talent fortress | pays more for talent, recruiting events, 3× security; research Security and Law |
+
+The strip's tooltip and each lab's move history name its style. Self-play training (`setup.brains`) plays plain
+brains with no style.
+
 ## Training (`scripts/train-bots.ts`)
 
 `npm run train:bots -- [generations] [population]` evolves brains by self-play. Each generation, every brain plays two

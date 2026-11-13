@@ -5,7 +5,8 @@ import { ELITE_BY_ID } from "../content/elites";
 import { RIVAL_BY_ID } from "../content/rivals";
 import { ARENA_START } from "../content/starts";
 import type { DifficultyId } from "../content/difficulty";
-import { botDay, type Brain } from "./bot";
+import { botDay, styleBrain, type Brain } from "./bot";
+import { BOT_STYLE_IDS } from "../content/botStyles";
 import { BRAINS, type BrainLevel } from "../content/brains";
 import { addNews, logMoves, bestModel, campaignFactors, companyValuation, createGame, modelPull, modelServed, tick, type GameState, type PeerLab } from "./game";
 
@@ -52,10 +53,19 @@ export function createWorld(setup: ArenaSetup): World {
     return { ...g, race: { ...g.race, siDate: "2999-12-31" }, arena: { self: id, peers: [], taken: [] }, popups: id === YOU ? g.popups : [] };
   };
   if (setup.you) labs.push({ id: YOU, name: setup.you.companyName, color: "#b5452f", seat: "human", brain: null, state: make(YOU, setup.you.founderName, setup.you.companyName) });
+  // every AI lab plays its own style (none while training brains, so self-play stays fair), dealt out at random
+  const styles = [...BOT_STYLE_IDS];
+  for (let i = styles.length - 1; i > 0; i--) {
+    seed = (seed * 48271 + 11) % 2147483647;
+    const j = seed % (i + 1);
+    [styles[i], styles[j]] = [styles[j], styles[i]];
+  }
   setup.bots.forEach((level, i) => {
     const r = RIVAL_BY_ID[ARENA_LABS[i % ARENA_LABS.length]];
     const trained = setup.brains?.[level] ?? BRAINS[level];
-    const brain = { ...trained, thinkEvery: Math.max(trained.thinkEvery, THINK_EVERY[level]) };
+    seed = (seed * 48271 + 11) % 2147483647;
+    const styled = setup.brains ? trained : styleBrain(trained, styles[i % styles.length], seed);
+    const brain = { ...styled, thinkEvery: Math.max(trained.thinkEvery, THINK_EVERY[level]) };
     labs.push({ id: r.id, name: r.name, color: r.color, seat: level, brain, state: make(r.id, r.founder ?? `${r.name} founder`, r.name, r.hq) });
   });
   return sync({ labs, over: null });

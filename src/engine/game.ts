@@ -1179,7 +1179,7 @@ export function iqText(raw: number): string {
 }
 
 /** Most moves kept in a lab's move history. */
-export const MOVES_KEPT = 2000;
+export const MOVES_KEPT = 50;
 
 /** Add what an action did (the news it made) to the lab's move history. Call it around player and bot actions, never around tick. */
 export function logMoves(before: GameState, after: GameState): GameState {

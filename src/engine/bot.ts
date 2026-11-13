@@ -95,6 +95,8 @@ import {
   type TrainingPlan,
 } from "./game";
 import { MODEL_SIZES } from "../content/funding";
+import { BOT_STYLES, type BotStyle, type BotStyleId } from "../content/botStyles";
+import { hostRecruitEvent, whyNotRecruitEvent, RECRUIT_EVENT_COST, testAlignment as runAlignmentTest } from "./game";
 
 /** The kinds of work a bot hires people for. */
 export const BOT_TASKS = ["ml", "training", "data", "alignment", "pr", "fundraising", "security"] as const;
@@ -114,10 +116,33 @@ export interface Brain {
   marketing: number; // how much it spends on campaigns (0–1)
   safety: number; // how much harm it puts up with before alignment post-training, and how early it re-aligns an AGI (0–1)
   thinkEvery: number; // days between decisions (1–14): slower brains react slower
+  style?: BotStyleId; // its play style in Vanilla (content/botStyles.ts); none plays the plain trained brain
+}
+
+/** A trained brain bent to a play style, with every knob nudged up to 15% either way so no two labs match. */
+export function styleBrain(base: Brain, style: BotStyleId, seed: number): Brain {
+  let x = seed % 2147483647 || 1;
+  const jitter = () => {
+    x = (x * 48271) % 2147483647;
+    return 0.85 + 0.3 * (x / 2147483647);
+  };
+  const st = BOT_STYLES[style];
+  const out: Brain = { ...base, mix: { ...base.mix }, style };
+  for (const k of Object.keys(BRAIN_RANGES) as (keyof typeof BRAIN_RANGES)[]) {
+    if (k === "thinkEvery") continue;
+    const [lo, hi] = BRAIN_RANGES[k];
+    out[k] = Math.max(lo, Math.min(hi, ((st.knobs[k as keyof BotStyle["knobs"]] ?? base[k]) as number) * jitter()));
+  }
+  for (const t of BOT_TASKS) out.mix[t] = base.mix[t] * (st.mix[t] ?? 1) * jitter();
+  return out;
+}
+
+function styleOf(b: Brain): BotStyle | null {
+  return b.style ? BOT_STYLES[b.style] ?? null : null;
 }
 
 /** Ranges for each knob, for random brains and for mutation. */
-export const BRAIN_RANGES: Record<Exclude<keyof Brain, "mix">, [number, number]> = {
+export const BRAIN_RANGES: Record<Exclude<keyof Brain, "mix" | "style">, [number, number]> = {
   reserveMonths: [3, 36],
   gpuShare: [0, 1],
   trainDays: [15, 240],
@@ -146,7 +171,7 @@ export function botDay(state: GameState, brain: Brain): GameState {
   s = austerity(s, brain);
   s = feds(s);
   s = fundraise(s);
-  s = research(s);
+  s = research(s, brain);
   s = models(s, brain);
   s = data(s, brain);
   s = grow(s, brain);
@@ -203,7 +228,8 @@ function fundraise(s: GameState): GameState {
 }
 
 /** Spend research points: the cheapest upgrade it can take in each field, a few at a time. */
-function research(s: GameState): GameState {
+function research(s: GameState, b: Brain): GameState {
+  const prefer = styleOf(b)?.fields ?? {};
   let g = s;
   // fundraising events first: selling a little of the company keeps the lights on between rounds
   if (!whyNotUnlock(g, "fundevents")) g = unlockAlgorithm(g, "fundevents");
@@ -212,7 +238,8 @@ function research(s: GameState): GameState {
     let best: { id: string; cost: number } | null = null;
     for (const a of ALGORITHMS) {
       if (g.algorithms.includes(a.id) || whyNotUnlock(g, a.id)) continue;
-      const cost = unlockCost(a.id);
+      // the cheapest, weighed by how much its style cares about the field
+      const cost = unlockCost(a.id) / (prefer[a.field] ?? 1);
       if (!best || cost < best.cost) best = { id: a.id, cost };
     }
     if (!best) break;
@@ -261,7 +288,9 @@ function models(s: GameState, b: Brain): GameState {
   // the newest unreleased model: post-train it, release it, or set it aside
   const fresh = g.models.filter((m) => !m.released && !m.flagged).sort((a, x) => x.score - a.score)[0];
   const bar = releasedBest(g) * (1 + b.releaseMargin);
-  if (fresh && fresh.score > bar) {
+  const style = styleOf(b);
+  if (fresh && fresh.score > bar && style?.testAlignment && fresh.stage === "post" && fresh.tested === undefined && !whyNotTestAlignment(g, fresh.id) && g.cash > reserve(g, b) * 0.5) g = runAlignmentTest(g, fresh.id);
+  if (fresh && fresh.score > bar && !g.models.find((m) => m.id === fresh.id)?.flagged) {
     const methods = postMethods(g, fresh);
     if (b.postTrain >= 0.35 && methods.length && fresh.stage !== "post") {
       const plan = { methods, focus: b.focus, gpus: Math.max(1, Math.floor(freeGpus(g))) };
@@ -273,6 +302,13 @@ function models(s: GameState, b: Brain): GameState {
     if (alignGpus >= 1 && alignable(fresh) && monthlyRisk(fresh) > tolerable && !whyNotProtocol(g, fresh.id, "align", alignGpus)) return startProtocol(g, fresh.id, "align", alignGpus);
     const gpus = Math.max(1, Math.min(Math.floor(freeGpus(g)), gpusToServe(g, fresh)));
     if (!whyNotRelease(g, fresh.id, gpus) && (cap === null || monthlyRisk(fresh) <= cap)) g = releaseModel(g, fresh.id, gpus);
+  }
+
+  // quantize what it serves, to fit twice the users on its GPUs
+  const served = bestModel(g, true);
+  if (style?.quantize && served && !served.quantized && served.serving > 0) {
+    const gpus = Math.max(1, Math.floor(freeGpus(g) * 0.5));
+    if (!whyNotProtocol(g, served.id, "quant", gpus)) return startProtocol(g, served.id, "quant", gpus);
   }
 
   // its own AI does research with some of the free compute
@@ -426,7 +462,8 @@ function talent(s: GameState, b: Brain): GameState {
     if (c.kind !== "elite" || whyNotHireCandidate(g, c.id)) continue;
     const before = g.cash;
     const next = hireCandidate(g, c.id);
-    if (before - next.cash > spare(g, b) * 0.5 || next.cash < reserve(next, b)) continue;
+    const keen = styleOf(b)?.hireAnyTalent;
+    if (before - next.cash > spare(g, b) * (keen ? 0.8 : 0.5) || next.cash < reserve(next, b) * (keen ? 0.85 : 1)) continue;
     g = next;
   }
   return g;
@@ -438,6 +475,7 @@ function marketing(s: GameState, b: Brain): GameState {
   // money first: a Marketing Center once it has a model out, then a fundraising event whenever investors will come
   if (bestModel(g, true) && !g.buildings.some((x) => x.type === "marketing_pod") && g.cash > BUILDINGS.marketing_pod.cost * 3) g = makeRoom(g, "pr");
   if (!whyNotFundEvent(g)) g = hostFundEvent(g);
+  if (styleOf(b)?.recruitEvents && !whyNotRecruitEvent(g) && g.cash > reserve(g, b) + RECRUIT_EVENT_COST * 4) g = hostRecruitEvent(g);
   // campaigns cost every day: drop them when the bank gets thin
   if (g.cash < reserve(g, b) * 0.5) {
     for (const c of [...g.campaigns]) g = stopCampaign(g, c.kind);
@@ -450,7 +488,7 @@ function marketing(s: GameState, b: Brain): GameState {
     .map((t) => ({ t, score: g.arena?.peers.find((p) => p.id === t.id)?.best?.score ?? 0 }))
     .sort((x, y) => y.score - x.score)[0];
   const order: { kind: CampaignKind; target?: string }[] = [{ kind: "image" }];
-  if (b.marketing >= 0.5 && leader && leader.score > mine) order.push({ kind: "smear", target: leader.t.id });
+  if (b.marketing >= 0.5 && leader && (leader.score > mine || styleOf(b)?.smearAlways)) order.push({ kind: "smear", target: leader.t.id });
   for (const { kind, target } of order) {
     if (!marketingOpen(g, kind) || g.campaigns.some((c) => c.kind === kind)) continue;
     const lead = campaignLeads(g).filter((id) => id !== "you")[0]; // the founder stays on research

@@ -1,3 +1,4 @@
+import { BOT_STYLES } from "../../content/botStyles";
 import { MoveHistoryButton } from "../components/MoveHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TWID_RATES } from "../../content/twids";
@@ -258,11 +259,11 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             .map((l) => {
               const b = bestModel(l.state, true);
               return (
-                <button key={l.id} id={`lab-${l.id}`} className={`arena-lab ${l.id === viewLab ? "is-on" : ""} ${l.state.gameOver && !l.state.gameOver.won ? "is-out" : ""}`} onClick={() => setViewLab(l.id)} title={l.seat === "human" ? "Your lab" : `AI lab (${l.seat}). Click to see it from their side.`}>
+                <button key={l.id} id={`lab-${l.id}`} className={`arena-lab ${l.id === viewLab ? "is-on" : ""} ${l.state.gameOver && !l.state.gameOver.won ? "is-out" : ""}`} onClick={() => setViewLab(l.id)} title={l.seat === "human" ? "Your lab" : `AI lab (${l.seat}${l.brain?.style ? `, ${BOT_STYLES[l.brain.style].name}: ${BOT_STYLES[l.brain.style].description}` : ""}). Click to see it from their side.`}>
                   <span className="arena-dot" style={{ background: l.color }} aria-hidden="true" />
                   <span className="arena-name">
                     {l.name}
-                    <MoveHistoryButton game={l.state} name={l.name} id={`moves-${l.id}`} />
+                    <MoveHistoryButton game={l.state} name={l.name} id={`moves-${l.id}`} style={l.brain?.style ? BOT_STYLES[l.brain.style] : undefined} />
                   </span>
                   <span className="arena-meta mono">
                     {l.seat === "human" ? "you" : l.seat} · {b ? iqText(b.score) : "no model"} · {money(l.state.cash)}
