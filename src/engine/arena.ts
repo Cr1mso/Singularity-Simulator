@@ -7,7 +7,7 @@ import { ARENA_START } from "../content/starts";
 import type { DifficultyId } from "../content/difficulty";
 import { botDay, type Brain } from "./bot";
 import { BRAINS, type BrainLevel } from "../content/brains";
-import { addNews, bestModel, campaignFactors, companyValuation, createGame, modelPull, modelServed, tick, type GameState, type PeerLab } from "./game";
+import { addNews, logMoves, bestModel, campaignFactors, companyValuation, createGame, modelPull, modelServed, tick, type GameState, type PeerLab } from "./game";
 
 /** The labs an equal-start game can have, after yours. Names and colours from the rival labs; their founders run them. */
 export const ARENA_LABS = ["openintel", "infini", "humane", "farseek", "bastion"];
@@ -115,7 +115,7 @@ export function worldTick(w: World): World {
   let labs = w.labs.map((l) => {
     if (l.state.gameOver) return l;
     let s = tick(l.state);
-    if (l.brain) s = { ...botDay(s, l.brain), popups: [] }; // nobody reads a bot's mail
+    if (l.brain) s = { ...logMoves(s, botDay(s, l.brain)), popups: [] }; // nobody reads a bot's mail
     return { ...l, state: s };
   });
   // two labs can't hire the same person on the same day: the one listed first keeps them

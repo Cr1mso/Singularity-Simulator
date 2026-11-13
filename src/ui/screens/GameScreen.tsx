@@ -1,3 +1,4 @@
+import { MoveHistoryButton } from "../components/MoveHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TWID_RATES } from "../../content/twids";
 import { saveArena, saveGame } from "../save";
@@ -11,7 +12,7 @@ import { playSfx } from "../audio";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { dismissPopup, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { dismissPopup, logMoves, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { WorldMap, type Marker } from "../components/WorldMap";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
@@ -155,7 +156,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
     const before = latestGame.current;
     if (fn(before).cash < before.cash) playSfx("purchase");
     actionPending.current = true;
-    setGame((g) => fn(g));
+    setGame((g) => logMoves(g, fn(g)));
   };
 
   // Show each new news item briefly.
@@ -259,7 +260,10 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
               return (
                 <button key={l.id} id={`lab-${l.id}`} className={`arena-lab ${l.id === viewLab ? "is-on" : ""} ${l.state.gameOver && !l.state.gameOver.won ? "is-out" : ""}`} onClick={() => setViewLab(l.id)} title={l.seat === "human" ? "Your lab" : `AI lab (${l.seat}). Click to see it from their side.`}>
                   <span className="arena-dot" style={{ background: l.color }} aria-hidden="true" />
-                  <span className="arena-name">{l.name}</span>
+                  <span className="arena-name">
+                    {l.name}
+                    <MoveHistoryButton game={l.state} name={l.name} id={`moves-${l.id}`} />
+                  </span>
                   <span className="arena-meta mono">
                     {l.seat === "human" ? "you" : l.seat} · {b ? iqText(b.score) : "no model"} · {money(l.state.cash)}
                     {l.state.gameOver ? (l.state.gameOver.won ? " · won" : " · out") : ""}

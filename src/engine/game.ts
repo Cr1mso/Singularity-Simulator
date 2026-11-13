@@ -963,7 +963,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 48;
+export const SAVE_VERSION = 49;
 
 export type AiField = Field;
 
@@ -1041,6 +1041,7 @@ export interface GameState {
   grampaAfter: string; // Grampa won't write again before this day
   raised: { round: number; amount: number; valuation: number; date: string }[]; // round: index into ROUNDS, -1 a fundraising event, -2 the angel check
   news: NewsItem[]; // newest first
+  moves: NewsItem[]; // every move the lab made (actions, not things that happened to it), newest first; see logMoves
   hq: StartCondition["hq"];
   objectivesDone: string[]; // completed objective ids; their rewards have been paid
   race: Race;
@@ -1175,6 +1176,19 @@ export function flopsText(units: number): string {
 export function iqText(raw: number): string {
   const iq = toIq(raw);
   return iq < 10 ? iq.toFixed(1) : Math.round(iq).toLocaleString("en-US");
+}
+
+/** Most moves kept in a lab's move history. */
+export const MOVES_KEPT = 2000;
+
+/** Add what an action did (the news it made) to the lab's move history. Call it around player and bot actions, never around tick. */
+export function logMoves(before: GameState, after: GameState): GameState {
+  if (after === before || after.news === before.news) return after;
+  const head = before.news[0];
+  const n = head ? after.news.indexOf(head) : after.news.length;
+  const fresh = n < 0 ? after.news.slice(0, Math.max(0, after.news.length - before.news.length)) : after.news.slice(0, n);
+  if (!fresh.length) return after;
+  return { ...after, moves: [...fresh, ...(before.moves ?? [])].slice(0, MOVES_KEPT) };
 }
 
 export function addNews(state: GameState, text: string): NewsItem[] {
@@ -1417,6 +1431,7 @@ export function createGame(
     }),
     raised: [],
     news: [],
+    moves: [],
     hq: start.hq,
     objectivesDone: [],
     race: { difficulty, siDate, milestones: 0, lead },
@@ -1787,7 +1802,10 @@ function lowerFirst(t: string): string {
 export function fireMany(state: GameState, facilityId: number, roleId: string, n: number): GameState {
   let g = state;
   for (let i = 0; i < n; i++) g = fireRole(g, facilityId, roleId);
-  return g;
+  const gone = state.staff.length - g.staff.length;
+  if (!gone) return g;
+  const role = ROLE_BY_ID[roleId];
+  return { ...g, news: addNews(g, `Let ${gone} ${lowerFirst(gone === 1 ? role.name : role.plural)} go.`) };
 }
 
 export function whyNotBuyRack(state: GameState, buildingId: number): string | null {

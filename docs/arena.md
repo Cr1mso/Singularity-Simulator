@@ -29,7 +29,7 @@ Not shared yet: spying, sabotage, poaching and smears between arena labs.
 
 ## Watching
 
-In a game, the strip under the tabs lists every lab, best first (`labScore`), with its AI level, best model and cash.
+In a game, the strip under the tabs lists every lab, best first (`labScore`), with its AI level, best model and cash. The info button by each name opens that lab's move history: every action it took, newest first, with what it did (the news the action made; small changes like moving people between tasks aren't listed).
 Click a lab (or its dot on the map) to see the game from its side: campus, skills, operations, money, phone. Another
 lab's view is read-only. Your own popups and the game over window only come from your lab; AI labs get no popups.
 The world autosaves under its own key (`loadArena`, `saveArena` in `src/ui/save.ts`).
