@@ -234,35 +234,35 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Web crawler I | 25 | every data haul ×1.3 | data |
-| Web crawler II | 170 | every data haul ×1.6 | data |
-| Web crawler III | 3,000 | every data haul ×2 | data |
-| Code repositories | 1,100 | every data haul ×1.15 | data |
+| Web crawler I | 25 | every data haul ×1.45 | data |
+| Web crawler II | 170 | every data haul ×1.9 | data |
+| Web crawler III | 3,000 | every data haul ×2.5 | data |
+| Code repositories | 1,100 | every data haul ×1.225 | data |
 
 **Data quality**
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Quality filters I | 65 | every data haul ×1.15 | data |
-| Quality filters II | 1,100 | every data haul ×1.35 | data |
-| Quality filters III | 20,000 | every data haul ×1.6 | data |
-| Data mixing | 7,700 | every data haul ×1.2 | data |
+| Quality filters I | 65 | every data haul ×1.225 | data |
+| Quality filters II | 1,100 | every data haul ×1.525 | data |
+| Quality filters III | 20,000 | every data haul ×1.9 | data |
+| Data mixing | 7,700 | every data haul ×1.3 | data |
 
 **Licensing**
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Licensing deals I | 65 | every data haul ×1.2 | data |
-| Licensing deals II | 1,100 | every data haul ×1.4 | data |
-| Licensing deals III | 20,000 | every data haul ×1.7 | data |
+| Licensing deals I | 65 | every data haul ×1.3 | data |
+| Licensing deals II | 1,100 | every data haul ×1.6 | data |
+| Licensing deals III | 20,000 | every data haul ×2.05 | data |
 
 **Synthetic data** (sealed until: Model-written data only helps when the writer is good. It took off with GPT-3.5-class models.)
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Synthetic data pipeline I | 3,000 | every data haul ×1.3 | data |
-| Synthetic data pipeline II | 20,000 | every data haul ×1.8 | data |
-| Synthetic data pipeline III | 140,000 | every data haul ×2.5 | data |
+| Synthetic data pipeline I | 3,000 | every data haul ×1.45 | data |
+| Synthetic data pipeline II | 20,000 | every data haul ×2.2 | data |
+| Synthetic data pipeline III | 140,000 | every data haul ×3.25 | data |
 
 ## Security
 
