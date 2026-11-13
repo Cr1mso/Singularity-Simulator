@@ -191,7 +191,12 @@ function RunningCampaign({ c, game, update }: { c: Campaign; game: GameState; up
         Running · led by {eliteName(game, c.lead)} with {c.staff} PR {c.staff === 1 ? "agent" : "agents"} · {money(c.budget)} a month
       </span>
       <Factors kind={c.kind} f={campaignFactors(game, c.kind, c)} budget={c.budget} />
-      {c.kind === "smear" && <span className="muted small">{pctText(smearCaughtChance(game))} chance a month it's traced to you.</span>}
+      {c.kind === "smear" &&
+        (c.exposed ? (
+          <span className="why small">It's been traced back to you. It keeps working, and it can't cost you again.</span>
+        ) : (
+          <span className="muted small">{pctText(smearCaughtChance(game))} chance a month it's traced to you.</span>
+        ))}
       <label className="small campaign-field">
         PR agents{" "}
         <input type="number" min={0} max={max} value={pickStaff} onChange={(e) => setStaff(Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0))))} aria-label="PR agents on it" />

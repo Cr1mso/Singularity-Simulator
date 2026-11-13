@@ -750,25 +750,14 @@ export function dataTeamMult(state: GameState): number {
   return 1 + Math.min(1, effort(state).data * 0.05);
 }
 
-/** The best talent on data engineering, for scraping. */
-export function bestDataTalent(state: GameState): string | null {
-  return state.elites.filter((id) => state.eliteTask[id] === "data").sort((a, b) => taskSkill(state, b, "data") - taskSkill(state, a, "data"))[0] ?? null;
-}
-
-/** What talent adds to a scrape: 0.5 + their data skill / 10 (×0.5 to ×1.5). */
-export function scrapeTalentMult(state: GameState): number {
-  const who = bestDataTalent(state);
-  return who ? 0.5 + taskSkill(state, who, "data") / 10 : 0;
-}
-
 /** How much a data source brings in today: the web grows, and your Data skill and data team help. */
 export function dataSourceTb(state: GameState, id: string): number {
   const src = DATA_SOURCE_BY_ID[id];
   const years = Math.max(0, yearsBetween("2018-01-01", state.date));
-  return src.tb * 1.5 ** years * algoProduct(state, "dataMult") * dataTeamMult(state) * (src.needsTalent ? Math.max(0.5, scrapeTalentMult(state)) : 1);
+  return src.tb * 1.5 ** years * algoProduct(state, "dataMult") * dataTeamMult(state);
 }
 
-/** Can you see this data source yet? Crawling, scraping and buying always show; the rest appear once their skill is learned. */
+/** Can you see this data source yet? Crawling and buying always show; the rest appear once their skill is learned. */
 export function dataSourceVisible(state: GameState, id: string): boolean {
   const src = DATA_SOURCE_BY_ID[id];
   return !!src && (!src.needs || src.alwaysShown || state.algorithms.includes(src.needs));
@@ -784,19 +773,12 @@ export function whyNotGetData(state: GameState, id: string): string | null {
   if (!src) return "No such source.";
   if (src.needs && !state.algorithms.includes(src.needs)) return `Needs ${ALGORITHM_BY_ID[src.needs]?.name ?? src.needs} from the Data skill.`;
   if (src.needsModel && state.models.length === 0) return "Needs a model of your own to write the data.";
-  if (src.needsTalent && !bestDataTalent(state)) return "Put talent on data engineering first.";
   if (state.cash < dataSourceCost(state, id)) return "Not enough cash.";
   return readyText(state, `data:${id}`);
 }
 
 export function getData(state: GameState, id: string): GameState {
   if (whyNotGetData(state, id)) return state;
-  // talent lent to data engineering for a scrape goes back afterwards
-  if (DATA_SOURCE_BY_ID[id].needsTalent) return returnLoans(getDataNow(state, id), "data");
-  return getDataNow(state, id);
-}
-
-function getDataNow(state: GameState, id: string): GameState {
   const src = DATA_SOURCE_BY_ID[id];
   const tb = dataSourceTb(state, id);
   return {
@@ -806,6 +788,85 @@ function getDataNow(state: GameState, id: string): GameState {
     readyOn: { ...state.readyOn, [`data:${id}`]: addDays(state.date, src.cooldownDays) },
     news: addNews(state, `${src.name}: +${tb < 10 ? tb.toFixed(1) : Math.round(tb).toLocaleString("en-US")} TB of training data.`),
   };
+}
+
+/** Data scraping: a talent on data engineering and some data engineers writing scrapers, every day until you stop it. */
+export interface Scrape {
+  lead: string; // the talent running it, lent to data engineering
+  staff: number; // data engineers working on it
+  since: string;
+}
+
+/** TB a day a scrape brings in in 2018 with factors of ×1; the web grows 1.5× a year after. */
+export const SCRAPE_TB_PER_DAY = 0.15;
+
+/** Data engineers: everyone on data engineering. */
+export function dataStaff(state: GameState): number {
+  return state.staff.filter((p) => p.task === "data").length;
+}
+
+/** Talent who could run a scrape: anyone who can do data engineering, not already running it or a campaign. */
+export function scrapeLeads(state: GameState): string[] {
+  return state.elites.filter((id) => abilitiesOf(id).includes("data") && state.scrape?.lead !== id && !state.campaigns.some((c) => c.lead === id));
+}
+
+export interface ScrapeFactors {
+  talent: number; // 0.5 + the lead's data skill / 10
+  team: number; // 1 + 0.1 per data engineer, up to ×3
+  skills: number; // Data skills that multiply every haul
+  base: number; // TB a day this year with every factor at ×1
+  tbPerDay: number;
+}
+
+/** What a scrape brings in a day with this lead and team, and what that's made of. */
+export function scrapeFactors(state: GameState, plan: { lead: string; staff: number }): ScrapeFactors {
+  const talent = plan.lead ? 0.5 + taskSkill(state, plan.lead, "data") / 10 : 0;
+  const team = 1 + Math.min(2, Math.max(0, plan.staff) * 0.1);
+  const skills = algoProduct(state, "dataMult");
+  const base = SCRAPE_TB_PER_DAY * 1.5 ** Math.max(0, yearsBetween("2018-01-01", state.date));
+  return { talent, team, skills, base, tbPerDay: base * talent * team * skills };
+}
+
+export function whyNotScrape(state: GameState, plan: { lead: string; staff: number }): string | null {
+  if (state.scrape) return "You're already scraping.";
+  if (!plan.lead) return scrapeLeads(state).length ? "Pick someone to run it." : "Needs talent who can do data engineering.";
+  if (!scrapeLeads(state).includes(plan.lead)) return "They can't run this.";
+  if (plan.staff < 0 || plan.staff > dataStaff(state)) return "Not that many data engineers.";
+  return null;
+}
+
+export function startScrape(state: GameState, plan: { lead: string; staff: number }): GameState {
+  if (whyNotScrape(state, plan)) return state;
+  const lent = lendElite(state, plan.lead, "data");
+  return { ...lent, scrape: { lead: plan.lead, staff: Math.floor(plan.staff), since: state.date }, news: addNews(state, `${eliteName(state, plan.lead)} is writing scrapers for the corners of the web the big crawls miss.`) };
+}
+
+/** Change how many data engineers work on the scrape. */
+export function changeScrape(state: GameState, staff: number): GameState {
+  if (!state.scrape || staff < 0 || staff > dataStaff(state)) return state;
+  return { ...state, scrape: { ...state.scrape, staff: Math.floor(staff) } };
+}
+
+/** Stop scraping; its lead goes back to what they were doing. */
+export function stopScrape(state: GameState, why?: string): GameState {
+  const c = state.scrape;
+  if (!c) return state;
+  let next: GameState = { ...state, scrape: null, news: addNews(state, why ?? "You've stopped scraping.") };
+  if (next.eliteLoans?.[c.lead]?.to === "data") next = { ...next, ...returnElite(next, c.lead) };
+  return next;
+}
+
+/** A day of scraping. */
+function scrapeDay(next: GameState): void {
+  const c = next.scrape;
+  if (!c) return;
+  if (!next.elites.includes(c.lead) || next.eliteTask[c.lead] !== "data") {
+    Object.assign(next, stopScrape(next, "Scraping stopped: nobody is running it any more."));
+    return;
+  }
+  const staff = Math.min(c.staff, dataStaff(next));
+  if (staff !== c.staff) next.scrape = { ...c, staff };
+  next.data += scrapeFactors(next, { lead: c.lead, staff }).tbPerDay;
 }
 
 export { DATA_SOURCES };
@@ -840,6 +901,7 @@ export interface Campaign {
   budget: number; // a month, paid a day at a time
   since: string;
   target?: string; // the lab a smear campaign is aimed at (a rival's id, or another lab's in an equal-start game)
+  exposed?: boolean; // a smear that's been traced back to you: it keeps running, but can't be traced again
 }
 
 export type CampaignKind = "image" | "smear";
@@ -898,7 +960,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 46;
+export const SAVE_VERSION = 47;
 
 export type AiField = Field;
 
@@ -983,6 +1045,7 @@ export interface GameState {
   poachReady: Record<string, string>; // rival id -> date you can try poaching from them again
   agents: Agent[]; // your spies working undercover at rival labs
   moles: Mole[]; // rival spies inside your lab (you don't see these)
+  scrape: Scrape | null; // data scraping, running until you stop it
   campaigns: Campaign[]; // marketing campaigns running now, at most one of each kind, each led by its own talent
   rivalCampaigns: RivalCampaign[]; // rival labs' campaigns running now
   arena: ArenaInfo | null; // in an equal-start game: the other labs, as this lab sees them (set by the world each day)
@@ -1369,6 +1432,7 @@ export function createGame(
     poachReady: {},
     agents: [],
     moles: [],
+    scrape: null,
     campaigns: [],
     rivalCampaigns: [],
     arena: null,
@@ -3477,13 +3541,16 @@ function campaignDay(state: GameState, next: GameState, date: string): void {
         next.news = addNews(next, `${inc.text.replace("{model}", `${r.name}'s ${rivalModel(state, r).name ?? "model"}`)} Your smear campaign made sure everyone heard.${lost}`);
       }
     }
+    // once it's been traced to you it can't be traced again; it keeps running all the same
+    if (c.exposed) continue;
     let roll: number;
     [roll, next.seed] = rand(next.seed);
     if (roll < 1 - (1 - smearCaughtChance(state)) ** (1 / 30)) {
       const who = labName(next, c.target);
       next.approval = moveApproval(next.approval, -8);
       if (!state.arena) next.rivalGrudge = grudge(next, c.target);
-      stop(`Reporters traced the stories about ${who} back to ${state.companyName}. The smear campaign is over, approval −8, and ${who} is out for revenge.`);
+      next.campaigns = next.campaigns.map((x) => (x.kind === c.kind ? { ...x, exposed: true } : x));
+      next.news = addNews(next, `Reporters traced the stories about ${who} back to ${state.companyName}. Approval −8, and ${who} is out for revenge. The campaign goes on.`);
     }
   }
   next.rivalRep = rep;
@@ -5309,6 +5376,7 @@ export function tick(state: GameState): GameState {
 
   // marketing campaigns, yours and the rival labs', work a little every day
   campaignDay(state, next, date);
+  scrapeDay(next);
 
   // what your smears did to rival labs wears off
   if (Object.keys(state.rivalRep ?? {}).length) {

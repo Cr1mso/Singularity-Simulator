@@ -8,7 +8,6 @@ export interface DataSource {
   needs?: string; // an upgrade from the Data skill
   alwaysShown?: boolean; // listed (locked) before its skill is learned; the others appear only once it is
   needsModel?: boolean; // needs a released model of your own
-  needsTalent?: boolean; // needs talent on data engineering, and brings in more the better they are
   cost: number; // dollars, in 2018
   tb: number; // terabytes, in 2018
   cooldownDays: number;
@@ -22,15 +21,6 @@ export const DATA_SOURCES: DataSource[] = [
     cost: 4_000,
     tb: 1,
     cooldownDays: 30,
-  },
-  {
-    id: "scrape",
-    name: "Scrape data",
-    description: "Your data talent writes scrapers for forums, archives and sites the big crawls miss. The better they are, the more they find.",
-    needsTalent: true,
-    cost: 1_000,
-    tb: 3,
-    cooldownDays: 21,
   },
   {
     id: "buy",

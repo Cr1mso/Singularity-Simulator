@@ -84,6 +84,10 @@ share = your model's pull ÷ the pull of every released model (yours and every r
 - **Taste** (yours) = `approvalTaste × demand upgrades`.
 - Rivals' pull grows as the race goes on (up to ×2.5). Your smears drag it down by `max(0.4, 1 + rep approval / 60)` (rep approval down to −40, back 2% a day). A sabotaged rival is at ×0.6 for a while.
 
+## Data scraping
+
+Data scraping runs every day until you stop it, at no cost beyond salaries. It's led by a talent who can do data engineering (lent to it, and back when it stops) with data engineers. TB a day = `0.15 × 1.5^(years since 2018) × talent × engineers × Data skills`, where talent = `0.5 + data skill / 10` and engineers = `1 + 0.1 per engineer`, up to ×3 (`scrapeFactors`). A skill-5 talent with 10 engineers brings in about 9 TB a month in 2018 and 68 TB a month in 2023.
+
 ## Training a model
 
 - **work** = size × data × passes. Size is 1 for Small, 10 for Medium, 100 for Large, 1,000 for Huge and 10,000 for Giant; data is in TB; each pass after the first counts half. Size and data each have a soft cap (10 and 5 TB before Architecture and Data scaling upgrades): past it they count only to the power 0.25.
@@ -102,7 +106,7 @@ Image and smear campaigns run until you stop them, one of each kind at a time. E
   - money = `√(budget / reference)`, up to ×2, where the reference is 0.2% of a valuation a month (`CAMPAIGN_BUDGET_SHARE`, at least $5K): your own for image campaigns, the target's for a smear (another lab's in an equal-start game; a rival lab's is `max($1B, $12.5M × (intelligence/6)^1.6 × (1 + 2 × race progress))`, since they are big established companies). Budgets on offer are ¼, ½, 1, 2 and 4 times the reference.
 - **Multiplier** = `1 + strength × power`, strength 1 for image and 0.25 for smears (`CAMPAIGN_STRENGTH`). A talent with skill 5, 10 agents and the reference budget gives power 2: image ×3 good deeds, smear ×1.5 incidents. The most power can reach is about 11 (×12 image, ×3.9 smear).
 - **Image:** multiplies your good deeds. **Smear:** multiplies another lab's incidents. In an equal-start game that's the other lab's real incident chance (`ArenaInfo.smear`, set in `sync`). Against a rival lab in a normal game, each extra incident (a daily chance of `(multiplier − 1) / 20`) lowers its reputation by 2 plus the incident's approval hit, and costs the leading lab half that many days.
-- **Getting caught smearing:** a chance a month of `max(5%, 30% − 0.4% × PR effort − Cutout agencies and Astroturfing)`, rolled daily. Then it ends, your approval falls 8, and a rival lab holds a grudge for six months.
+- **Getting caught smearing:** a chance a month of `max(5%, 30% − 0.4% × PR effort − Cutout agencies and Astroturfing)`, rolled daily. Then your approval falls 8 and a rival lab holds a grudge for six months, but the campaign keeps running (and can't be traced again, `Campaign.exposed`).
 - **Rival labs** with a released model may start a smear against you on the 1st of each month, for 60 days: 5% (60% while they hold a grudge), once you've released a model. Their power is `(0.6 to 1.4) × (1 + 1.2 × race progress)`, ×1.3 for the leading lab. Their smears multiply your incidents by `1 + 0.25 × power`.
 - An early marketing lead, Rex Calloway, turns up in your leads when your seed round closes: marketing, fundraising, security and covert work, 10% of the company, $30K a month.
 - Your own models compete with each other.
