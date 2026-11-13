@@ -2489,13 +2489,24 @@ export function postMethods(state: GameState, m?: Model): string[] {
 
 /** Your algorithms, with lower tiers dropped when you have a higher tier of the same idea. */
 export function activeAlgorithms(state: Pick<GameState, "algorithms">): string[] {
-  return state.algorithms.filter((id) => {
+  // called many times a day: worked out once per list (a new list whenever you learn something)
+  const cached = ACTIVE_CACHE.get(state.algorithms);
+  if (cached) return cached;
+  const top: Record<string, number> = {}; // each family's highest tier you have
+  for (const id of state.algorithms) {
+    const a = ALGORITHM_BY_ID[id];
+    if (a?.family) top[a.family] = Math.max(top[a.family] ?? -1, ALGORITHM_INDEX[id]);
+  }
+  const out = state.algorithms.filter((id) => {
     const a = ALGORITHM_BY_ID[id];
     if (!a?.family) return !!a;
-    const mine = ALGORITHMS.findIndex((x) => x.id === id);
-    return !state.algorithms.some((o) => ALGORITHM_BY_ID[o]?.family === a.family && ALGORITHMS.findIndex((x) => x.id === o) > mine);
+    return ALGORITHM_INDEX[id] >= top[a.family];
   });
+  ACTIVE_CACHE.set(state.algorithms, out);
+  return out;
 }
+const ACTIVE_CACHE = new WeakMap<string[], string[]>();
+const ALGORITHM_INDEX: Record<string, number> = Object.fromEntries(ALGORITHMS.map((a, i) => [a.id, i]));
 
 // ---------- Research ----------
 // Each field's effort (ML, alignment, data, security) is split across its tracks by your focus.

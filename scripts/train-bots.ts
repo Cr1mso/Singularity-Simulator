@@ -136,15 +136,18 @@ for (let gen = 0; gen < GENERATIONS; gen++) {
     next.push(mutate(cross(a, c)));
   }
   pop = next;
+  writeBrains(champions); // after every generation, so a run that's cut short still leaves its best
+}
 }
 
-// easy, medium and hard: champions from early, middle and late in training
+/** Easy, medium and hard: champions from early, middle and late in training, written to src/content/brains.ts. */
+function writeBrains(champions: { gen: number; brain: Brain; score: number }[]) {
 const pick = (f: number) => champions[Math.min(champions.length - 1, Math.floor(f * (champions.length - 1)))].brain;
 const round = (b: Brain): Brain => JSON.parse(JSON.stringify(b, (_k, v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)));
 const out = { easy: round(pick(0)), medium: round(pick(0.5)), hard: round(pick(1)) };
 const file = `// The AI players' brains, tuned by self-play (scripts/train-bots.ts writes this file). Easy, medium and hard are
 // brains from early, middle and late in that training: later brains have beaten more of the earlier ones.
-// Last trained: ${GENERATIONS} generations of ${POP} brains, ${LABS} labs a game.
+// Last trained: ${champions.length} generations of ${POP} brains, ${LABS} labs a game.
 import type { Brain } from "../engine/bot";
 
 export type BrainLevel = "easy" | "medium" | "hard";
@@ -154,5 +157,5 @@ export const BRAIN_LEVELS: BrainLevel[] = ["easy", "medium", "hard"];
 export const BRAINS: Record<BrainLevel, Brain> = ${JSON.stringify(out, null, 2)};
 `;
 writeFileSync(new URL("../src/content/brains.ts", import.meta.url), file);
-console.log("wrote src/content/brains.ts");
+console.log(`wrote src/content/brains.ts (${champions.length} generations)`);
 }
