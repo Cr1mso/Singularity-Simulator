@@ -9,7 +9,7 @@ import { StartSelectScreen } from "./screens/StartSelectScreen";
 import { SetupScreen } from "./screens/SetupScreen";
 import { GameScreen } from "./screens/GameScreen";
 import { ArenaSetupScreen } from "./screens/ArenaSetupScreen";
-import { clearArena, loadArena, loadGame } from "./save";
+import { clearArena, loadArena, loadGame, loadLastGame } from "./save";
 import { createWorld, setupOf, type World } from "../engine/arena";
 
 type Screen =
@@ -34,7 +34,8 @@ export function App() {
   const [lastStartId, setLastStartId] = useState(ARENA_START.id);
   const [run, setRun] = useState(0); // changes on restart so the game screen starts fresh
   // Re-read the save each time the home screen shows, so Continue reflects the latest autosave.
-  const saved = screen.name === "home" || screen.name === "setup" ? loadGame() : null;
+  const saved = screen.name === "setup" ? loadGame() : null;
+  const last = screen.name === "home" ? loadLastGame() : null;
 
   switch (screen.name) {
     case "loading":
@@ -76,11 +77,16 @@ export function App() {
     case "home":
       return (
         <HomeScreen
-          saved={saved}
+          saved={last ? (last.kind === "solo" ? last.game : (last.world.labs.find((l) => !l.brain) ?? last.world.labs[0]).state) : null}
+          watching={last?.kind === "arena" && last.world.labs.every((l) => l.brain)}
           onContinue={() => {
-            if (!saved) return;
-            const start = STARTS.find((s) => s.id === saved.startId)!;
-            setScreen({ name: "game", start, game: saved, resumed: true });
+            if (!last) return;
+            if (last.kind === "arena") {
+              setScreen({ name: "arena", world: last.world, resumed: true });
+              return;
+            }
+            const start = STARTS.find((s) => s.id === last.game.startId)!;
+            setScreen({ name: "game", start, game: last.game, resumed: true });
           }}
           onSingleplayer={() => setScreen({ name: "starts" })}
           onShowLoading={(quote) => setScreen({ name: "loading", quote })}

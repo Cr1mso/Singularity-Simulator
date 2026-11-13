@@ -61,7 +61,7 @@ On its thinking days the bot, in order:
    gives a risky model alignment post-training before anything else (how much risk it accepts is its `safety`),
    post-trains and releases a better one, puts its own AI on research, and starts the next pretraining run;
 5. gets data, buys GPUs and room for them (racks, data centers, land, then new campuses), hires and signs talent;
-6. builds a Marketing Center, holds fundraising events whenever investors will come, and runs campaigns (ads for its best model, image, and a smear against the leading lab when it's behind; all stop when cash falls under its reserve);
+6. builds a Marketing Center, holds fundraising events whenever investors will come, and runs campaigns (image, and a smear against the leading lab when it's behind; all stop when cash falls under its reserve);
 7. after AGI, the leapfrog: up to two AGIs improve themselves, and whichever nears the edge of its alignment is
    aligned again by the other (or by its researchers). One nobody can align any more stops improving.
 

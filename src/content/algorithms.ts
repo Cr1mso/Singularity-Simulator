@@ -393,8 +393,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "storytelling", parent: "imagecamp", year: 2021, name: "Brand storytelling", campaignPower: 0.25 },
   ],
   reach: [
-    { id: "adcamp", year: 2017, name: "Ad campaigns", unlock: "op:ad" },
-    { id: "reach1", parent: "adcamp", family: "reach", year: 2018, name: "Search ads", demandAll: 1.08 },
+    { id: "reach1", family: "reach", year: 2018, name: "Search ads", demandAll: 1.08 },
     { id: "reach2", parent: "reach1", family: "reach", year: 2021, name: "Referral program", demandAll: 1.18 },
     { id: "reach3", parent: "reach2", family: "reach", year: 2024, name: "Distribution deals", demandAll: 1.35 },
   ],

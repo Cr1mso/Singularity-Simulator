@@ -8,13 +8,14 @@ import type { GameState } from "../../engine/game";
 
 interface Props {
   saved: GameState | null;
+  watching?: boolean; // the last game was Vanilla with only AI labs
   onContinue: () => void;
   onSingleplayer: () => void;
   onShowLoading: (quoteIndex?: number) => void;
   onBrowseQuotes: () => void;
 }
 
-export function HomeScreen({ saved, onContinue, onSingleplayer, onShowLoading, onBrowseQuotes }: Props) {
+export function HomeScreen({ saved, watching, onContinue, onSingleplayer, onShowLoading, onBrowseQuotes }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settings = useSettings();
 
@@ -31,7 +32,7 @@ export function HomeScreen({ saved, onContinue, onSingleplayer, onShowLoading, o
             <button id="menu-continue" className="menu-item menu-continue" onClick={onContinue} autoFocus>
               Continue
               <span className="tag">
-                {saved.companyName} · {saved.founderName} · {longDate(saved.date)}
+                {saved.arena ? (watching ? "Vanilla · watching" : `Vanilla · ${saved.companyName}`) : `${saved.companyName} · ${saved.founderName}`} · {longDate(saved.date)}
               </span>
             </button>
           )}

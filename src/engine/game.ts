@@ -750,14 +750,25 @@ export function dataTeamMult(state: GameState): number {
   return 1 + Math.min(1, effort(state).data * 0.05);
 }
 
+/** The best talent on data engineering, for scraping. */
+export function bestDataTalent(state: GameState): string | null {
+  return state.elites.filter((id) => state.eliteTask[id] === "data").sort((a, b) => taskSkill(state, b, "data") - taskSkill(state, a, "data"))[0] ?? null;
+}
+
+/** What talent adds to a scrape: 0.5 + their data skill / 10 (×0.5 to ×1.5). */
+export function scrapeTalentMult(state: GameState): number {
+  const who = bestDataTalent(state);
+  return who ? 0.5 + taskSkill(state, who, "data") / 10 : 0;
+}
+
 /** How much a data source brings in today: the web grows, and your Data skill and data team help. */
 export function dataSourceTb(state: GameState, id: string): number {
   const src = DATA_SOURCE_BY_ID[id];
   const years = Math.max(0, yearsBetween("2018-01-01", state.date));
-  return src.tb * 1.5 ** years * algoProduct(state, "dataMult") * dataTeamMult(state);
+  return src.tb * 1.5 ** years * algoProduct(state, "dataMult") * dataTeamMult(state) * (src.needsTalent ? Math.max(0.5, scrapeTalentMult(state)) : 1);
 }
 
-/** Can you see this data source yet? Crawling and buying always show; the rest appear once their skill is learned. */
+/** Can you see this data source yet? Crawling, scraping and buying always show; the rest appear once their skill is learned. */
 export function dataSourceVisible(state: GameState, id: string): boolean {
   const src = DATA_SOURCE_BY_ID[id];
   return !!src && (!src.needs || src.alwaysShown || state.algorithms.includes(src.needs));
@@ -773,12 +784,19 @@ export function whyNotGetData(state: GameState, id: string): string | null {
   if (!src) return "No such source.";
   if (src.needs && !state.algorithms.includes(src.needs)) return `Needs ${ALGORITHM_BY_ID[src.needs]?.name ?? src.needs} from the Data skill.`;
   if (src.needsModel && state.models.length === 0) return "Needs a model of your own to write the data.";
+  if (src.needsTalent && !bestDataTalent(state)) return "Put talent on data engineering first.";
   if (state.cash < dataSourceCost(state, id)) return "Not enough cash.";
   return readyText(state, `data:${id}`);
 }
 
 export function getData(state: GameState, id: string): GameState {
   if (whyNotGetData(state, id)) return state;
+  // talent lent to data engineering for a scrape goes back afterwards
+  if (DATA_SOURCE_BY_ID[id].needsTalent) return returnLoans(getDataNow(state, id), "data");
+  return getDataNow(state, id);
+}
+
+function getDataNow(state: GameState, id: string): GameState {
   const src = DATA_SOURCE_BY_ID[id];
   const tb = dataSourceTb(state, id);
   return {
@@ -821,11 +839,10 @@ export interface Campaign {
   staff: number; // PR agents working on it
   budget: number; // a month, paid a day at a time
   since: string;
-  modelId?: number; // the model an advertising campaign is selling
   target?: string; // the lab a smear campaign is aimed at (a rival's id, or another lab's in an equal-start game)
 }
 
-export type CampaignKind = "image" | "ad" | "smear";
+export type CampaignKind = "image" | "smear";
 
 /** Another lab in an equal-start game, as everyone else sees it. */
 export interface PeerLab {
@@ -848,10 +865,10 @@ export interface ArenaInfo {
   smear?: number; // how much other labs' smear campaigns multiply this lab's incidents (1 when nobody is)
 }
 
-/** A rival lab's own campaign: ads lift its models' pull; a smear against you makes your incidents more frequent. */
+/** A rival lab's smear campaign against you: it makes your incidents more frequent. */
 export interface RivalCampaign {
   rival: string;
-  kind: "ad" | "smear";
+  kind: "smear";
   daysLeft: number;
   power: number; // like your campaigns' power: about 1 to 2.5
 }
@@ -881,7 +898,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 45;
+export const SAVE_VERSION = 46;
 
 export type AiField = Field;
 
@@ -1404,14 +1421,17 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       game.scrutiny = Math.max(CASE_SCRUTINY + 1, Math.min(95, game.govCase.progress ?? game.scrutiny));
       game.govCase = { ...game.govCase, ends: addDays(game.date, CASE_DAYS), warnedAt: CASE_WARNINGS.filter((w) => game.scrutiny >= w).pop() ?? 0, progress: undefined, lowDays: undefined, warned: undefined };
     }
+    // version 46: ad campaigns are gone; one still running ends and its lead goes back
+    for (const c of (game.campaigns ?? []) as Campaign[])
+      if (!CAMPAIGN_KINDS.includes(c.kind) && c.lead && game.eliteLoans?.[c.lead]?.to === "pr") Object.assign(game, returnElite(game, c.lead));
+    game.campaigns = (game.campaigns ?? []).filter((c) => CAMPAIGN_KINDS.includes(c.kind));
+    game.rivalCampaigns = (game.rivalCampaigns ?? []).filter((c) => c.kind === "smear");
     for (const k of ["publicTrust", "controversy", "campaign"]) delete (game as unknown as Record<string, unknown>)[k];
     const inv = saved.investigation as (Investigation & { charged?: boolean }) | null | undefined;
     if (inv && inv.opens === undefined)
       game.investigation = { opens: game.date, progress: Math.min(99, inv.progress ?? 0), noted: 0, watching: null, trails: 0, trial: null, closed: inv.charged ? "acquitted" : null };
     for (const id of fresh.algorithms) if (!game.algorithms.includes(id)) game.algorithms = [id, ...game.algorithms];
     // version 32: Marketing branches gained roots that open their operations; anyone with a later skill gets the root
-    for (const [root, kids] of [["adcamp", ["reach1"]]] as const)
-      if (!game.algorithms.includes(root) && kids.some((k) => game.algorithms.includes(k))) game.algorithms = [...game.algorithms, root];
     game.algorithms = game.algorithms.filter((id) => ALGORITHM_BY_ID[id]);
     game.staff = game.staff.map((p) => {
       const task = p.task ?? tasksFor(p.aspect)[0] ?? null; // nobody sits idle any more: each role has one job
@@ -2805,9 +2825,17 @@ function effectivePasses(passes: number): number {
   return 1 + 0.5 * (Math.max(1, passes) - 1);
 }
 
+/** Past 1 TB, training time grows with data^(2/3): 8× the data takes 4× as long. */
+export const DATA_TIME_EXPONENT = 2 / 3;
+
+/** How much data counts toward training time: the same up to 1 TB, then data^(2/3). */
+export function dataWork(tb: number): number {
+  return tb <= 1 ? tb : tb ** DATA_TIME_EXPONENT;
+}
+
 /** Total compute a plan needs, in 2017-GPU-days. */
 export function planCompute(state: GameState, plan: TrainingPlan): number {
-  return (sizeOf(plan.size).computeMult * plan.data * plan.passes * GPU_DAYS_PER_TB * algorithmOverhead(plan.algorithms)) / algoProduct(state, "computeEff");
+  return (sizeOf(plan.size).computeMult * dataWork(plan.data) * plan.passes * GPU_DAYS_PER_TB * algorithmOverhead(plan.algorithms)) / algoProduct(state, "computeEff");
 }
 
 /** Past a cap, more of something helps much less: cap × (amount / cap) ^ PAST_CAP_EXPONENT. */
@@ -3153,11 +3181,10 @@ function readyText(state: GameState, key: string): string | null {
 // The Marketing Center runs them, and each one opens with its skill in Marketing (an upgrade whose unlock is
 // "op:<kind>"). A campaign runs for as long as you keep a talent, PR agents and a monthly budget on it. Image
 // campaigns make the good things your models do more visible (good deeds happen more often), smear campaigns
-// make another lab's mistakes more visible (its incidents happen more often), and ad campaigns bring one model
-// more users. Each has a multiplier: talent × PR agents × skills × money, where money is the budget against the
+// make another lab's mistakes more visible (its incidents happen more often). // more users. Each has a multiplier: talent × PR agents × skills × money, where money is the budget against the
 // valuation of the company it works on.
 
-export type MarketingOp = "image" | "ad" | "smear" | "fund" | "recruit";
+export type MarketingOp = "image" | "smear" | "fund" | "recruit";
 
 /** What science skills open, in Operations → AGI. */
 export const AGI_UNLOCK_TEXT: Record<string, string> = {
@@ -3170,7 +3197,6 @@ export const AGI_UNLOCK_TEXT: Record<string, string> = {
 
 export const OP_UNLOCK_TEXT: Record<string, string> = {
   "op:image": "image campaigns",
-  "op:ad": "advertising campaigns",
   "op:smear": "smear campaigns against rival labs",
   "op:fund": "fundraising events",
   "op:recruit": "recruiting events",
@@ -3193,14 +3219,13 @@ export function marketingOpen(state: GameState, op: MarketingOp): boolean {
 
 export const CAMPAIGNS: Record<CampaignKind, { name: string; description: string; effect: string }> = {
   image: { name: "Image campaign", description: "Makes the good things your models do more visible. Good deeds, which raise approval, happen more often.", effect: "good deeds" },
-  ad: { name: "Ad campaign", description: "One released model pulls more users, and they sign up twice as fast.", effect: "pull on users" },
   smear: { name: "Smear campaign", description: "Makes another lab's mistakes more visible: its incidents happen more often. Weaker than an image campaign, and if it's traced back to you, your approval falls.", effect: "their incidents" },
 };
 
-export const CAMPAIGN_KINDS: CampaignKind[] = ["image", "ad", "smear"];
+export const CAMPAIGN_KINDS: CampaignKind[] = ["image", "smear"];
 
 /** How much a campaign's power adds to what it multiplies: ×(1 + strength × power). Smears are half as strong as image campaigns. */
-export const CAMPAIGN_STRENGTH: Record<CampaignKind, number> = { image: 0.5, ad: 0.3, smear: 0.25 };
+export const CAMPAIGN_STRENGTH: Record<CampaignKind, number> = { image: 0.5, smear: 0.25 };
 /** A month's budget of this share of the valuation a campaign works against gives money ×1. */
 export const CAMPAIGN_BUDGET_SHARE = 0.002;
 /** The most money can do: four times the reference budget. */
@@ -3233,7 +3258,8 @@ export function smearTargets(state: GameState): { id: string; name: string }[] {
 export function labValuation(state: GameState, id?: string): number {
   if (!id) return companyValuation(state);
   const peer = state.arena?.peers.find((p) => p.id === id);
-  if (peer) return peer.valuation;
+  // a lab saved before valuations were shared works it out from its best model until the next day's update
+  if (peer) return Number.isFinite(peer.valuation) && peer.valuation > 0 ? peer.valuation : Math.max(2_000_000, peer.best ? 2_500_000 * (toIq(peer.best.score) / 6) ** 1.6 : 0);
   const r = RIVAL_BY_ID[id];
   if (!r) return companyValuation(state);
   const rep = rivalRep(state, id);
@@ -3268,7 +3294,7 @@ export function campaignFactors(state: GameState, kind: CampaignKind, plan: { le
   const team = 1 + Math.min(2, Math.max(0, plan.staff) * 0.1);
   const skills = 1 + algoSum(state, "campaignPower") + (kind === "smear" ? algoSum(state, "smearPower") : 0);
   const reference = campaignReference(state, kind, plan.target);
-  const money = Math.min(MAX_MONEY_FACTOR, Math.sqrt(Math.max(0, plan.budget) / reference));
+  const money = Math.min(MAX_MONEY_FACTOR, Math.sqrt(Math.max(0, plan.budget || 0) / reference));
   const power = talent * team * skills * money;
   return { talent, team, skills, money, reference, power, mult: 1 + CAMPAIGN_STRENGTH[kind] * power };
 }
@@ -3284,10 +3310,6 @@ export function imageMult(state: GameState): number {
   return runningMult(state, "image");
 }
 
-/** What a running ad campaign does for a model's demand: 1 when there's none. */
-export function adBoost(state: GameState, modelId: number): number {
-  return runningMult(state, "ad", (c) => c.modelId === modelId);
-}
 
 /** How much smear campaigns against you multiply your incidents: rival labs' in a normal game, other labs' in an equal-start one. */
 export function smearedMult(state: GameState): number {
@@ -3310,10 +3332,6 @@ export function whyNotCampaign(state: GameState, kind: CampaignKind, plan: Campa
   if (!plan.lead) return campaignLeads(state).length ? "Pick someone to run it." : "Every talent who can do marketing is already running a campaign.";
   if (!campaignLeads(state).includes(plan.lead)) return "They can't run this.";
   if (plan.staff > freeMarketingStaff(state)) return "Not that many PR agents free.";
-  if (kind === "ad") {
-    const m = state.models.find((x) => x.id === plan.modelId);
-    if (!m || !m.released || m.serving === 0) return "Pick a released model that's serving users.";
-  }
   if (kind === "smear" && !smearTargets(state).some((t) => t.id === plan.target)) return "Pick a lab to smear.";
   if (!(plan.budget > 0)) return "Pick a budget.";
   if (state.cash < plan.budget / 30) return "Not enough cash.";
@@ -3326,10 +3344,8 @@ function labName(state: GameState, id?: string): string {
 
 export function startCampaign(state: GameState, kind: CampaignKind, plan: CampaignPlan): GameState {
   if (whyNotCampaign(state, kind, plan)) return state;
-  const model = state.models.find((m) => m.id === plan.modelId);
   const text = {
     image: `${state.companyName} launched an image campaign: every good thing its models do, told everywhere.`,
-    ad: `${state.companyName} is advertising ${model?.name ?? "its model"} everywhere.`,
     smear: `Unflattering stories about ${labName(state, plan.target)} have started appearing everywhere. Nobody knows where they come from.`,
   }[kind];
   const lent = lendElite(state, plan.lead, "pr");
@@ -3339,7 +3355,6 @@ export function startCampaign(state: GameState, kind: CampaignKind, plan: Campai
     staff: Math.max(0, Math.floor(plan.staff)),
     budget: Math.max(0, Math.round(plan.budget)),
     since: state.date,
-    ...(kind === "ad" ? { modelId: plan.modelId } : {}),
     ...(kind === "smear" ? { target: plan.target } : {}),
   };
   return { ...lent, campaigns: [...state.campaigns, c], news: addNews(state, text) };
@@ -3396,8 +3411,8 @@ function rivalCampaignMonth(state: GameState, next: GameState): void {
   for (const r of visibleRivals(state)) {
     if (!rivalModel(state, r).score) continue;
     const grudging = (state.rivalGrudge?.[r.id] ?? "") > state.date;
-    const odds = { ad: 0.3, smear: youReleased ? (grudging ? 0.6 : 0.05) : 0 };
-    for (const kind of ["ad", "smear"] as const) {
+    const odds = { smear: youReleased ? (grudging ? 0.6 : 0.05) : 0 };
+    for (const kind of ["smear"] as const) {
       if (next.rivalCampaigns.some((c) => c.rival === r.id && c.kind === kind)) continue;
       let roll: number, luck: number;
       [roll, next.seed] = rand(next.seed);
@@ -3429,10 +3444,6 @@ function campaignDay(state: GameState, next: GameState, date: string): void {
     }
     if (next.cash < c.budget / 30) {
       stop(`Your ${name} stopped: there's no money left for it.`);
-      continue;
-    }
-    if (c.kind === "ad" && !next.models.some((m) => m.id === c.modelId && m.released && m.serving > 0)) {
-      stop(`Your ad campaign stopped: the model it was selling isn't serving any more.`);
       continue;
     }
     if (c.kind === "smear" && !smearTargets(next).some((t) => t.id === c.target)) {
@@ -4148,9 +4159,9 @@ export function approvalTaste(approval: number): number {
   return 2 ** ((approval - 50) / 20);
 }
 
-/** How much people like this product of yours: your approval, upgrades that make every model more wanted, and any ad campaign for it. */
+/** How much people like this product of yours: your approval, and upgrades that make every model more wanted. */
 export function yourTaste(state: GameState, m: Model): number {
-  return approvalTaste(state.approval) * algoProduct(state, "demandAll") * adBoost(state, m.id);
+  return approvalTaste(state.approval) * algoProduct(state, "demandAll");
 }
 
 /** A model's pull on users: intelligence^K × features × taste. Its share of the market is its pull over everyone's. */
@@ -4163,8 +4174,7 @@ function rivalPull(state: GameState, r: Rival): number {
   const hit = (state.rivalHit?.[r.id] ?? "") > state.date ? 0.6 : 1;
   const rep = rivalRep(state, r.id); // your smears drag them down; their own ads lift them
   const smeared = Math.max(0.4, 1 + rep.approval / 60);
-  const ad = state.rivalCampaigns?.find((c) => c.rival === r.id && c.kind === "ad");
-  return toIq(rivalModel(state, r).score) ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared * (ad ? 1 + CAMPAIGN_STRENGTH.ad * ad.power : 1);
+  return toIq(rivalModel(state, r).score) ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared;
 }
 
 /** In an equal-start game: the other labs' released models' pull together. */
@@ -4207,8 +4217,7 @@ export function modelUserGoal(state: GameState, m: Model): number {
 export function nextUsers(state: GameState, m: Model): number {
   const goal = modelUserGoal(state, m);
   const now = m.users ?? 0;
-  const ad = state.campaigns.some((c) => c.kind === "ad" && c.modelId === m.id) ? 2 : 1; // ads bring people in twice as fast
-  if (now < goal) return now + (goal - now) * Math.min(1, ADOPT_RATE * ad);
+  if (now < goal) return now + (goal - now) * Math.min(1, ADOPT_RATE);
   return now - (now - goal) * CHURN_RATE * (1 - retention(m));
 }
 
@@ -5772,7 +5781,7 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: bo
   { id: "revenue", text: "Earn $50K a month from your models", hint: "Serve released models with enough GPUs to meet demand.", reward: { gpus: 32 }, done: (s) => s.revenueToday * 30 >= 50_000 },
   FUNDING_ROUNDS_ON
     ? { id: "seriesA", text: "Raise a Series A", hint: `Investors want a released model with intelligence ${ROUNDS[1].minIq} or more.`, reward: { gpus: 64, elite: true }, done: (s) => s.fundingStage >= 2 }
-    : { id: "seriesA", text: "Earn $250K a month from your models", hint: "Better models, more GPUs serving them, approval and ad campaigns all bring users.", reward: { gpus: 64, elite: true }, done: (s) => s.revenueToday * 30 >= 250_000 },
+    : { id: "seriesA", text: "Earn $250K a month from your models", hint: "Better models, more GPUs serving them and approval all bring users.", reward: { gpus: 64, elite: true }, done: (s) => s.revenueToday * 30 >= 250_000 },
   { id: "align5", text: "Research 3 alignment upgrades", hint: "Put people on alignment research and spend the points in Research.", reward: { calm: 5 }, done: (s) => s.algorithms.filter((id) => ALGORITHM_BY_ID[id]?.field === "alignment").length >= 3 },
   { id: "intel100", text: "Train a model with intelligence 20", hint: "Bigger models, more data and discoveries all help.", reward: { cash: 1_000_000, elite: true }, done: (s) => s.models.some((m) => m.score >= fromIq(20)) },
   { id: "deploy", text: "Use a model in your own research", hint: "Models start to really help researchers at around 100 to 150 intelligence.", reward: { data: 50 }, done: (s) => s.deployedModelId !== null },

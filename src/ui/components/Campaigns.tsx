@@ -100,22 +100,19 @@ function CampaignCard({ kind, game, update }: { kind: CampaignKind; game: GameSt
 
 function NewCampaign({ kind, game, update }: { kind: CampaignKind; game: GameState; update: Update }) {
   const leads = campaignLeads(game);
-  const released = game.models.filter((m) => m.released && m.serving > 0);
   const targets = smearTargets(game);
   const [lead, setLead] = useState("");
   const [staff, setStaff] = useState(0);
   const [step, setStep] = useState(2);
-  const [model, setModel] = useState<number | null>(null);
   const [target, setTarget] = useState<string | null>(null);
   const def = CAMPAIGNS[kind];
   const pickLead = leads.includes(lead) ? lead : leads[0] ?? "";
   const free = freeMarketingStaff(game);
   const pickStaff = Math.min(staff, free);
-  const modelId = kind === "ad" ? (released.some((m) => m.id === model) ? model! : released[0]?.id) : undefined;
   const targetId = kind === "smear" ? (targets.some((t) => t.id === target) ? target! : targets[0]?.id) : undefined;
   const budgets = campaignBudgets(game, kind, targetId);
   const budget = budgets[step];
-  const plan = { lead: pickLead, staff: pickStaff, budget, modelId, target: targetId };
+  const plan = { lead: pickLead, staff: pickStaff, budget, target: targetId };
   const why = whyNotCampaign(game, kind, plan);
   return (
     <div className="op-action campaign-card" id={`campaign-${kind}`}>
@@ -143,16 +140,6 @@ function NewCampaign({ kind, game, update }: { kind: CampaignKind; game: GameSta
           <select className="assign-select" aria-label="Lab to smear" value={targetId} onChange={(e) => setTarget(e.target.value)}>
             {targets.map((t) => (
               <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      {kind === "ad" && released.length > 0 && (
-        <label className="small campaign-field">
-          Selling{" "}
-          <select className="assign-select" aria-label="Model to advertise" value={modelId} onChange={(e) => setModel(Number(e.target.value))}>
-            {released.map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
             ))}
           </select>
         </label>
@@ -198,7 +185,6 @@ function RunningCampaign({ c, game, update }: { c: Campaign; game: GameState; up
     <div className="op-action campaign-card is-running" id={`campaign-${c.kind}`}>
       <strong className="small">
         {def.name}
-        {c.modelId !== undefined ? ` for ${game.models.find((m) => m.id === c.modelId)?.name ?? "a model"}` : ""}
         {c.target ? ` against ${targetName(game, c.target)}` : ""}
       </strong>
       <span className="muted small">

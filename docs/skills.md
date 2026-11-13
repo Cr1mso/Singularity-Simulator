@@ -317,7 +317,6 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 
 | Skill | Cost | What it does in the game | Helps with |
 |---|---|---|---|
-| Ad campaigns | 25 | unlocks an operation in Marketing |  |
 | Search ads | 65 | every model's pull ×1.08 | money |
 | Referral program | 1,100 | every model's pull ×1.18 | money |
 | Distribution deals | 20,000 | every model's pull ×1.35 | money |

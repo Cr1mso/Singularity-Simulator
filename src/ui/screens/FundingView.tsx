@@ -103,7 +103,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
       <div className="pv-grid">
         <section className="side-card">
           <h3>{!FUNDING_ROUNDS_ON ? ("blocked" in offer ? "Investment" : "Angel investor") : game.raising ? `${ROUNDS[game.raising.round].name} closing` : next ? next.name : "All rounds raised"}</h3>
-          <TalentSlot game={game} update={update} task="fundraising" />
+          <TalentSlot game={game} update={update} task="fundraising" auto />
           {game.raising ? (
             <>
               <p>

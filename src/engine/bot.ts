@@ -423,7 +423,7 @@ function talent(s: GameState, b: Brain): GameState {
   return g;
 }
 
-/** Campaigns: ads for its best model, then image; a smear against the leading lab when it's behind. All of them stop when money runs short. */
+/** Campaigns: image; a smear against the leading lab when it's behind. All of them stop when money runs short. */
 function marketing(s: GameState, b: Brain): GameState {
   let g = s;
   // money first: a Marketing Center once it has a model out, then a fundraising event whenever investors will come
@@ -440,7 +440,7 @@ function marketing(s: GameState, b: Brain): GameState {
   const leader = smearTargets(g)
     .map((t) => ({ t, score: g.arena?.peers.find((p) => p.id === t.id)?.best?.score ?? 0 }))
     .sort((x, y) => y.score - x.score)[0];
-  const order: { kind: CampaignKind; target?: string }[] = [{ kind: "ad" }, { kind: "image" }];
+  const order: { kind: CampaignKind; target?: string }[] = [{ kind: "image" }];
   if (b.marketing >= 0.5 && leader && leader.score > mine) order.push({ kind: "smear", target: leader.t.id });
   for (const { kind, target } of order) {
     if (!marketingOpen(g, kind) || g.campaigns.some((c) => c.kind === kind)) continue;

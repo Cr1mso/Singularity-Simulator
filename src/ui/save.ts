@@ -75,3 +75,23 @@ export function clearArena() {
     // nothing to clear
   }
 }
+
+function savedAt(key: string): string {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? ((JSON.parse(raw) as { savedAt?: string }).savedAt ?? "") : "";
+  } catch {
+    return "";
+  }
+}
+
+/** The game you played last, whichever kind it is: Continue opens this one. */
+export type LastGame = { kind: "solo"; game: GameState } | { kind: "arena"; world: World };
+
+export function loadLastGame(): LastGame | null {
+  const solo = loadGame();
+  const world = loadArena();
+  if (world && !world.over && (!solo || savedAt(ARENA_KEY) >= savedAt(KEY))) return { kind: "arena", world };
+  if (solo) return { kind: "solo", game: solo };
+  return world ? { kind: "arena", world } : null;
+}

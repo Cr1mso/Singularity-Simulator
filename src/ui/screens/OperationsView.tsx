@@ -102,7 +102,7 @@ import {
   whyNotRecruitEvent,
 } from "../../engine/game";
 import { longDate, money } from "../format";
-import { DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
+import { bestDataTalent, scrapeTalentMult, DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
 import { ELITE_BY_ID } from "../../content/elites";
 
 interface Props {
@@ -278,6 +278,7 @@ function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "update">
           You have <strong>{tbText(game.data)} TB</strong>. Each source can be used again after a while.
           {team > 1.001 ? ` Your data engineers add ${Math.round((team - 1) * 100)}% to every haul.` : " Data engineers on campus would add to every haul."}
         </p>
+        <TalentSlot game={game} update={update} task="data" label="data engineering (for scraping)" />
         <div className="op-row get-data">
           {DATA_SOURCES.filter((src) => dataSourceVisible(game, src.id)).map((src) => {
             const why = whyNotGetData(game, src.id);
@@ -287,6 +288,11 @@ function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "update">
                   {src.name} · +{tbText(dataSourceTb(game, src.id))} TB · {money(dataSourceCost(game, src.id))}
                 </button>
                 <span className="muted small">{src.description}</span>
+                {src.needsTalent && bestDataTalent(game) && (
+                  <span className="small">
+                    {eliteName(game, bestDataTalent(game)!)} would do it: ×{scrapeTalentMult(game).toFixed(2)} from their data skill.
+                  </span>
+                )}
                 {why && <span className="why small">{why}</span>}
               </div>
             );
@@ -450,7 +456,7 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
         <div className="pv-grid">
           <section className="side-card">
             <h3>Reconnaissance</h3>
-            <TalentSlot game={game} update={update} task="recon" label="covert operations" />
+            <TalentSlot game={game} update={update} task="recon" label="covert operations" auto />
             <p className="muted small">Each mission works {pctText(odds)} of the time. When it doesn't, it's a scandal.</p>
             <div className="op-row">
               {(Object.keys(RECON_TARGETS) as ReconTarget[]).map((t) => (

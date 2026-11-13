@@ -147,7 +147,6 @@ export const SKILL_DESCRIPTIONS: Record<string, string> = {
   community: "Free AI for schools and charities, with your name on the banner.",
   transparency: "Publish what your models get wrong before anyone else can.",
   storytelling: "Every campaign tells one story, and people remember it.",
-  adcamp: "Buy attention for one model. Run advertising campaigns that bring it more users.",
   reach1: "Show up first when people look for AI.",
   reach2: "Users bring their friends, and their friends bring theirs.",
   reach3: "Your model comes built into phones, browsers and office software.",

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { abilitiesOf } from "../../content/elites";
 import { TASK_BY_ID, type TaskId } from "../../content/tasks";
 import { eliteName, lendElite, returnElite, taskSkill, type GameState } from "../../engine/game";
@@ -6,10 +7,19 @@ const lower = (t: string) => (/^[A-Z][A-Z]/.test(t) ? t : t.charAt(0).toLowerCas
 
 /** Who of your talent is on one kind of work, and a way to put someone else on it, right in the window that needs them.
  * Talent put on it here is lent: once the operation is done they go back to what they were doing. */
-export function TalentSlot({ game, update, task, label }: { game: GameState; update: (fn: (g: GameState) => GameState) => void; task: TaskId; label?: string }) {
+export function TalentSlot({ game, update, task, label, auto }: { game: GameState; update: (fn: (g: GameState) => GameState) => void; task: TaskId; label?: string; auto?: boolean }) {
   const on = game.elites.filter((id) => game.eliteTask[id] === task);
   const can = game.elites.filter((id) => abilitiesOf(id).includes(task) && game.eliteTask[id] !== task);
   const name = label ?? lower(TASK_BY_ID[task].name);
+  // with auto, when the window opens with nobody on this work, the best free talent who can do it is put on it
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current) return;
+    tried.current = true;
+    if (!auto || on.length) return;
+    const free = can.filter((id) => !game.eliteLoans?.[id]).sort((a, b) => taskSkill(game, b, task) - taskSkill(game, a, task))[0];
+    if (free) update((g) => (g.elites.some((id) => g.eliteTask[id] === task) ? g : lendElite(g, free, task)));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="talent-slot">
       <span className="small">
