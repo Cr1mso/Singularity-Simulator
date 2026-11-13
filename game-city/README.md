@@ -32,7 +32,7 @@ From the repository root, run `npm install` once. Then, from this folder:
 
 - `npm run dev` to play locally.
 - `npm run build` for a web build in `dist/`.
-- `npm run build:artifact` for one self-contained HTML file in `dist-artifact/artifact.html`.
+- `npm run build:artifact` for one self-contained HTML file in `dist-artifact/artifact.html`. Republish it to the existing preview at https://claude.ai/artifact/YXbW7eodM2Pr8xibEHTJo2.
 
 ## Layout
 
