@@ -536,6 +536,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "cv_leak", parent: "oppo", tier: 3, year: 2021, name: "Leak to the government", effect: "evidence you pass to the government counts twice as much" },
   ],
   cv_cover: [
+    { id: "cv_spyschool", year: 2017, name: "Spy school", researchMult: 2, tier: 1 },
     { id: "cutouts", parent: "smear1", year: 2020, name: "Cutout agencies", smearStealth: 0.1, tier: 1, effect: "every covert operation is 20 points less likely to be traced to you" },
     { id: "shellcos", parent: "bribe1", year: 2020, name: "Shell companies", bribeShield: 0.85, tier: 2 },
     { id: "bribe1", family: "bribe", year: 2018, name: "Discreet payments", bribeShield: 0.7, tier: 2 },
@@ -604,6 +605,8 @@ function rarityFor(year: number): Rarity {
 export const COVERT_COST_MULT = 0.5;
 /** ...and do this many times as much. Added bonuses scale by it; multipliers that cut something (bribeShield) are raised to its power. */
 export const COVERT_POWER = 2;
+/** Weight theft costs a fifth of what it would. */
+export const WEIGHT_THEFT_COST_CUT = 5;
 const COVERT_ADDED = ["recon", "smearPower", "smearStealth", "poachBonus", "sabotagePower", "lawsuitPower"] as const;
 
 function covertBoost(a: Draft): Draft {
@@ -617,7 +620,8 @@ export const ALGORITHMS: Algorithm[] = BRANCHES.flatMap((b) =>
   (BY_BRANCH[b.id] ?? []).map((raw) => {
     const a = b.field === "covert" ? covertBoost(raw) : raw;
     const cost = a.cost ?? (a.starting ? 0 : a.id === "frameworks" ? 10 : a.id === "transformer" ? 15 : costForYear(a.year) * (b.field === "science" ? SCIENCE_COST_MULT : 1));
-    return { ...a, branch: b.id, field: b.field, rarity: rarityFor(a.year), cost: b.field === "covert" ? Math.max(1, Math.round(cost * COVERT_COST_MULT)) : cost };
+    const covertCost = Math.max(1, Math.round((cost * COVERT_COST_MULT) / (a.id === "cv_weights" ? WEIGHT_THEFT_COST_CUT : 1)));
+    return { ...a, branch: b.id, field: b.field, rarity: rarityFor(a.year), cost: b.field === "covert" ? covertCost : cost };
   }),
 );
 

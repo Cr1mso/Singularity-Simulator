@@ -1,3 +1,4 @@
+import { HoldButton } from "../components/HoldButton";
 import { useState } from "react";
 import {
   agiModels,
@@ -142,9 +143,10 @@ function RsiPart({ game, update, agis }: Props & { agis: Model[] }) {
               {d >= 1 && <span className="why small">Past where its alignment holds. Take it out and align it again before it gets loose.</span>}
               {slot ? (
                 <div className="btn-row">
-                  <button className="step-btn" id={`rsi-less-${m.id}`} aria-label={`Less compute for ${m.name}`} onClick={() => update((g) => setRsiGpus(g, m.id, slot.gpus - step))}>−</button>
+                  <HoldButton id={`rsi-less-${m.id}`} aria-label={`Less compute for ${m.name}`} onStep={() => update((g) => setRsiGpus(g, m.id, (g.rsi.find((s) => s.modelId === m.id)?.gpus ?? 1) - step))}>−</HoldButton>
                   <span className="mono small">{flops(slot.gpus)} · ×{rsiComputeMult(slot.gpus).toFixed(2)} · doubles every {Math.round(iqDoublingDays(rsiRate(game, slot)))} days</span>
-                  <button className="step-btn" id={`rsi-more-${m.id}`} aria-label={`More compute for ${m.name}`} disabled={free <= 0} onClick={() => update((g) => setRsiGpus(g, m.id, slot.gpus + step))}>+</button>
+                  <HoldButton id={`rsi-more-${m.id}`} aria-label={`More compute for ${m.name}`} disabled={free <= 0} onStep={() => update((g) => setRsiGpus(g, m.id, (g.rsi.find((s) => s.modelId === m.id)?.gpus ?? 1) + step))}>+</HoldButton>
+                  <button className="step-btn step-word" aria-label={`All free compute for ${m.name}`} disabled={free <= 0} onClick={() => update((g) => setRsiGpus(g, m.id, Infinity))}>Max</button>
                   <button className="hq-btn ghost small-btn" id={`rsi-stop-${m.id}`} onClick={() => update((g) => stopRsi(g, m.id))}>Stop</button>
                 </div>
               ) : (

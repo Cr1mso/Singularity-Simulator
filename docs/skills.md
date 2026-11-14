@@ -557,6 +557,7 @@ The Shadow doctrine. Take other labs' work without paying for it, and get them i
 
 | Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
+| Spy school | 1 | 13 | 2× Covert points |
 | Cutout agencies | 1 | 220 | every covert operation is 20 points less likely to be traced to you, smear campaigns 20 points less likely to be traced to you |
 | Shell companies | 2 | 220 | a refused bribe hurts 28% less |
 | Discreet payments | 2 | 33 | a refused bribe hurts 51% less |
@@ -571,7 +572,7 @@ The Shadow doctrine. Take other labs' work without paying for it, and get them i
 | Acqui-hires | 3 | 10,000 | +40% chance poaching lands someone, replaces the tier below |
 | Steal research | 2 | 220 | take a big share of another lab's skill points in one field (30%) |
 | Steal data | 2 | 220 | copy 40% of another lab's training data |
-| Weight theft | 3 | 3,850 | copy another lab's best model at 90 to 97% of its intelligence; much harder against Weight security |
+| Weight theft | 3 | 770 | copy another lab's best model at 90 to 97% of its intelligence; much harder against Weight security |
 
 **Sabotage**
 

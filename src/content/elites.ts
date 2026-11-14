@@ -58,6 +58,7 @@ export const ABILITIES: Record<string, TaskId[]> = {
   reinhold: ["fundraising", "recruiting", "product"],
   jock: ["pr", "law", "policy"],
   rex: ["pr", "recon", "fundraising", "security", "product"],
+  pond: ["recon", "security", "pr"],
 };
 
 export function abilitiesOf(id: string): TaskId[] {
@@ -131,6 +132,22 @@ export const ELITES: Elite[] = [
     salary: 30_000,
     fixedSalary: true,
     equity: 0.1,
+    signingBonus: 0,
+    availableFrom: "9999-12-31",
+  },
+
+  // ---------- Pick Covert as your charter's main doctrine ----------
+  {
+    id: "pond",
+    name: "Jameson Pond",
+    origin: "United Kingdom",
+    title: "Pond. Jameson Pond.",
+    tags: ["Spy", "Licensed to scrape", "Shaken, not stirred"],
+    stats: { intelligence: 10, loyalty: 10, charisma: 10, creativity: 10, morality: 3 },
+    bio: "A gentleman spy who left the service under circumstances he describes only as 'a misunderstanding in Montenegro'. Turns up the day you go Covert, works for free and wants no stock: he says the work is its own reward. Waits in your leads for as long as it takes.",
+    salary: 0,
+    fixedSalary: true,
+    equity: 0,
     signingBonus: 0,
     availableFrom: "9999-12-31",
   },
@@ -455,7 +472,7 @@ export const ELITES: Elite[] = [
 /** Share of the company an executive takes when they join. Stars cost more stock. */
 export function eliteEquity(id: string): number {
   const e = ELITES.find((x) => x.id === id);
-  if (e?.equity) return e.equity;
+  if (e?.equity !== undefined) return e.equity;
   return e ? Math.min(0.06, Math.max(0.005, Math.round(e.signingBonus / 20_000) / 1000)) : 0;
 }
 

@@ -2042,6 +2042,7 @@ export function passOnCandidate(state: GameState, candidateId: number): GameStat
 
 /** What an executive is best at. */
 function bestTaskFor(eliteId: string): TaskId {
+  if (eliteId === COVERT_SPY) return "recon"; // he's here to spy
   const e = ELITE_BY_ID[eliteId];
   return TASKS.map((t) => t.id).sort((x, y) => (e ? skillAt(e, y) - skillAt(e, x) : 0))[0];
 }
@@ -2575,6 +2576,20 @@ export function whyNotHireElite(state: GameState, eliteId: string, free = false)
 
 /** The marketing lead who turns up after your seed round. */
 export const EARLY_MARKETER = "rex";
+/** The spy who turns up once Covert is your charter's main doctrine: free, and waits in your leads for good. */
+export const COVERT_SPY = "pond";
+
+/** Once Covert leads your charter, Jameson Pond turns up in your leads, and stays there until you hire him. */
+function covertSpyDay(next: GameState): void {
+  if (next.strat?.charter?.main !== "covert") return;
+  if (next.elites.includes(COVERT_SPY) || (next.arena?.taken ?? []).includes(COVERT_SPY)) return;
+  if (next.candidates.some((c) => c.kind === "elite" && c.eliteId === COVERT_SPY)) return;
+  next.candidates = [...next.candidates, { kind: "elite", id: next.nextPersonId++, eliteId: COVERT_SPY, expires: "9999-12-31", free: true }];
+  if (!(next.eventsFired ?? []).includes("pond-arrived")) {
+    next.eventsFired = [...(next.eventsFired ?? []), "pond-arrived"];
+    next.popups = [...next.popups, { kind: "event", title: "Pond. Jameson Pond.", text: `A man in a perfect suit is waiting in your lobby. ${ELITE_BY_ID[COVERT_SPY].name}, formerly of a service he won't name, heard you'd gone Covert. He's the best spy alive, he works for free and wants no stock. He's in your leads, and he'll wait as long as it takes.` }];
+  }
+}
 
 export function hireElite(start: GameState, eliteId: string, free = false): GameState {
   if (whyNotHireElite(start, eliteId, free)) return start;
@@ -5976,6 +5991,7 @@ export function tick(today: GameState): GameState {
     }
   }
   next.candidates = next.candidates.filter((c) => c.expires > date);
+  covertSpyDay(next);
 
   // what really happened in AI, on the day it happened
   for (const h of HISTORY) {

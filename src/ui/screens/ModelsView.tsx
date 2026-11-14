@@ -1,3 +1,4 @@
+import { HoldButton } from "../components/HoldButton";
 import { certifyCost, certifyModel, setPrice, whyNotCertify } from "../../engine/strategy";
 import { useState } from "react";
 import { TalentSlot } from "../components/TalentSlot";
@@ -418,9 +419,11 @@ function ResearchUse({ game, update }: Props) {
                     </span>
                   </span>
                   <span className="stepper">
-                    <button className="step-btn" id={`ai-less-${f}`} aria-label={`Less compute on ${FIELD_NAME[f]}`} disabled={game.aiSplit[f] <= 0} onClick={() => update((g) => setAiGpus(g, f, g.aiSplit[f] - step))}>−</button>
+                    <button className="step-btn step-word" aria-label={`No compute on ${FIELD_NAME[f]}`} disabled={game.aiSplit[f] <= 0} onClick={() => update((g) => setAiGpus(g, f, 0))}>0</button>
+                    <HoldButton id={`ai-less-${f}`} aria-label={`Less compute on ${FIELD_NAME[f]}`} disabled={game.aiSplit[f] <= 0} onStep={() => update((g) => setAiGpus(g, f, g.aiSplit[f] - step))}>−</HoldButton>
                     <span className="mono small">{flops(game.aiSplit[f])}</span>
-                    <button className="step-btn" id={`ai-more-${f}`} aria-label={`More compute on ${FIELD_NAME[f]}`} disabled={free === 0} onClick={() => update((g) => setAiGpus(g, f, g.aiSplit[f] + step))}>+</button>
+                    <HoldButton id={`ai-more-${f}`} aria-label={`More compute on ${FIELD_NAME[f]}`} disabled={free === 0} onStep={() => update((g) => setAiGpus(g, f, g.aiSplit[f] + step))}>+</HoldButton>
+                    <button className="step-btn step-word" aria-label={`All free compute on ${FIELD_NAME[f]}`} disabled={free === 0} onClick={() => update((g) => setAiGpus(g, f, Infinity))}>Max</button>
                   </span>
                 </li>
               );
@@ -624,9 +627,11 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
       <td className="row-actions">
         {m.released ? (
           <span className="stepper">
-            <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
+            <button className="step-btn step-word" aria-label="No serving GPUs" title="0: take it offline" disabled={m.serving === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, 0))}>0</button>
+            <HoldButton aria-label="Fewer serving GPUs" disabled={m.serving === 0 || !!m.autoServe} onStep={() => update((g) => setServing(g, m.id, (g.models.find((x) => x.id === m.id)?.serving ?? 0) - step))}>−</HoldButton>
             <span className="mono small">{flops(m.serving)}</span>
-            <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
+            <HoldButton aria-label="More serving GPUs" disabled={free === 0 || !!m.autoServe} onStep={() => update((g) => setServing(g, m.id, (g.models.find((x) => x.id === m.id)?.serving ?? 0) + step))}>+</HoldButton>
+            <button className="step-btn step-word" aria-label="All free GPUs" title="Max: every free GPU" disabled={free === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, Infinity))}>Max</button>
             <label className="small muted" title="Every day, give it exactly the compute its users need: free compute when it needs more, and back to the pool when it needs less.">
               <input type="checkbox" checked={!!m.autoServe} onChange={(e) => update((g) => setAutoServe(g, m.id, e.target.checked))} /> Auto
             </label>

@@ -1,3 +1,4 @@
+import { HoldButton } from "../components/HoldButton";
 import { useState } from "react";
 import { BUILDINGS, BUILDING_ORDER, FRONTIER_LABS, CAMPUS_CITIES, CAMPUS_SIZES, isHq, MAX_PLOTS, MAX_TIER, RACK_SLOTS, TIERED, TIER_NAMES, tierCost, type CampusSize } from "../../content/buildings";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
@@ -451,9 +452,11 @@ function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facility
         </dl>
         <div className="stepper hire-count">
           <span className="small">How many</span>
-          <button className="step-btn" id="hf-less" aria-label="Fewer" disabled={n <= 1} onClick={() => setN(n - 1)}>−</button>
+          <button className="step-btn step-word" aria-label="Fewest" disabled={n <= 1} onClick={() => setN(1)}>1</button>
+          <HoldButton id="hf-less" aria-label="Fewer" disabled={n <= 1} onStep={() => setN((x) => Math.max(1, x - 1))}>−</HoldButton>
           <span className="mono step-n">{n}</span>
-          <button className="step-btn" id="hf-more" aria-label="More" disabled={n >= Math.max(canHire, have, 1)} onClick={() => setN(n + 1)}>+</button>
+          <HoldButton id="hf-more" aria-label="More" disabled={n >= Math.max(canHire, have, 1)} onStep={() => setN((x) => Math.min(Math.max(canHire, have, 1), x + 1))}>+</HoldButton>
+          <button className="step-btn step-word" aria-label="Most" disabled={n >= Math.max(canHire, have, 1)} onClick={() => setN(Math.max(canHire, have, 1))}>Max</button>
         </div>
         {hireWhy && <span className="why small">{hireWhy}</span>}
         <div className="modal-actions">
