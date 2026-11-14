@@ -66,7 +66,8 @@ import {
   whyNotUpgradeFarm,
   hasUnlock,
 } from "../../engine/game";
-import { Campus, type PlotState } from "../components/Campus";
+import { Campus } from "../components/Campus";
+import { campusPlots, gpuDelivery, labSeed } from "../campusPlots";
 import { Executives, Leads } from "../components/Executives";
 import { ComputeCard } from "./ModelsView";
 import { SideCards } from "../components/SideCards";
@@ -86,8 +87,8 @@ type Thing = { building?: number; farm?: number };
 /** "Alignment researchers" → "alignment researchers", but "ML researchers" stays as it is. */
 const lowerFirst = (t: string) => (/^[A-Z][A-Z]/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
 
-export function HqView({ game, update }: Props) {
-  const [campus, setCampus] = useState(0);
+export function HqView({ game, update, startCampus = 0 }: Props & { startCampus?: number }) {
+  const [campus, setCampus] = useState(startCampus);
   const [selected, setSelected] = useState<number | null>(null); // a plot on this campus
   const [site, setSite] = useState<number | null>(null); // an old off-campus data center, by facility id
   const [buying, setBuying] = useState(false);
@@ -95,21 +96,8 @@ export function HqView({ game, update }: Props) {
   const here = campus === 0 || game.campuses.some((c) => c.id === campus) ? campus : 0;
   const grid = campusGrid(game, here);
 
-  const plots: PlotState[] = Array.from({ length: grid.cols * grid.rows }, (_, i) => {
-    const { building: b, farm: f } = plotContents(game, here, i);
-    if (b) {
-      const def = BUILDINGS[b.type];
-      const name = isHq(b.type) ? game.companyName : facility(game, b.id)?.name ?? def.name;
-      return { kind: "building", type: b.type, label: b.upgradeDays > 0 ? `${name} (upgrading)` : name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1 };
-    }
-    if (f) {
-      const def = FARM_BY_KIND[f.kind];
-      return { kind: "building", type: "server_farm", label: f.upgrade ? `${def.name} (upgrading)` : def.name, progress: f.daysLeft > 0 ? Math.max(0, 1 - f.daysLeft / def.days) : 1 };
-    }
-    if (i < grid.owned) return { kind: "empty" };
-    if (here === 0 && i === game.land) return { kind: "forsale", price: money(landPrice(game)) };
-    return { kind: "locked" };
-  });
+  const { plots } = campusPlots(game, here);
+  const truck = gpuDelivery(game);
 
   const goTo = (c: number, plot: number | null) => (setSite(null), setCampus(c), setSelected(plot));
   const openSite = (id: number) => {
@@ -153,6 +141,9 @@ export function HqView({ game, update }: Props) {
             selected={selected}
             onSelect={(i) => (setSite(null), setSelected(i === selected ? null : i))}
             label={`${campusName(game, here)} campus`}
+            seed={labSeed(game) + here * 7919}
+            gpuCount={truck.count}
+            dropPlot={truck.campus === here ? truck.plot : null}
           />
         </div>
         <Leads game={game} update={update} />
@@ -175,8 +166,8 @@ export function HqView({ game, update }: Props) {
   );
 }
 
-/** Land for another campus, in a new city: small, medium or large. */
-function BuyCampusWindow({ game, update, onClose, onBought }: Props & { onClose: () => void; onBought: (id: number) => void }) {
+/** Land for another campus, in a new city: small, medium or large (`spot`: the plot of land picked on the map). */
+export function BuyCampusWindow({ game, update, onClose, onBought, spot }: Props & { onClose: () => void; onBought: (id: number) => void; spot?: number }) {
   const city = CAMPUS_CITIES[game.campuses.length];
   const nextId = game.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
   return (
@@ -190,7 +181,7 @@ function BuyCampusWindow({ game, update, onClose, onBought }: Props & { onClose:
           <button id="campus-buy-close" className="link-btn" onClick={onClose}>Close</button>
         </header>
         <p className="muted small">
-          Once every plot of your first campus is yours, you can buy land somewhere else. You own every plot of a new campus at once. Build anything there except a second
+          Once every plot of your newest campus has something on it, you can buy land somewhere else. You own every plot of a new campus at once. Build anything there except a second
           headquarters; talent still sits at headquarters.
         </p>
         <ul className="build-options">
@@ -199,7 +190,7 @@ function BuyCampusWindow({ game, update, onClose, onBought }: Props & { onClose:
             const why = whyNotBuyCampus(game, size);
             return (
               <li key={size}>
-                <button id={`buy-campus-${size}`} className="build-option" disabled={!!why} title={why ?? undefined} onClick={() => (update((g) => buyCampus(g, size)), onBought(nextId))}>
+                <button id={`buy-campus-${size}`} className="build-option" disabled={!!why} title={why ?? undefined} onClick={() => (update((g) => buyCampus(g, size, spot)), onBought(nextId))}>
                   <span>{def.name}</span>
                   <span className="muted small">{def.cols * def.rows} plots · {money(def.cost)}</span>
                 </button>

@@ -135,6 +135,7 @@ export interface CampusSite {
   id: number; // 1 and up; your first campus is 0
   size: CampusSize;
   city: string;
+  spot?: number; // which plot of land on the map it stands on (picked there; none = the next free one)
 }
 
 /** Someone your recruiters found: an executive, or a regular employee of some rarity. */
@@ -1014,7 +1015,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 51;
+export const SAVE_VERSION = 52;
 
 export type AiField = Field;
 
@@ -4044,23 +4045,42 @@ export function whyNotPlot(state: GameState, campus: number, plot: number): stri
   return null;
 }
 
+/** How many plots of a campus have something on them (finished or going up), out of how many it has. */
+export function campusFilled(state: GameState, campus: number): { built: number; total: number } {
+  const total = campus === 0 ? MAX_PLOTS : campusGrid(state, campus).owned;
+  let built = 0;
+  for (let i = 0; i < total; i++) {
+    const here = plotContents(state, campus, i);
+    if (here.building || here.farm) built++;
+  }
+  return { built, total };
+}
+
+/** Your newest campus: the last one you bought, or your first. */
+export function latestCampus(state: GameState): number {
+  return state.campuses.length ? state.campuses[state.campuses.length - 1].id : 0;
+}
+
 export function whyNotBuyCampus(state: GameState, size: CampusSize): string | null {
   if (hqBuilding(state).type !== "hq") return "Move into a real headquarters first.";
   if (state.land < MAX_PLOTS) return `Fill out your first campus first: you own ${state.land} of its ${MAX_PLOTS} plots.`;
+  const last = latestCampus(state);
+  const { built, total } = campusFilled(state, last);
+  if (built < total) return `Build on every plot of ${last === 0 ? "your first campus" : `your ${state.campuses.find((c) => c.id === last)!.city.split(",")[0]} campus`} first: ${built} of ${total} have something on them.`;
   if (state.campuses.length >= CAMPUS_CITIES.length) return "You have a campus in every city worth having one.";
   if (state.cash < CAMPUS_SIZES[size].cost) return "Not enough cash.";
   return null;
 }
 
-/** Buy land for another campus somewhere else. You can't build a second headquarters there. */
-export function buyCampus(state: GameState, size: CampusSize): GameState {
+/** Buy land for another campus somewhere else (`spot`: the plot of land picked on the map). You can't build a second headquarters there. */
+export function buyCampus(state: GameState, size: CampusSize, spot?: number): GameState {
   if (whyNotBuyCampus(state, size)) return state;
   const id = state.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
   const city = CAMPUS_CITIES[state.campuses.length];
   return {
     ...state,
     cash: state.cash - CAMPUS_SIZES[size].cost,
-    campuses: [...state.campuses, { id, size, city }],
+    campuses: [...state.campuses, spot === undefined ? { id, size, city } : { id, size, city, spot }],
     news: addNews(state, `${state.companyName} bought a ${CAMPUS_SIZES[size].name.toLowerCase()} in ${city} for a new campus.`),
   };
 }

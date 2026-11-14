@@ -1,23 +1,15 @@
 import type React from "react";
-import { BUILDINGS } from "../../content/buildings";
 import type { Rival } from "../../content/rivals";
 import { ascendDate, iqText, IVAN_LAB, ivanChance, poach, poachChance, poachCost, rivalModel, whyNotPoach, type GameState } from "../../engine/game";
 import { longDate, money } from "../format";
-import type { ArtType } from "../components/BuildingArt";
-import { Campus, type PlotState } from "../components/Campus";
-
-const EXTRA_NAMES: Record<string, string> = { datacenter: "Data Center", office: "Offices" };
+import { Campus } from "../components/Campus";
+import { hashText } from "../components/campusArt";
+import { rivalPlots } from "../campusPlots";
 
 export function RivalView({ rival, game, update, onBack }: { rival: Rival; game: GameState; update: (fn: (g: GameState) => GameState) => void; onBack: () => void }) {
   const why = whyNotPoach(game, rival.id);
-  const types: ArtType[] = rival.campus.flatMap((c) => Array.from({ length: c.count }, () => c.type));
-  const cols = types.length > 16 ? 6 : 4;
-  const rows = Math.ceil(types.length / cols);
-  const plots: PlotState[] = Array.from({ length: cols * rows }, (_, i) => {
-    const type = types[i];
-    if (!type) return { kind: "locked" };
-    return { kind: "building", type, label: type in BUILDINGS ? BUILDINGS[type as keyof typeof BUILDINGS].name : EXTRA_NAMES[type], progress: 1 };
-  });
+  const { cols, rows, plots } = rivalPlots(rival);
+  const buildings = plots.filter((p) => p.kind === "building").length;
   const model = rivalModel(game, rival);
   return (
     <div className="rival">
@@ -26,7 +18,7 @@ export function RivalView({ rival, game, update, onBack }: { rival: Rival; game:
           ← World map
         </button>
         <p className="eyebrow">
-          {rival.hq.city} · {rival.parent ? `Owned by ${rival.parent}` : "Independent"} · {types.length} buildings
+          {rival.hq.city} · {rival.parent ? `Owned by ${rival.parent}` : "Independent"} · {buildings} buildings
         </p>
         <h2>{rival.name}</h2>
         <p className="rival-tag">{rival.tagline}</p>
@@ -67,7 +59,7 @@ export function RivalView({ rival, game, update, onBack }: { rival: Rival; game:
         </div>
       </header>
       <div className="campus-frame">
-        <Campus cols={cols} rows={rows} plots={plots} label={`${rival.name} campus`} />
+        <Campus cols={cols} rows={rows} plots={plots} label={`${rival.name} campus`} seed={hashText(rival.id)} accent={rival.color} />
       </div>
     </div>
   );

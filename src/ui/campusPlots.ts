@@ -1,0 +1,58 @@
+// What stands on each plot of a lab's campus, for drawing it (the Campus view and the map).
+import { BUILDINGS, isHq } from "../content/buildings";
+import { FARM_BY_KIND } from "../content/farms";
+import type { Rival } from "../content/rivals";
+import { campusGrid, chipCount, facility, hqBuilding, landPrice, plotContents, type GameState } from "../engine/game";
+import type { ArtType } from "./components/BuildingArt";
+import type { PlotState } from "./components/CampusScene";
+import { money } from "./format";
+
+export function campusPlots(game: GameState, campus: number): { cols: number; rows: number; plots: PlotState[] } {
+  const grid = campusGrid(game, campus);
+  const plots: PlotState[] = Array.from({ length: grid.cols * grid.rows }, (_, i) => {
+    const { building: b, farm: f } = plotContents(game, campus, i);
+    if (b) {
+      const def = BUILDINGS[b.type];
+      const name = isHq(b.type) ? game.companyName : facility(game, b.id)?.name ?? def.name;
+      return { kind: "building", type: b.type, label: b.upgradeDays > 0 ? `${name} (upgrading)` : name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1 };
+    }
+    if (f) {
+      const def = FARM_BY_KIND[f.kind];
+      return { kind: "building", type: "server_farm", label: f.upgrade ? `${def.name} (upgrading)` : def.name, progress: f.daysLeft > 0 ? Math.max(0, 1 - f.daysLeft / def.days) : 1 };
+    }
+    if (i < grid.owned) return { kind: "empty" };
+    if (campus === 0 && i === game.land) return { kind: "forsale", price: money(landPrice(game)) };
+    return { kind: "locked" };
+  });
+  return { cols: grid.cols, rows: grid.rows, plots };
+}
+
+const EXTRA_NAMES: Record<string, string> = { datacenter: "Data Center", office: "Offices" };
+
+/** A scripted rival's campus, from the buildings it's known for. */
+export function rivalPlots(rival: Rival): { cols: number; rows: number; plots: PlotState[] } {
+  const types: ArtType[] = rival.campus.flatMap((c) => Array.from({ length: c.count }, () => c.type));
+  const cols = types.length > 16 ? 6 : 4;
+  const rows = Math.max(2, Math.ceil(types.length / cols));
+  const plots: PlotState[] = Array.from({ length: cols * rows }, (_, i) => {
+    const type = types[i];
+    if (!type) return { kind: "locked" };
+    return { kind: "building", type, label: type in BUILDINGS ? BUILDINGS[type as keyof typeof BUILDINGS].name : EXTRA_NAMES[type], progress: 1 };
+  });
+  return { cols, rows, plots };
+}
+
+/** How many GPUs a lab has (a rise sends a delivery truck) and where the trucks unload. */
+export function gpuDelivery(game: GameState): { count: number; campus: number; plot: number } {
+  const farm = game.farms.find((f) => f.campus !== null && f.plot !== null);
+  if (farm) return { count: chipCount(game), campus: farm.campus!, plot: farm.plot! };
+  return { count: chipCount(game), campus: 0, plot: Math.max(0, hqBuilding(game).plot ?? 0) };
+}
+
+/** A number from a lab's name and start, so its town looks the same every visit. */
+export function labSeed(game: GameState): number {
+  let h = 2166136261;
+  const text = `${game.startId}|${game.founderName}|${game.hq.city}`;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+}

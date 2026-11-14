@@ -14,13 +14,14 @@ import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
 import { dismissPopup, logMoves, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
-import { WorldMap, type Marker } from "../components/WorldMap";
+import { LandMap } from "../components/LandMap";
+import { mapSites } from "../mapSites";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
 import { DebugMenu } from "../components/DebugMenu";
 import { TwiddlePhone } from "../components/Twiddle";
 import { fill, longDate, money } from "../format";
-import { HqView } from "./HqView";
+import { BuyCampusWindow, HqView } from "./HqView";
 import { RivalView } from "./RivalView";
 import { ResearchView } from "./ResearchView";
 import { OperationsView } from "./OperationsView";
@@ -32,7 +33,7 @@ import { GOVERNMENTS } from "../../content/governments";
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq" } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
+type View = { kind: "map" } | { kind: "hq"; campus?: number } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
 
 interface Props {
   start: StartCondition;
@@ -58,6 +59,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const setGame = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && !watching ? updateLab(w, viewLab, fn) : w)) : setSolo(fn));
   const setMe = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && human ? updateLab(w, human.id, fn) : w)) : setSolo(fn));
   const [view, setView] = useState<View>({ kind: "map" });
+  const [buySpot, setBuySpot] = useState<number | null>(null); // a plot of land picked on the map
   const [speed, setSpeed] = useState(1); // 1–5
   const [paused, setPaused] = useState(true);
   const [briefingOpen, setBriefingOpen] = useState(!resumed && (!world || !!human));
@@ -206,28 +208,13 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const objective = currentObjective(game);
   const best = bestModel(game);
   const vars = { founder: game.founderName, company: game.companyName };
-  const markers: Marker[] = [
-    ...game.farms
-      .filter((f) => f.site !== null)
-      .map((f): Marker => {
-        const site = FARM_SITES[f.site!];
-        return { id: `farm-${f.id}`, lon: site.lon, lat: site.lat, label: `${game.companyName} ${FARM_BY_KIND[f.kind].name.toLowerCase()} · ${site.city}${f.daysLeft ? " (being set up)" : ""}`, kind: "farm" };
-      }),
-    { id: "gsm", lon: GSM.hq.lon, lat: GSM.hq.lat, label: "GSM", kind: "place", color: "#7bd389", onClick: () => setView({ kind: "place", id: "gsm" }) },
-    ...GOVERNMENTS.map(
-      (g): Marker => ({ id: g.id, lon: g.seat.lon, lat: g.seat.lat, label: g.id === "us" ? "The Pentagon" : "Zhongnanhai", kind: "place", color: "#b0b8c4", onClick: () => setView({ kind: "place", id: g.id }) }),
-    ),
-    ...(world
-      ? world.labs.map(
-          (l): Marker => ({ id: `lab-${l.id}`, lon: l.state.hq.lon, lat: l.state.hq.lat, label: l.name, kind: l.id === viewLab ? "player" : "rival", color: l.color, onClick: () => (l.id === viewLab ? setView({ kind: "hq" }) : setViewLab(l.id)) }),
-        )
-      : [{ id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) } as Marker]),
-    ...visibleRivals(game).map(
-      (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),
-    ),
-    // drawn last so its dot sits on top of the Bay Area labs' (Santa Clara is right next to them)
-    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: ENVY.name, kind: "place", color: "#7bd389", labelBelow: true, onClick: () => setView({ kind: "place", id: "envy" }) },
-  ];
+  const land = mapSites(game, world, viewLab, watching, {
+    openCampus: (campus) => setView({ kind: "hq", campus }),
+    openRival: (id) => setView({ kind: "rival", id }),
+    openLab: (id) => setViewLab(id),
+    openPlace: (id) => setView({ kind: "place", id }),
+    buyAt: (spot) => setBuySpot(spot),
+  });
   const rival = view.kind === "rival" ? RIVAL_BY_ID[view.id] : null;
 
   return (
@@ -276,8 +263,9 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       )}
       <div className="view">
         {watching && viewed && <div className="watch-banner">Watching {viewed.name} ({viewed.seat} AI). You can look around but not change anything{human ? "; click your lab above to go back" : ""}.</div>}
-        {view.kind === "map" && <WorldMap markers={markers} />}
-        {view.kind === "hq" && <HqView game={game} update={act} />}
+        {view.kind === "map" && <LandMap seed={land.seed} slots={land.slots} sites={land.sites} focus={land.focus} />}
+        {buySpot !== null && <BuyCampusWindow game={game} update={act} spot={buySpot} onClose={() => setBuySpot(null)} onBought={(id) => (setBuySpot(null), setView({ kind: "hq", campus: id }))} />}
+        {view.kind === "hq" && <HqView game={game} update={act} startCampus={view.campus ?? 0} />}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
         {view.kind === "ops" && <OperationsView game={game} update={act} onOpenModels={() => setModelsOpen(true)} />}
         {view.kind === "place" && <PlaceView id={view.id} game={game} onBack={() => setView({ kind: "map" })} />}

@@ -482,24 +482,42 @@ kbd {
 
 /* Isometric campus */
 .campus-frame {
-  background: radial-gradient(ellipse at 50% 40%, #1c3a2a 0%, #0f1d17 75%); border: 1px solid var(--edge);
+  background: #eadcbd; border: 1px solid var(--edge);
   padding: 8px; animation: scene-in 0.35s ease-out;
 }
 @keyframes scene-in { from { opacity: 0; transform: scale(0.97); } }
 .campus-svg { display: block; width: 100%; height: auto; max-height: 72vh; }
-.cplot-ground { fill: #2c5236; }
-.cplot-locked .cplot-ground { fill: #284a31; }
-.cplot-forsale .cplot-ground { fill: #315a3c; }
-.cplot-empty .cplot-ground { fill: #3a6847; }
+.cplot-ground { fill: #e2d1ac; stroke: #d3bf95; stroke-width: 0.8; }
+.cplot-locked .cplot-ground { fill: #e6d8b6; stroke-dasharray: 2 4; }
+.cplot-forsale .cplot-ground { fill: #eedfb4; }
+.cplot-dash { fill: none; stroke: #7d6846; stroke-width: 1.8; stroke-dasharray: 7 6; }
 .cplot.is-clickable { cursor: pointer; outline: none; }
-.cplot.is-clickable:hover .cplot-ground, .cplot.is-clickable:focus-visible .cplot-ground { fill: #457a54; }
-.cplot-plus ellipse { fill: rgba(255, 255, 255, 0.12); stroke: rgba(255, 255, 255, 0.5); stroke-dasharray: 3 3; }
-.cplot-plus path { stroke: #fff; stroke-width: 2; }
-.cplot-sel { animation: sel-pulse 1.4s ease-in-out infinite; }
+.cplot.is-clickable:hover .cplot-ground, .cplot.is-clickable:focus-visible .cplot-ground { fill: #f3e7c3; }
+.cplot-art.is-clickable:hover { filter: brightness(1.06); }
+.cplot-plus path { stroke: #7d6846; stroke-width: 2.4; stroke-linecap: round; }
+.cplot-sel { fill: none; stroke: #c4572f; stroke-width: 3; animation: sel-pulse 1.4s ease-in-out infinite; }
 @keyframes sel-pulse { 50% { stroke-opacity: 0.45; } }
-.csign { font: 700 11px var(--f-display); letter-spacing: 0.1em; fill: #16130c; }
-.cprice { font: 600 11px var(--f-mono); fill: #e8d9b5; }
-.clabel { font: 600 11px var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; fill: rgba(240, 240, 225, 0.85); paint-order: stroke; stroke: rgba(0, 0, 0, 0.55); stroke-width: 3px; pointer-events: none; }
+.csign { font: 700 11px var(--f-display); letter-spacing: 0.1em; fill: #4a3a1c; }
+.cprice { font: 600 11px var(--f-mono); fill: #6b5530; }
+.clabel { font: 600 11px var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; fill: #3d3324; paint-order: stroke; stroke: rgba(250, 244, 228, 0.9); stroke-width: 3px; pointer-events: none; }
+.truck-text { font: 700 6px var(--f-display); letter-spacing: 0.08em; fill: #6d737c; pointer-events: none; }
+.flag { animation: flag 2.4s ease-in-out infinite alternate; transform-origin: 0 -35px; }
+@keyframes flag { to { transform: skewY(6deg); } }
+
+/* The map: every lab's campus on one stretch of country */
+.land-wrap { background: #dccfae; }
+.land-site.is-clickable, .land-tag.is-clickable { cursor: pointer; outline: none; }
+.land-site.is-clickable:hover .cplot-ground { fill: #f3e7c3; }
+.land-tag { transform: scale(var(--ik, 1)); }
+.land-tag rect { fill: rgba(253, 249, 238, 0.94); stroke: var(--tag, #8a7a5c); stroke-width: 1.4; }
+.land-tag-pin { fill: var(--tag, #8a7a5c); }
+.land-tag-dot { fill: var(--tag, #8a7a5c); }
+.land-tag-name { font: 700 13px var(--f-display); letter-spacing: 0.05em; text-transform: uppercase; fill: #2b2418; }
+.land-tag-sub { font: 500 11px var(--f-body, var(--f-display)); fill: #6b5f49; }
+.land-tag-player rect { stroke-width: 2.4; }
+.land-tag-sale rect { stroke-dasharray: 4 3; }
+.land-tag.is-clickable:hover rect, .land-tag.is-clickable:focus-visible rect { fill: #fff; stroke-width: 2.6; }
+.land-wrap .map-hint { color: #6b5f49; }
 .steam { animation: steam 3s ease-in-out infinite; }
 .steam.s2 { animation-delay: -1.5s; }
 @keyframes steam { 50% { transform: translateY(-6px); opacity: 0.4; } }
