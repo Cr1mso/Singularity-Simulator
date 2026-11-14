@@ -1,18 +1,20 @@
-// The world map, with every lab's campus at its own random spot on land (`globePlaces.ts`). From
-// far out each lab is a dot with its name; zoom in on one (or click its dot) and the dot opens up
-// into its campus, drawn like the Campus view: people walking its streets and trucks bringing GPUs.
-// Plots of land for sale sit around the world too. Drag to pan, scroll or pinch to zoom.
+// The world map, drawn like a paper road map: sand-coloured land, pale sea, dashed borders, the US
+// states with their names, towns and the interstates between them. Every lab has its own campus in
+// its own US state (`globePlaces.ts`), drawn right on the map as a little isometric town with its
+// name on a pill underneath. Click a campus to fly in; up close it's the full Campus drawing, people
+// walking and GPU trucks driving in. Labs off screen get a pill at the top right that flies you there.
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { geoGraticule10, geoNaturalEarth1, geoPath } from "d3-geo";
+import { geoDistance, geoNaturalEarth1, geoPath } from "d3-geo";
 import { select } from "d3-selection";
 import "d3-transition";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
-import { loadCountries, type Countries } from "../mapData";
+import { loadCountries, loadNation, loadStates, type Countries } from "../mapData";
 import { useSettings } from "../settings";
 import { placeSlots, type SlotReq } from "../globePlaces";
+import { US_CITIES, US_HIGHWAYS } from "../../content/usMap";
 import { CampusScene, RING, sceneGeometry, type PlotState } from "./CampusScene";
-import { LAND, p, quad } from "./campusArt";
+import { p } from "./campusArt";
 
 export interface MapSite {
   slot: string;
@@ -36,21 +38,31 @@ interface Props {
   focus: string; // the slot to start on (your lab)
 }
 
-const COUNTRY_COLORS = ["#e9c46a", "#f4a261", "#8ab17d", "#e76f51", "#c39bd3", "#7fb3d5", "#f7dc6f", "#a3d9a5", "#f0b7a4", "#b8c480"];
-function nameHash(name: string): number {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return h;
-}
-
-const SCALE = 0.0022; // a campus's drawing units per map unit: a 4x3 campus is about 2.5 map units across
-const MAX_K = 700;
-const CLOSE_PX = 70; // a campus opens up once it would be this wide on screen
+const CAMPUS_SHARE = 0.011; // a 4x3 campus is this share of the globe's width
 const NATIVE_W = 1150; // a 4x3 campus, roughly, in its own units
-const STUB = 5; // the road out, on the map
+const MAX_K = 160;
+const STUB = 3; // the campus's road out, before it joins the map's roads
+const CLOSE_PX = 300; // a campus this wide on screen opens when clicked; smaller, you fly in first
+const OCEANS: { name: string; at: [number, number] }[] = [
+  { name: "Pacific Ocean", at: [-131, 33] },
+  { name: "Atlantic Ocean", at: [-64, 33] },
+  { name: "Gulf of Mexico", at: [-90, 25.6] },
+];
+const NEIGHBOURS: { name: string; at: [number, number] }[] = [
+  { name: "Canada", at: [-100, 52.5] },
+  { name: "Mexico", at: [-103, 25] },
+];
+const USA = "840";
+const MILES = 3958.8;
 
 /** Where the map was when you last left it. */
 let lastView: { focus: string; t: ZoomTransform } | null = null;
+
+/** How far below a campus's centre its name pill goes, in the campus's own units. */
+function pillDrop(cols: number, rows: number): number {
+  const { GW, GH } = sceneGeometry(cols, rows);
+  return p(GW + RING, GH + RING)[1] - p(GW / 2, GH / 2)[1] + 8;
+}
 
 export function GlobeMap({ seed, slots, sites, focus }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -59,12 +71,16 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [size, setSize] = useState({ w: 1200, h: 700 });
   const [countries, setCountries] = useState<Countries | null>(null);
+  const [states, setStates] = useState<Countries | null>(null);
+  const [usa, setUsa] = useState<Countries | null>(null);
   const [view, setView] = useState<ZoomTransform>(() => (lastView?.focus === focus ? lastView.t : zoomIdentity));
   const [hovered, setHovered] = useState<string | null>(null);
   const showNames = useSettings().visual.countryNamesOnHover;
 
   useEffect(() => {
     loadCountries().then(setCountries);
+    loadStates().then(setStates);
+    loadNation().then(setUsa);
   }, []);
 
   useEffect(() => {
@@ -92,35 +108,48 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
   }, [size]);
   const path = useMemo(() => geoPath(projection), [projection]);
   const bounds = useMemo(() => path.bounds({ type: "Sphere" }), [path]);
-  // campuses keep their size relative to the land whatever the window
-  const unit = projection.scale() / 160;
+  const campusW = (bounds[1][0] - bounds[0][0]) * CAMPUS_SHARE; // map units
+  const scale = campusW / NATIVE_W;
 
   const slotKey = slots.map((s) => s.id).join("|");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const spots = useMemo(() => (countries ? placeSlots(seed, slots, countries) : null), [seed, slotKey, countries]);
+  const spots = useMemo(() => (states ? placeSlots(seed, slots, states) : null), [seed, slotKey, states]);
   const at = (slot: string): [number, number] | null => {
-    const ll = spots?.get(slot);
+    const ll = spots?.get(slot)?.at;
     return ll ? (projection(ll) as [number, number] | null) : null;
   };
 
-  const focusOn = (slot: string, animate: boolean) => {
-    const pt = at(slot);
+  // the paper map: states, roads and towns (everything that doesn't move)
+  const base = useMemo(() => {
+    const cities = US_CITIES.map((c) => ({ ...c, xy: projection([c.lon, c.lat]) as [number, number] }));
+    const byName = new Map(cities.map((c) => [c.name, c]));
+    const roads = US_HIGHWAYS.flatMap(([a, b]) => {
+      const A = byName.get(a), B = byName.get(b);
+      return A && B ? [[A.xy, B.xy] as [[number, number], [number, number]]] : [];
+    });
+    const stateShapes = (states?.features ?? []).map((f) => {
+      const [[x0, y0], [x1, y1]] = path.bounds(f);
+      return { f, d: path(f) ?? "", c: path.centroid(f), w: Math.min(x1 - x0, (y1 - y0) * 1.6) };
+    });
+    return { cities, roads, stateShapes };
+  }, [projection, path, states]);
+
+  const flyTo = (pt: [number, number], k: number) => {
     const svg = svgRef.current;
-    if (!pt || !svg || !zoomRef.current) return;
-    const k = Math.max(CLOSE_PX * 1.6, size.w * 0.55) / (NATIVE_W * SCALE * unit);
-    const t = zoomIdentity.translate(size.w / 2 - pt[0] * k, size.h / 2 - pt[1] * k).scale(k);
-    const sel = select(svg);
+    if (!svg || !zoomRef.current) return;
+    const kk = Math.min(MAX_K, k);
+    const t = zoomIdentity.translate(size.w / 2 - pt[0] * kk, size.h / 2 - pt[1] * kk).scale(kk);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    if (animate) (sel as any).transition().duration(900).call(zoomRef.current.transform, t);
-    else sel.call(zoomRef.current.transform, t);
+    (select(svg) as any).transition().duration(900).call(zoomRef.current.transform, t);
   };
 
   useEffect(() => {
     const svg = select(svgRef.current!);
+    const ready = !!spots;
     const apply = (t: ZoomTransform) => {
       worldRef.current?.setAttribute("transform", t.toString());
       svgRef.current?.style.setProperty("--ik", String(1 / t.k));
-      lastView = { focus, t };
+      if (ready) lastView = { focus, t };
     };
     let timer = 0;
     const z = zoom<SVGSVGElement, unknown>()
@@ -133,16 +162,17 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
       .on("zoom", (e) => {
         apply(e.transform);
         window.clearTimeout(timer);
-        timer = window.setTimeout(() => setView(e.transform), 90);
+        timer = window.setTimeout(() => setView(e.transform), 80);
       });
     zoomRef.current = z;
     svg.call(z);
     const kept = lastView?.focus === focus ? lastView.t : null;
     if (kept) svg.call(z.transform, kept);
     else {
+      // start on your own campus, with a few states around it
       const pt = at(focus);
-      const k = size.w < 700 ? 2.2 : 3.2;
-      svg.call(z.transform, pt ? zoomIdentity.translate(size.w / 2 - pt[0] * k, size.h / 2 - pt[1] * k).scale(k) : zoomIdentity);
+      const k = Math.min(MAX_K, (size.w < 700 ? 150 : 210) / campusW);
+      svg.call(z.transform, pt ? zoomIdentity.translate(size.w * 0.4 - pt[0] * k, size.h * 0.42 - pt[1] * k).scale(k) : zoomIdentity);
     }
     return () => {
       window.clearTimeout(timer);
@@ -153,119 +183,224 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
   }, [projection, !!spots]);
 
   const k = view.k;
-  const campusPx = NATIVE_W * SCALE * unit * k; // how wide a campus is on screen now
-  const close = campusPx >= CLOSE_PX;
+  const campusPx = campusW * k;
+  const toScreen = (x: number, y: number): [number, number] => [x * k + view.x, y * k + view.y];
   const onScreen = (x: number, y: number, pad: number) => {
-    const sx = x * k + view.x, sy = y * k + view.y;
+    const [sx, sy] = toScreen(x, y);
     return sx > -pad && sx < size.w + pad && sy > -pad && sy < size.h + pad;
   };
 
   const placed = sites
     .map((s) => ({ s, pt: at(s.slot) }))
     .filter((x): x is { s: MapSite; pt: [number, number] } => !!x.pt)
+    .filter((x) => x.s.kind !== "sale" || campusPx > 40)
     .sort((a, b) => a.pt[1] - b.pt[1]);
 
+  // labs you can't see right now: pills at the top right that fly you to them
+  const centre = projection.invert?.([(size.w / 2 - view.x) / k, (size.h / 2 - view.y) / k]) ?? null;
+  const away = placed
+    .filter(({ s, pt }) => (s.kind === "rival" || s.kind === "player") && !onScreen(pt[0], pt[1], -30))
+    .map(({ s, pt }) => {
+      const ll = spots?.get(s.slot);
+      const miles = centre && ll ? geoDistance(centre, ll.at) * MILES : 0;
+      const [sx, sy] = toScreen(pt[0], pt[1]);
+      const angle = (Math.atan2(sy - size.h / 2, sx - size.w / 2) * 180) / Math.PI + 90;
+      return { s, pt, miles, angle, state: ll?.state };
+    })
+    .sort((a, b) => (a.s.kind === "player" ? -1 : b.s.kind === "player" ? 1 : a.miles - b.miles))
+    .slice(0, 4);
+
+  // the road from a campus to the nearest town
+  const roadOut = (s: MapSite, pt: [number, number]): [number, number][] | null => {
+    const { GW, GH, ay } = sceneGeometry(s.cols, s.rows);
+    const [cx, cy] = p(GW / 2, GH / 2);
+    const [ex, ey] = p(GW + RING + STUB, ay + 0.5);
+    const end: [number, number] = [pt[0] + (ex - cx) * scale, pt[1] + (ey - cy) * scale];
+    let best: [number, number] | null = null;
+    let d = Infinity;
+    for (const c of base.cities) {
+      const dd = Math.hypot(c.xy[0] - end[0], c.xy[1] - end[1]);
+      if (dd < d) (d = dd), (best = c.xy);
+    }
+    return best && d < campusW * 14 ? [end, best] : null;
+  };
+
   return (
-    <div className="map-wrap globe-wrap" ref={wrapRef}>
+    <div className="map-wrap paper-map" ref={wrapRef}>
       <svg ref={svgRef} className="map" width={size.w} height={size.h} role="img" aria-label="World map">
         <g ref={worldRef} transform={view.toString()}>
-          <path className="map-sphere" d={path({ type: "Sphere" }) ?? undefined} />
-          <path className="map-graticule" d={path(geoGraticule10()) ?? undefined} strokeWidth={0.5} vectorEffect="non-scaling-stroke" />
-          {countries?.features.map((f, i) => (
+          <path className="pm-sea" d={path({ type: "Sphere" }) ?? undefined} />
+          {countries?.features
+            .filter((f) => String(f.id) !== USA)
+            .map((f, i) => (
+              <path
+                key={f.id ?? i}
+                className={`pm-land ${hovered === f.properties.name ? "is-hover" : ""}`}
+                d={path(f) ?? undefined}
+                vectorEffect="non-scaling-stroke"
+                onPointerEnter={() => setHovered(f.properties.name)}
+                onPointerLeave={() => setHovered((h) => (h === f.properties.name ? null : h))}
+              />
+            ))}
+          {base.stateShapes.map(({ f, d }, i) => (
             <path
-              key={f.id ?? i}
-              className={`map-country ${hovered === f.properties.name ? "is-hover" : ""}`}
-              style={{ "--c": COUNTRY_COLORS[(nameHash(f.properties.name ?? "") + i) % COUNTRY_COLORS.length] } as React.CSSProperties}
-              d={path(f) ?? undefined}
-              strokeWidth={0.6}
+              key={`s${i}`}
+              className={`pm-state ${hovered === f.properties.name ? "is-hover" : ""}`}
+              d={d}
               vectorEffect="non-scaling-stroke"
               onPointerEnter={() => setHovered(f.properties.name)}
               onPointerLeave={() => setHovered((h) => (h === f.properties.name ? null : h))}
             />
           ))}
+          {usa?.features.map((f, i) => (
+            <path key={`us${i}`} className="pm-coast" d={path(f) ?? undefined} vectorEffect="non-scaling-stroke" />
+          ))}
+          {k > 2.2 && (
+            <g className="pm-roads">
+              {base.roads.map(([a, b], i) => (
+                <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} vectorEffect="non-scaling-stroke" />
+              ))}
+              {placed.map(({ s, pt }) => {
+                if (s.kind === "place" || s.kind === "sale") return null;
+                const r = roadOut(s, pt);
+                return r ? <line key={`r-${s.slot}`} x1={r[0][0]} y1={r[0][1]} x2={r[1][0]} y2={r[1][1]} vectorEffect="non-scaling-stroke" /> : null;
+              })}
+            </g>
+          )}
 
-          {/* campuses, drawn only up close and on screen */}
-          {close &&
-            placed.map(({ s, pt }) => {
-              const pad = campusPx * 1.2;
-              if (!onScreen(pt[0], pt[1], pad)) return null;
-              const { GW, GH } = sceneGeometry(s.cols, s.rows);
-              const [cx, cy] = p(GW / 2, GH / 2);
-              const e = RING + 1.4;
+          {/* names of states, seas and neighbours, the same size at any zoom */}
+          {base.stateShapes.map(({ f, c, w }, i) =>
+            w * k > 130 && Number.isFinite(c[0]) ? (
+              <g key={`sn${i}`} transform={`translate(${c[0]} ${c[1]})`}>
+                <text className="pm-name pm-state-name">{f.properties.name.toUpperCase()}</text>
+              </g>
+            ) : null,
+          )}
+          {k > 1.6 &&
+            [...OCEANS, ...NEIGHBOURS].map((o) => {
+              const xy = projection(o.at);
+              if (!xy) return null;
+              const sea = OCEANS.includes(o);
               return (
-                <g key={s.slot} transform={`translate(${pt[0]} ${pt[1]}) scale(${SCALE * unit})`}>
-                  <g transform={`translate(${-cx} ${-cy})`} className={`land-site land-${s.kind} ${s.onClick ? "is-clickable" : ""}`} onClick={s.onClick}>
-                    <title>{s.sub ? `${s.label}: ${s.sub}` : s.label}</title>
-                    <polygon points={quad(-e, -e, GW + e + STUB, GH + e)} className="globe-pad" />
-                    <polygon points={quad(-e + 0.5, -e + 0.5, GW + e + STUB - 0.5, GH + e - 0.5)} fill={LAND.sand} />
-                    <CampusScene
-                      cols={s.cols}
-                      rows={s.rows}
-                      plots={s.plots}
-                      seed={s.seed}
-                      stub={STUB}
-                      accent={s.color}
-                      animate={campusPx > 160}
-                      gpuCount={s.gpuCount}
-                      dropPlot={s.dropPlot ?? null}
-                    />
+                <g key={o.name} transform={`translate(${xy[0]} ${xy[1]})`}>
+                  <text className={`pm-name ${sea ? "pm-sea-name" : "pm-country-name"}`}>{o.name.toUpperCase()}</text>
+                </g>
+              );
+            })}
+          {k > 3 &&
+            OCEANS.flatMap((o) =>
+              [-1, 1].map((side) => {
+                const xy = projection([o.at[0] + side * 2.2, o.at[1] + (side > 0 ? -3.5 : 3)]);
+                return xy ? (
+                  <g key={`${o.name}${side}`} transform={`translate(${xy[0]} ${xy[1]})`}>
+                    <path className="pm-wave" d="M-30 0 q7.5 -5 15 0 t15 0 t15 0 t15 0" />
+                  </g>
+                ) : null;
+              }),
+            )}
+          {base.cities.map((c) =>
+            k > (c.big ? 3.4 : 7) ? (
+              <g key={c.name} transform={`translate(${c.xy[0]} ${c.xy[1]})`}>
+                <g className="pm-city">
+                  <circle r={3.6} />
+                  <text x={7} y={-3}>{c.name}</text>
+                </g>
+              </g>
+            ) : null,
+          )}
+
+          {/* the campuses */}
+          {placed.map(({ s, pt }) => {
+            if (!onScreen(pt[0], pt[1], campusPx * 1.3 + 40)) return null;
+            const small = campusPx < 18;
+            const { GW, GH } = sceneGeometry(s.cols, s.rows);
+            const [cx, cy] = p(GW / 2, GH / 2);
+            const open = () => (campusPx >= CLOSE_PX ? s.onClick?.() : flyTo(pt, (CLOSE_PX * 1.6) / campusW));
+            return (
+              <g key={s.slot} transform={`translate(${pt[0]} ${pt[1]})`}>
+                {small ? (
+                  <g transform={`scale(${1 / k})`}>
+                    <g className="pm-dot" onClick={open} role="button" aria-label={`Zoom in on ${s.label}`} style={{ "--tag": s.color } as React.CSSProperties}>
+                      <circle r={10} fill="transparent" />
+                      <rect x={-4} y={-4} width={8} height={8} transform="rotate(45)" />
+                    </g>
+                  </g>
+                ) : (
+                  <g transform={`scale(${scale})`}>
+                    <g transform={`translate(${-cx} ${-cy})`} className={`land-site land-${s.kind}`} onClick={open}>
+                      <title>{campusPx >= CLOSE_PX ? `Open ${s.label}` : `Zoom in on ${s.label}`}</title>
+                      <CampusScene
+                        cols={s.cols}
+                        rows={s.rows}
+                        plots={s.plots}
+                        seed={s.seed}
+                        stub={STUB}
+                        accent={s.color}
+                        animate={campusPx > 150}
+                        gpuCount={s.gpuCount}
+                        dropPlot={s.dropPlot ?? null}
+                      />
+                    </g>
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* name pills under each campus */}
+          {[...placed]
+            .sort((a, b) => (a.s.kind === "player" ? 1 : 0) - (b.s.kind === "player" ? 1 : 0))
+            .map(({ s, pt }) => {
+              if (!onScreen(pt[0], pt[1], 200)) return null;
+              if ((s.kind === "place" || s.kind === "sale") && campusPx < 30) return null;
+              if (campusPx < 18 && s.kind !== "player") return null; // far out, only yours is named
+              const below = campusPx < 18 ? 9 / k : pillDrop(s.cols, s.rows) * scale;
+              const sub = s.kind === "player" ? "You" : s.sub ?? "";
+              const w = s.label.length * 7.4 + (sub ? sub.length * 6.2 + 8 : 0) + 40;
+              return (
+                <g key={`pill-${s.slot}`} transform={`translate(${pt[0]} ${pt[1] + below})`}>
+                  <g
+                    className={`pm-pill pm-pill-${s.kind} ${s.onClick ? "is-clickable" : ""}`}
+                    style={{ "--tag": s.color } as React.CSSProperties}
+                    onClick={s.onClick}
+                    role={s.onClick ? "button" : undefined}
+                    tabIndex={s.onClick ? 0 : undefined}
+                    aria-label={`${s.label}${sub ? `, ${sub}` : ""}`}
+                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && s.onClick?.()}
+                  >
+                    <rect x={-w / 2} y={0} width={w} height={28} rx={14} />
+                    <circle cx={-w / 2 + 16} cy={14} r={5} className="pm-pill-dot" />
+                    <text x={-w / 2 + 29} y={18.5}>
+                      <tspan className="pm-pill-name">{s.label}</tspan>
+                      {sub && (
+                        <tspan className="pm-pill-sub" dx={8}>
+                          {sub}
+                        </tspan>
+                      )}
+                    </text>
                   </g>
                 </g>
               );
             })}
-
-          {/* dots and name tags, the same size on screen at any zoom */}
-          {[...placed].sort((a, b) => (a.s.kind === "player" ? 1 : 0) - (b.s.kind === "player" ? 1 : 0)).map(({ s, pt }) => {
-            if (s.kind === "sale" && k < 6) return null;
-            const { GW, GH } = sceneGeometry(s.cols, s.rows);
-            const cy = p(GW / 2, GH / 2)[1];
-            const top = (p(-RING, -RING)[1] - cy - 40) * SCALE * unit; // above the campus's far corner
-            const w = Math.max(s.label.length * 8.4, (s.sub ?? "").length * 6.1) + 30;
-            const h = s.sub ? 36 : 22;
-            return (
-              <g key={`m-${s.slot}`} transform={`translate(${pt[0]} ${pt[1] + (close ? top : 0)})`}>
-                <g className={`globe-marker globe-${s.kind}`} style={{ "--tag": s.color } as React.CSSProperties}>
-                  {!close && (
-                    <g
-                      className="globe-dot"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Zoom in on ${s.label}`}
-                      onClick={() => focusOn(s.slot, true)}
-                      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && focusOn(s.slot, true)}
-                    >
-                      <title>Zoom in on {s.label}</title>
-                      {s.kind === "player" && <circle className="marker-pulse" r={14} />}
-                      <circle r={14} fill="transparent" />
-                      {s.kind === "sale" ? <rect x={-4} y={-4} width={8} height={8} className="globe-dot-sale" /> : <circle r={s.kind === "player" ? 5.5 : s.kind === "place" ? 4 : 5} className="globe-dot-fill" />}
-                    </g>
-                  )}
-                  {(close || s.kind !== "sale") && (
-                    <g transform={close ? undefined : `translate(0 ${(-6 / k).toFixed(3)})`}>
-                    <g
-                      className={`land-tag land-tag-${s.kind} ${s.onClick ? "is-clickable" : ""}`}
-                      onClick={s.onClick}
-                      role={s.onClick ? "button" : undefined}
-                      tabIndex={s.onClick ? 0 : undefined}
-                      aria-label={s.label}
-                      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && s.onClick?.()}
-                    >
-                      <rect x={-w / 2} y={-h - 8} width={w} height={h} rx={3} />
-                      <circle cx={-w / 2 + 11} cy={-h - 8 + 11} r={4} className="land-tag-dot" />
-                      <text x={-w / 2 + 20} y={-h - 8 + 15} className="land-tag-name">{s.label}</text>
-                      {s.sub && <text x={-w / 2 + 20} y={-h - 8 + 30} className="land-tag-sub">{s.sub}</text>}
-                      <path d="M-5 -8 L0 0 L5 -8 Z" className="land-tag-pin" />
-                    </g>
-                    </g>
-                  )}
-                </g>
-              </g>
-            );
-          })}
         </g>
       </svg>
+      {away.length > 0 && (
+        <div className="pm-away">
+          {away.map(({ s, pt, miles, angle, state }) => (
+            <button key={s.slot} className="pm-away-pill" onClick={() => flyTo(pt, Math.max(k, 210 / campusW))} title={`Fly to ${s.label}`}>
+              <span className="pm-away-dot" style={{ background: s.color }} aria-hidden="true" />
+              <strong>{s.label}</strong>
+              {state && <span className="pm-away-muted">{state}</span>}
+              {miles > 0 && <span className="pm-away-muted">{Math.round(miles).toLocaleString("en-US")} mi</span>}
+              <span className="pm-away-arrow" style={{ transform: `rotate(${angle}deg)` }} aria-hidden="true">
+                ↑
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="map-hover mono" aria-live="polite">{showNames ? hovered ?? "" : ""}</div>
-      <div className="map-hint">Drag to pan · scroll or pinch to zoom · click a lab's dot to fly in</div>
+      <div className="map-hint pm-hint">Drag to pan · click a campus to zoom in</div>
     </div>
   );
 }

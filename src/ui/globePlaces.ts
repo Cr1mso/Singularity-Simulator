@@ -1,6 +1,7 @@
-// Where each lab's campus stands on the world map: a random spot on land, seeded per game so it
-// never moves, kept clear of every other campus. Landmarks keep their real places.
-import { geoContains, geoNaturalEarth1 } from "d3-geo";
+// Where each lab's campus stands on the world map: every lab in its own US state, at a random spot
+// inside it, seeded per game so it never moves. Landmarks keep their real places.
+import { geoBounds, geoContains } from "d3-geo";
+import { LAB_STATES_EXCLUDED } from "../content/usMap";
 import { rng } from "./components/campusArt";
 import type { Countries } from "./mapData";
 
@@ -9,30 +10,36 @@ export interface SlotReq {
   fixed?: [number, number]; // lon, lat: a real place instead of a random one
 }
 
-// a fixed projection for measuring distances, so spacing doesn't depend on the window
-const REF = geoNaturalEarth1().scale(160).translate([480, 250]);
-const LAB_GAP = 34; // reference pixels between labs, so their name tags don't pile up
-const SPOT_GAP = 10; // and around plots of land for sale
+export interface Placed {
+  at: [number, number]; // lon, lat
+  state?: string;
+}
 
-export function placeSlots(seed: number, slots: SlotReq[], countries: Countries): Map<string, [number, number]> {
+export function placeSlots(seed: number, slots: SlotReq[], states: Countries): Map<string, Placed> {
   const r = rng(seed);
-  const land = countries.features.filter((f) => f.properties.name !== "Antarctica" && f.properties.name !== "Greenland");
-  const onLand = (pt: [number, number]) => land.some((f) => geoContains(f, pt));
-  const out = new Map<string, [number, number]>();
+  const pool = states.features.filter((f) => !LAB_STATES_EXCLUDED.includes(f.properties.name));
+  // shuffle the states, so each game hands them out differently
+  const order = pool.map((f) => ({ f, k: r() })).sort((a, b) => a.k - b.k).map((x) => x.f);
+  const out = new Map<string, Placed>();
   const used: [number, number][] = [];
-  for (const s of slots) if (s.fixed) (out.set(s.id, s.fixed), used.push(REF(s.fixed)!));
+  for (const s of slots) if (s.fixed) (out.set(s.id, { at: s.fixed }), used.push(s.fixed));
+  let next = 0;
   for (const s of slots) {
     if (s.fixed) continue;
-    for (let tries = 0; tries < 600; tries++) {
-      const pt: [number, number] = [-170 + r() * 340, -42 + r() * 104];
-      const xy = REF(pt)!;
-      const base = s.id.startsWith("spot:") ? SPOT_GAP : LAB_GAP;
-      const gap = tries < 300 ? base : tries < 500 ? base * 0.6 : base * 0.3;
-      if (used.some(([x, y]) => Math.hypot(x - xy[0], y - xy[1]) < gap)) continue;
-      if (!onLand(pt)) continue;
-      out.set(s.id, pt);
-      used.push(xy);
-      break;
+    // the next state whose land has room for a campus
+    for (let n = 0; n < order.length && !out.has(s.id); n++) {
+      const f = order[next++ % order.length];
+      const [[w, so], [e, no]] = geoBounds(f);
+      const inset = Math.min(0.7, (e - w) / 6, (no - so) / 6);
+      for (let tries = 0; tries < 80; tries++) {
+        const pt: [number, number] = [w + r() * (e - w), so + r() * (no - so)];
+        const inside = [[0, 0], [inset, 0], [-inset, 0], [0, inset], [0, -inset]].every(([dx, dy]) => geoContains(f, [pt[0] + dx, pt[1] + dy]));
+        if (!inside) continue;
+        if (used.some(([x, y]) => Math.hypot(x - pt[0], y - pt[1]) < 1.2)) continue;
+        out.set(s.id, { at: pt, state: f.properties.name });
+        used.push(pt);
+        break;
+      }
     }
   }
   return out;
