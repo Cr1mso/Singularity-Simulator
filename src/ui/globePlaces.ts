@@ -1,9 +1,11 @@
-// Where each lab's campus stands on the world map: every lab's main campus in California, packed side
-// by side, seeded per game so it never moves. Landmarks keep their real places.
+// Where each lab's campus stands on the world map: every lab's main campus in California, lined along the
+// coast round Silicon Valley, seeded per game so it never moves. Landmarks keep their real places.
 import { geoArea, geoBounds, geoContains } from "d3-geo";
 import { LAB_STATES_EXCLUDED } from "../content/usMap";
 import { rng } from "./components/campusArt";
 import type { Countries } from "./mapData";
+
+const VALLEY: [number, number] = [-121.95, 37.35]; // Silicon Valley, lon and lat
 
 export interface SlotReq {
   id: string;
@@ -78,7 +80,16 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
   if (homeF) {
     const [[w, so], [e, no]] = geoBounds(homeF);
     for (let y = so; y <= no; y += 0.12) for (let x = w; x <= e; x += 0.12) if (fits(homeF, [x, y], foot[0] * 0.42, foot[1] * 0.42)) homeSpots.push([x, y]);
-    homeSpots.sort((a, b) => b[1] - a[1] || a[0] - b[0]); // north to south, west to east, so they pack in rows
+    // along the coast, closest to Silicon Valley first: a spot's score is its distance from the valley
+    // plus a lot for every bit of land between it and the sea to the west
+    const inland = ([x, y]: [number, number]) => {
+      let dx = 0;
+      while (dx < 4 && geoContains(homeF, [x - foot[0] * 0.42 - dx - 0.05, y])) dx += 0.1;
+      return dx;
+    };
+    const score = (pt: [number, number]) => Math.hypot((pt[0] - VALLEY[0]) * 0.8, pt[1] - VALLEY[1]) + inland(pt) * 4;
+    const scored = homeSpots.map((pt) => ({ pt, k: score(pt) })).sort((a, b) => a.k - b.k);
+    homeSpots.splice(0, homeSpots.length, ...scored.map((x) => x.pt));
   }
   const clear = (pt: [number, number]) => used.every(([x, y]) => Math.abs(x - pt[0]) >= foot[0] * 0.86 || Math.abs(y - pt[1]) >= foot[1] * 0.86); // the tree rings may touch
   const labs = slots.filter((s) => !s.fixed && !s.state);
