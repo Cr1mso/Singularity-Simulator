@@ -511,7 +511,7 @@ kbd {
 .pm-coast { fill: none; stroke: #a9c6cf; stroke-width: 1.6; pointer-events: none; }
 .pm-land { fill: #e8dcc0; stroke: #b3c9cf; stroke-width: 1; }
 .pm-land.is-hover { fill: #efe5cd; }
-.pm-state.is-hover { filter: brightness(1.05); }
+.pm-land.is-hover, .pm-state.is-hover { filter: brightness(1.05); }
 .pm-state { fill: #e8dcc0; stroke: #b49d74; stroke-width: 1.1; stroke-dasharray: 4 3; }
 .pm-roads line { stroke: #d9c59c; stroke-width: 3; stroke-linecap: round; }
 .pm-name { transform: scale(var(--ik, 1)); text-anchor: middle; dominant-baseline: middle; pointer-events: none; font-family: var(--f-display); font-weight: 600; }

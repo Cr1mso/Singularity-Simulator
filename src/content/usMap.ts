@@ -68,7 +68,7 @@ export const US_CITIES: MapCity[] = [
 export const LAB_STATES_EXCLUDED = ["Alaska", "Hawaii", "District of Columbia", "Puerto Rico", "American Samoa", "Guam", "Commonwealth of the Northern Mariana Islands", "United States Virgin Islands"];
 
 /** What the land looks like in each state, for the map's colours and the trees around a campus. */
-export type Terrain = "desert" | "prairie" | "farmland" | "forest" | "lush";
+export type Terrain = "desert" | "prairie" | "farmland" | "forest" | "lush" | "jungle" | "tundra" | "ice";
 
 export const TERRAIN: Record<Terrain, { fill: string; pad: string; trees: "palm" | "tree" | "pine" | "few" }> = {
   desert: { fill: "#ecd6a4", pad: "#e3c48f", trees: "palm" }, // sand and scrub
@@ -76,9 +76,12 @@ export const TERRAIN: Record<Terrain, { fill: string; pad: string; trees: "palm"
   farmland: { fill: "#d5e0a8", pad: "#c5d494", trees: "tree" }, // green fields
   forest: { fill: "#bfd5a0", pad: "#adc78d", trees: "pine" }, // woods and lakes
   lush: { fill: "#c8deaa", pad: "#b7d197", trees: "palm" }, // warm and wet
+  jungle: { fill: "#a9cf92", pad: "#98c282", trees: "palm" }, // rainforest
+  tundra: { fill: "#dfe3d2", pad: "#d2d7c2", trees: "few" }, // cold and bare
+  ice: { fill: "#f3f5f4", pad: "#e8ecec", trees: "few" }, // ice sheets
 };
 
-const TERRAIN_STATES: Record<Terrain, string[]> = {
+const TERRAIN_STATES: Partial<Record<Terrain, string[]>> = {
   desert: ["California", "Nevada", "Arizona", "New Mexico", "Utah"],
   prairie: ["Texas", "Oklahoma", "Kansas", "Nebraska", "South Dakota", "North Dakota", "Montana", "Wyoming", "Colorado"],
   farmland: ["Iowa", "Illinois", "Indiana", "Ohio", "Missouri", "Kentucky", "Tennessee", "Virginia", "North Carolina", "South Carolina", "Georgia", "Alabama", "Mississippi", "Arkansas", "Maryland", "Delaware", "New Jersey", "Pennsylvania", "West Virginia", "District of Columbia"],
@@ -89,3 +92,27 @@ const TERRAIN_STATES: Record<Terrain, string[]> = {
 export const STATE_TERRAIN: Record<string, Terrain> = Object.fromEntries(
   (Object.entries(TERRAIN_STATES) as [Terrain, string[]][]).flatMap(([t, list]) => list.map((s) => [s, t])),
 );
+
+/** The land of every other country on the world map (names as in world-atlas). Anything not listed goes
+ * by how far north or south it is (`countryTerrain`). */
+const COUNTRY_TERRAIN: Record<Terrain, string[]> = {
+  desert: ["W. Sahara", "Mauritania", "Mali", "Niger", "Chad", "Sudan", "Libya", "Egypt", "Algeria", "Tunisia", "Morocco", "Saudi Arabia", "Yemen", "Oman", "United Arab Emirates", "Qatar", "Kuwait", "Iraq", "Jordan", "Syria", "Israel", "Palestine", "Iran", "Afghanistan", "Pakistan", "Turkmenistan", "Uzbekistan", "Australia", "Namibia", "Botswana", "Somalia", "Somaliland", "Djibouti", "Eritrea", "Mexico", "Chile", "Peru"],
+  prairie: ["Kazakhstan", "Mongolia", "Kyrgyzstan", "Tajikistan", "Argentina", "Uruguay", "Paraguay", "Bolivia", "South Africa", "Lesotho", "eSwatini", "Zimbabwe", "Zambia", "Kenya", "Tanzania", "Ethiopia", "S. Sudan", "Senegal", "Gambia", "Burkina Faso", "Spain", "Portugal", "Turkey", "Armenia", "Azerbaijan", "Ukraine", "India", "Nepal", "Bhutan", "Angola", "Mozambique", "Malawi", "Madagascar", "Cyprus", "N. Cyprus", "Greece", "Lebanon", "Falkland Is."],
+  farmland: ["France", "Germany", "United Kingdom", "Ireland", "Belgium", "Netherlands", "Luxembourg", "Denmark", "Poland", "Czechia", "Slovakia", "Hungary", "Austria", "Switzerland", "Italy", "Slovenia", "Croatia", "Bosnia and Herz.", "Serbia", "Montenegro", "Kosovo", "Macedonia", "Albania", "Bulgaria", "Romania", "Moldova", "Belarus", "Lithuania", "Latvia", "Georgia", "China", "North Korea", "South Korea", "Japan", "New Zealand", "Uganda", "Rwanda", "Burundi", "Nigeria", "Ghana", "Togo", "Benin", "Guinea", "Guinea-Bissau", "Sierra Leone", "Côte d'Ivoire", "Bangladesh", "Cuba", "Haiti", "Dominican Rep.", "Jamaica", "Puerto Rico", "Bahamas", "Trinidad and Tobago", "Guatemala", "El Salvador", "Honduras"],
+  forest: ["Canada", "Russia", "Norway", "Sweden", "Finland", "Estonia"],
+  lush: ["Thailand", "Vietnam", "Laos", "Cambodia", "Myanmar", "Sri Lanka", "Philippines", "Taiwan", "Nicaragua", "Costa Rica", "Panama", "Belize", "Liberia", "Cameroon", "Central African Rep.", "Fiji", "Vanuatu", "New Caledonia", "Solomon Is.", "Timor-Leste", "Ecuador"],
+  jungle: ["Brazil", "Colombia", "Venezuela", "Guyana", "Suriname", "Dem. Rep. Congo", "Congo", "Gabon", "Eq. Guinea", "Indonesia", "Malaysia", "Brunei", "Papua New Guinea"],
+  tundra: ["Iceland", "Fr. S. Antarctic Lands"],
+  ice: ["Greenland", "Antarctica"],
+};
+
+const BY_COUNTRY: Record<string, Terrain> = Object.fromEntries(
+  (Object.entries(COUNTRY_TERRAIN) as [Terrain, string[]][]).flatMap(([t, list]) => list.map((c) => [c, t])),
+);
+
+/** A country's land, from the list or, failing that, its latitude. */
+export function countryTerrain(name: string, lat: number): Terrain {
+  if (BY_COUNTRY[name]) return BY_COUNTRY[name];
+  const a = Math.abs(lat);
+  return a > 65 ? "tundra" : a > 50 ? "forest" : a > 35 ? "farmland" : a > 15 ? "prairie" : "lush";
+}

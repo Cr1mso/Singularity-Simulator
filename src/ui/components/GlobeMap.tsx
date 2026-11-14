@@ -5,14 +5,14 @@
 // walking and GPU trucks driving in. Labs off screen get a pill at the top right that flies you there.
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { geoDistance, geoNaturalEarth1, geoPath } from "d3-geo";
+import { geoCentroid, geoDistance, geoNaturalEarth1, geoPath } from "d3-geo";
 import { select } from "d3-selection";
 import "d3-transition";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { loadCountries, loadNation, loadStates, type Countries } from "../mapData";
 import { useSettings } from "../settings";
 import { placeSlots, stateCapacity, type Placed, type SlotReq } from "../globePlaces";
-import { STATE_TERRAIN, TERRAIN, US_CITIES } from "../../content/usMap";
+import { countryTerrain, STATE_TERRAIN, TERRAIN, US_CITIES } from "../../content/usMap";
 import { CampusScene, RING, sceneGeometry, type PlotState } from "./CampusScene";
 import { p } from "./campusArt";
 
@@ -85,7 +85,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
   const [usa, setUsa] = useState<Countries | null>(null);
   const [view, setView] = useState<ZoomTransform>(() => (lastView?.focus === focus ? lastView.t : zoomIdentity));
   const [hovered, setHovered] = useState<string | null>(null);
-  const { countryNamesOnHover: showNames, labLabels, labGuides } = useSettings().visual;
+  const { countryNamesOnHover: showNames, labLabels, labGuides, mapColors } = useSettings().visual;
 
   useEffect(() => {
     loadCountries().then(setCountries);
@@ -254,6 +254,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
               <path
                 key={f.id ?? i}
                 className={`pm-land ${hovered === f.properties.name ? "is-hover" : ""}`}
+                style={mapColors ? { fill: TERRAIN[countryTerrain(f.properties.name, geoCentroid(f)[1])].fill } : undefined}
                 d={path(f) ?? undefined}
                 vectorEffect="non-scaling-stroke"
                 onPointerEnter={() => setHovered(f.properties.name)}
@@ -264,7 +265,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
             <path
               key={`s${i}`}
               className={`pm-state ${hovered === f.properties.name ? "is-hover" : ""} ${onState ? "is-clickable" : ""}`}
-              style={{ fill: TERRAIN[STATE_TERRAIN[f.properties.name] ?? "farmland"].fill }}
+              style={mapColors ? { fill: TERRAIN[STATE_TERRAIN[f.properties.name] ?? "farmland"].fill } : undefined}
               d={d}
               onClick={() => clickState(f.properties.name)}
               vectorEffect="non-scaling-stroke"
