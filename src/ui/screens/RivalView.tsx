@@ -4,11 +4,11 @@ import { ascendDate, iqText, IVAN_LAB, ivanChance, poach, poachChance, poachCost
 import { longDate, money } from "../format";
 import { Campus } from "../components/Campus";
 import { hashText } from "../components/campusArt";
-import { rivalPlots } from "../campusPlots";
+import { rivalPlots, storyHqDesigns } from "../campusPlots";
 
 export function RivalView({ rival, game, update, onBack }: { rival: Rival; game: GameState; update: (fn: (g: GameState) => GameState) => void; onBack: () => void }) {
   const why = whyNotPoach(game, rival.id);
-  const { cols, rows, plots } = rivalPlots(rival);
+  const { cols, rows, plots } = rivalPlots(rival, storyHqDesigns(game)[rival.id]);
   const buildings = plots.filter((p) => p.kind === "building").length;
   const model = rivalModel(game, rival);
   return (

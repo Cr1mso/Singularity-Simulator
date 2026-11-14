@@ -1255,3 +1255,6 @@ html[data-skin="contrast"] {
 .lab-card h4 { margin: 0; display: flex; gap: 8px; align-items: center; }
 .hq-sign { font-family: var(--f-display); font-weight: 800; letter-spacing: 0.04em; pointer-events: none; }
 .map-side-buy { display: block; width: 100%; margin-top: 14px; }
+.modal.hq-browser { width: min(34rem, 100%); }
+.hq-browser-art { display: block; width: 100%; height: auto; max-height: 60vh; background: #e9e2cf; border-radius: 4px; }
+.hq-browser-nav { justify-content: space-between; align-items: center; margin-top: 12px; }

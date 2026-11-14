@@ -4,7 +4,8 @@ import { CAMPUS_SIZES } from "../content/buildings";
 import { RIVALS } from "../content/rivals";
 import type { ArenaLab, World } from "../engine/arena";
 import { campusName, iqText, rivalModel, bestModel, visibleRivals, type GameState } from "../engine/game";
-import { campusPlots, gpuDelivery, labSeed, rivalPlots } from "./campusPlots";
+import { campusPlots, gpuDelivery, labSeed, rivalPlots, storyHqDesigns } from "./campusPlots";
+import { labHqDesigns } from "./components/hqDesigns";
 import { hashText } from "./components/campusArt";
 import type { PlotState } from "./components/CampusScene";
 import type { MapSite } from "./components/GlobeMap";
@@ -80,6 +81,7 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
   const mine = world ? viewLab : "you";
   const seed = world ? hashText(world.labs.map((l) => `${l.id}:${l.name}`).join("|")) : labSeed(game);
 
+  const hqs = world ? labHqDesigns(seed, labs.map((l) => l.id)) : storyHqDesigns(game);
   const fixed: Record<string, [number, number]> = {
     envy: [ENVY.hq.lon, ENVY.hq.lat],
     gsm: [GSM.hq.lon, GSM.hq.lat],
@@ -108,7 +110,7 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
       label: l.name || "Your lab",
       sub,
       color: l.color,
-      ...campusPlots(l.state, 0),
+      ...campusPlots(l.state, 0, hqs[l.id]),
       seed: labSeed(l.state),
       onClick: click(0),
       ...plotPicking(0),
@@ -134,7 +136,7 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
 
   if (!world)
     for (const r of visibleRivals(game)) {
-      sites.push({ slot: `rival:${r.id}`, kind: "rival", label: r.name, sub: rivalModel(game, r).score > 0 ? `Best model ${iqText(rivalModel(game, r).score)}` : "Nothing released yet", color: r.color, ...rivalPlots(r), seed: hashText(r.id), onClick: () => on.openRival(r.id) });
+      sites.push({ slot: `rival:${r.id}`, kind: "rival", label: r.name, sub: rivalModel(game, r).score > 0 ? `Best model ${iqText(rivalModel(game, r).score)}` : "Nothing released yet", color: r.color, ...rivalPlots(r, hqs[r.id]), seed: hashText(r.id), onClick: () => on.openRival(r.id) });
     }
 
   for (const pl of PLACES) sites.push({ slot: `place:${pl.id}`, kind: "place", label: pl.label, sub: pl.sub, color: pl.color, cols: 2, rows: 2, plots: pl.plots, seed: hashText(pl.id), onClick: () => on.openPlace(pl.id) });

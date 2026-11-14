@@ -14,6 +14,9 @@ import {
   unlockResearch,
 } from "../../engine/debug";
 import type { GameState } from "../../engine/game";
+import { useState } from "react";
+import { storyHqDesigns } from "../campusPlots";
+import { HqDesignBrowser } from "./hqDesigns";
 
 interface Props {
   game: GameState;
@@ -25,6 +28,7 @@ interface Props {
 /** Cheats for testing the game. */
 export function DebugMenu({ game, update, onReload, onClose }: Props) {
   const year = Number(game.date.slice(0, 4));
+  const [hqs, setHqs] = useState(false);
   const groups: { title: string; actions: { id: string; label: string; run: (g: GameState) => GameState; off?: boolean }[] }[] = [
     {
       title: "Money",
@@ -108,9 +112,13 @@ export function DebugMenu({ game, update, onReload, onClose }: Props) {
           <button id="debug-reload" className="hq-btn ghost small-btn" onClick={onReload}>
             Back to the loading screen
           </button>
+          <button id="debug-hq-designs" className="hq-btn ghost small-btn" onClick={() => setHqs(true)}>
+            HQ designs
+          </button>
         </div>
         <p className="muted small">Open this with the ` key (left of 1), or Cmd+Shift+D on a Mac (Ctrl+Shift+D on Windows).</p>
       </section>
+      {hqs && <HqDesignBrowser name={game.companyName || "Your lab"} accent="#b5452f" mine={game.arena ? undefined : storyHqDesigns(game).you} onClose={() => setHqs(false)} />}
     </div>
   );
 }

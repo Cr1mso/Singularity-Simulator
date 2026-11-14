@@ -4,10 +4,11 @@
 // more GPUs, a truck drives in, stops by the plot they're for, and drives off again.
 import { memo, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { ArtType } from "./BuildingArt";
-import { BuildingArt, Flag, ForSaleSign, House, LAND, Palm, Person, quad, rng, Tree, Truck, p } from "./campusArt";
+import { BuildingArt, Flag, ForSaleSign, House, LAND, PASTEL, Palm, Person, quad, rng, Tree, Truck, p } from "./campusArt";
+import { HQ_DESIGNS } from "./hqDesigns";
 
 export type PlotState =
-  | { kind: "building"; type: ArtType; label: string; progress: number; color?: string; sign?: string } // sign: the name across a headquarters // progress < 1 = under construction
+  | { kind: "building"; type: ArtType; label: string; progress: number; color?: string; sign?: string; design?: number } // a headquarters: its name and which of `HQ_DESIGNS` it is // progress < 1 = under construction
   | { kind: "empty" } // owned, nothing built
   | { kind: "forsale"; price: string }
   | { kind: "locked" };
@@ -171,7 +172,11 @@ export const CampusScene = memo(function CampusScene(props: Props) {
           el: (
             <g className={`cplot cplot-art ${clickable ? "is-clickable" : ""}`} onClick={pick}>
               <title>{plot.label}</title>
-              <BuildingArt type={plot.type} gx={gx} gy={gy} progress={plot.progress} color={plot.color} sign={plot.sign} accent={accent} />
+              {plot.type === "hq" && plot.progress >= 1 ? (
+                HQ_DESIGNS[(plot.design ?? 0) % HQ_DESIGNS.length].draw({ gx, gy, color: plot.color ?? PASTEL.hq, accent, sign: plot.sign ?? plot.label })
+              ) : (
+                <BuildingArt type={plot.type} gx={gx} gy={gy} progress={plot.progress} color={plot.color} />
+              )}
             </g>
           ),
         });

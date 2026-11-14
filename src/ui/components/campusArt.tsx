@@ -80,7 +80,7 @@ export const PASTEL: Record<ArtType, string> = {
 export const HEIGHT: Record<ArtType, number> = {
   apartment: 46,
   storage: 22,
-  hq: 163, // podium and tower
+  hq: 150, // headquarters are drawn by hqDesigns.tsx; this is about the tallest
   power_plant: 34,
   ml_lab: 104,
   alignment_center: 58,
@@ -159,7 +159,7 @@ function FaceWindows({ x0, x1, y1, h, kind }: { x0: number; x1: number; y1: numb
 }
 
 /** A building on a 3×3 plot whose north corner is (gx, gy). `progress` below 1 draws it going up. */
-export function BuildingArt({ type, gx, gy, progress = 1, color, sign, accent }: { type: ArtType; gx: number; gy: number; progress?: number; color?: string; sign?: string; accent?: string }) {
+export function BuildingArt({ type, gx, gy, progress = 1, color }: { type: ArtType; gx: number; gy: number; progress?: number; color?: string }) {
   const c = color ?? PASTEL[type];
   const full = HEIGHT[type];
   const d = inset(type);
@@ -186,7 +186,6 @@ export function BuildingArt({ type, gx, gy, progress = 1, color, sign, accent }:
       </g>
     );
   }
-  if (type === "hq") return <HqArt gx={gx} gy={gy} color={c} sign={sign} accent={accent} />;
   const farm = type === "datacenter" || type === "server_farm";
   return (
     <g>
@@ -212,66 +211,6 @@ export function BuildingArt({ type, gx, gy, progress = 1, color, sign, accent }:
           return <rect x={ax - 4} y={ay - 6} width="8" height="7" fill={shade(c, 1.3)} stroke={shade(c, 0.75)} strokeWidth="0.6" />;
         })()
       )}
-    </g>
-  );
-}
-
-/** Headquarters: a wide stone podium with the lab's name across its front, a glass tower set back on it
- * with a lit crown, and the lab's flag on the roof. */
-function HqArt({ gx, gy, color, sign, accent = "#b5452f" }: { gx: number; gy: number; color: string; sign?: string; accent?: string }) {
-  const stone = "#f3ead9";
-  const x0 = gx + 0.15, y0 = gy + 0.15, x1 = gx + 2.85, y1 = gy + 2.85;
-  const podH = 30;
-  const tx0 = gx + 0.75, ty0 = gy + 0.55, tx1 = gx + 2.45, ty1 = gy + 2.1;
-  const towH = 118;
-  // text laid flat on the podium's front face, which runs along x at y = y1
-  const len = x1 - x0;
-  const [ox, oy] = p(x0 + len * 0.06, y1, 0);
-  const faceLen = len * 0.88 * Math.hypot(32, 16);
-  const name = (sign ?? "HQ").toUpperCase();
-  const size = Math.min(19, (faceLen / Math.max(4, name.length)) * 1.55);
-  const [fx, fy] = p(tx1 - 0.2, ty0 + 0.25, podH + towH);
-  const door = [p(x0 + len * 0.42, y1, 0), p(x0 + len * 0.58, y1, 0), p(x0 + len * 0.58, y1, 10), p(x0 + len * 0.42, y1, 10)];
-  return (
-    <g>
-      <polygon points={quad(x0 - 0.15, y0 - 0.15, x1 + 0.2, y1 + 0.2)} fill="rgba(120,95,60,0.2)" />
-      {/* the front steps */}
-      <Box x0={x0 + len * 0.3} y0={y1} x1={x0 + len * 0.7} y1={y1 + 0.18} h={3} color="#e6dcc8" />
-      <Box x0={x0} y0={y0} x1={x1} y1={y1} h={podH} color={stone} />
-      {/* columns along the front, then the name above them */}
-      {Array.from({ length: 7 }, (_, i) => {
-        const a = x0 + len * (0.08 + i * 0.14);
-        return <polygon key={i} points={pts([p(a, y1, 0), p(a + 0.07, y1, 0), p(a + 0.07, y1, 12), p(a, y1, 12)])} fill={shade(stone, 0.86)} />;
-      })}
-      <polygon points={pts(door)} fill={shade(accent, 0.8)} />
-      <polygon points={pts([p(x0, y1, podH - 1), p(x1, y1, podH - 1), p(x1, y1, podH + 1), p(x0, y1, podH + 1)])} fill={accent} />
-      <text
-        transform={`matrix(0.894 0.447 0 1 ${ox.toFixed(1)} ${(oy - 15).toFixed(1)})`}
-        className="hq-sign"
-        fontSize={size.toFixed(1)}
-        textLength={faceLen.toFixed(0)}
-        lengthAdjust="spacingAndGlyphs"
-        fill={shade(accent, 0.7)}
-      >
-        {name}
-      </text>
-      <Box x0={tx0} y0={ty0} x1={tx1} y1={ty1} h={towH} z0={podH} color={color} />
-      {/* glass bands on the tower's two faces */}
-      {Array.from({ length: 7 }, (_, i) => {
-        const z = podH + 10 + i * 14;
-        const l = tx1 - tx0, d = ty1 - ty0;
-        return (
-          <g key={i} fill="rgba(255,255,255,0.6)">
-            <polygon points={pts([p(tx0 + l * 0.08, ty1, z), p(tx1 - l * 0.08, ty1, z), p(tx1 - l * 0.08, ty1, z + 7), p(tx0 + l * 0.08, ty1, z + 7)])} />
-            <polygon points={pts([p(tx1, ty1 - d * 0.08, z), p(tx1, ty0 + d * 0.08, z), p(tx1, ty0 + d * 0.08, z + 7), p(tx1, ty1 - d * 0.08, z + 7)])} opacity="0.7" />
-          </g>
-        );
-      })}
-      {/* a lit crown in the lab's colour */}
-      <Box x0={tx0} y0={ty0} x1={tx1} y1={ty1} h={7} z0={podH + towH} color={accent} />
-      <Box x0={tx0 + 0.3} y0={ty0 + 0.25} x1={tx1 - 0.3} y1={ty1 - 0.25} h={8} z0={podH + towH + 7} color={shade(color, 0.9)} />
-      <line x1={fx} y1={fy - 15} x2={fx} y2={fy - 48} stroke="#6b5a48" strokeWidth="1.6" />
-      <path d={`M${fx} ${fy - 48} l16 4 l-16 5 z`} fill={accent} />
     </g>
   );
 }

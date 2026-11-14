@@ -1,20 +1,21 @@
 // What stands on each plot of a lab's campus, for drawing it (the Campus view and the map).
 import { BUILDINGS, isHq } from "../content/buildings";
 import { FARM_BY_KIND } from "../content/farms";
-import type { Rival } from "../content/rivals";
+import { RIVALS, type Rival } from "../content/rivals";
+import { labHqDesigns } from "./components/hqDesigns";
 import { campusGrid, chipCount, facility, hqBuilding, landPrice, plotContents, type GameState } from "../engine/game";
 import type { ArtType } from "./components/BuildingArt";
 import type { PlotState } from "./components/CampusScene";
 import { money } from "./format";
 
-export function campusPlots(game: GameState, campus: number): { cols: number; rows: number; plots: PlotState[] } {
+export function campusPlots(game: GameState, campus: number, design?: number): { cols: number; rows: number; plots: PlotState[] } {
   const grid = campusGrid(game, campus);
   const plots: PlotState[] = Array.from({ length: grid.cols * grid.rows }, (_, i) => {
     const { building: b, farm: f } = plotContents(game, campus, i);
     if (b) {
       const def = BUILDINGS[b.type];
       const name = isHq(b.type) ? game.companyName : facility(game, b.id)?.name ?? def.name;
-      return { kind: "building", type: b.type, label: b.upgradeDays > 0 ? `${name} (upgrading)` : name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1, ...(isHq(b.type) ? { sign: game.companyName || "Headquarters" } : {}) };
+      return { kind: "building", type: b.type, label: b.upgradeDays > 0 ? `${name} (upgrading)` : name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1, ...(isHq(b.type) ? { sign: game.companyName || "Headquarters", design } : {}) };
     }
     if (f) {
       const def = FARM_BY_KIND[f.kind];
@@ -29,14 +30,15 @@ export function campusPlots(game: GameState, campus: number): { cols: number; ro
 
 const EXTRA_NAMES: Record<string, string> = { datacenter: "Data Center", office: "Offices" };
 
-/** A scripted rival's campus, from the buildings it's known for. */
-export function rivalPlots(rival: Rival): { cols: number; rows: number; plots: PlotState[] } {
-  const types: ArtType[] = rival.campus.flatMap((c) => Array.from({ length: c.count }, () => c.type));
+/** A scripted rival's campus, from the buildings it's known for, with its headquarters first. */
+export function rivalPlots(rival: Rival, design?: number): { cols: number; rows: number; plots: PlotState[] } {
+  const types: ArtType[] = ["hq", ...rival.campus.flatMap((c) => Array.from({ length: c.count }, () => c.type))];
   const cols = types.length > 16 ? 6 : 4;
   const rows = Math.max(2, Math.ceil(types.length / cols));
   const plots: PlotState[] = Array.from({ length: cols * rows }, (_, i) => {
     const type = types[i];
     if (!type) return { kind: "locked" };
+    if (type === "hq") return { kind: "building", type, label: rival.name, sign: rival.name, design, progress: 1 };
     return { kind: "building", type, label: type in BUILDINGS ? BUILDINGS[type as keyof typeof BUILDINGS].name : EXTRA_NAMES[type], progress: 1 };
   });
   return { cols, rows, plots };
@@ -55,4 +57,9 @@ export function labSeed(game: GameState): number {
   const text = `${game.startId}|${game.founderName}|${game.hq.city}`;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return h >>> 0;
+}
+
+/** Which HQ design each lab of a story game has: you and every scripted rival, all different. */
+export function storyHqDesigns(game: GameState): Record<string, number> {
+  return labHqDesigns(labSeed(game), ["you", ...RIVALS.map((r) => r.id)]);
 }
