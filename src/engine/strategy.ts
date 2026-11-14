@@ -25,6 +25,7 @@ import {
   alignLevel,
   approvalTaste,
   bestCovert,
+  covertSpyArrives,
   canCovert,
   COVERT_OP_COST_MULT,
   COVERT_COOLDOWN_MULT,
@@ -201,14 +202,14 @@ export function setCharter(state: GameState, main: Doctrine, ally: Doctrine | nu
   if (whyNotCharter(state, main, ally)) return state;
   const name = `${DOCTRINE_DEFS[main].name}${ally ? ` with ${DOCTRINE_DEFS[ally].name}` : ""}`;
   if (!state.strat.charter)
-    return { ...state, strat: { ...state.strat, charter: { main, ally } }, news: addNews(state, `${state.companyName} adopted its charter: ${name}.`) };
+    return covertSpyArrives({ ...state, strat: { ...state.strat, charter: { main, ally } }, news: addNews(state, `${state.companyName} adopted its charter: ${name}.`) });
   const done = addDays(state.date, CHARTER_CHANGE_DAYS);
-  return {
+  return covertSpyArrives({
     ...state,
     approval: moveApproval(state.approval, -CHARTER_CHANGE_APPROVAL),
     strat: { ...state.strat, charterChange: { to: { main, ally }, done } },
     news: addNews(state, `${state.companyName} is changing its charter to ${name}. It takes effect on ${done}. Approval −${CHARTER_CHANGE_APPROVAL}.`),
-  };
+  });
 }
 
 /** A scripted lab's charter on a date. */

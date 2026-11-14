@@ -132,7 +132,7 @@ function sync(w: World): World {
   const hiredBy: Record<string, string> = {};
   for (const l of w.labs) for (const id of l.state.elites) if (id !== "you") hiredBy[id] = l.id;
   const labs = w.labs.map((l) => {
-    const taken = Object.keys(hiredBy).filter((id) => hiredBy[id] !== l.id);
+    const taken = Object.keys(hiredBy).filter((id) => hiredBy[id] !== l.id && id !== "pond"); // every covert lab gets its own Pond
     const candidates = l.state.candidates.filter((c) => c.kind !== "elite" || !taken.includes(c.eliteId));
     // other labs' smear campaigns make this lab's incidents more frequent
     let smear = 1;

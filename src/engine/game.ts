@@ -2612,10 +2612,23 @@ export const EARLY_MARKETER = "rex";
 /** The spy who turns up once Covert is your charter's main doctrine: free, and waits in your leads for good. */
 export const COVERT_SPY = "pond";
 
-/** Once Covert leads your charter, Jameson Pond turns up in your leads, and stays there until you hire him. */
+/** Is Covert in your charter, or in the charter you're changing to? */
+function goingCovert(s: GameState): boolean {
+  const has = (c: { main: string; ally: string | null } | null | undefined) => !!c && (c.main === "covert" || c.ally === "covert");
+  return has(s.strat?.charter) || has(s.strat?.charterChange?.to);
+}
+
+/** Jameson Pond the moment Covert goes into your charter (main or ally, even while a change is still going through). */
+export function covertSpyArrives(state: GameState): GameState {
+  const next = { ...state, candidates: [...state.candidates], popups: [...state.popups] };
+  covertSpyDay(next);
+  return next;
+}
+
+/** Once Covert is in your charter, Jameson Pond turns up in your leads, and stays there until you hire him. */
 function covertSpyDay(next: GameState): void {
-  if (next.strat?.charter?.main !== "covert") return;
-  if (next.elites.includes(COVERT_SPY) || (next.arena?.taken ?? []).includes(COVERT_SPY)) return;
+  if (!goingCovert(next)) return;
+  if (next.elites.includes(COVERT_SPY)) return; // in Vanilla every covert lab gets its own Pond
   if (next.candidates.some((c) => c.kind === "elite" && c.eliteId === COVERT_SPY)) return;
   next.candidates = [...next.candidates, { kind: "elite", id: next.nextPersonId++, eliteId: COVERT_SPY, expires: "9999-12-31", free: true }];
   if (!(next.eventsFired ?? []).includes("pond-arrived")) {
