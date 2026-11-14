@@ -1,5 +1,5 @@
-// Where each lab's campus stands on the world map: every lab in its own US state, at a random spot
-// inside it, seeded per game so it never moves. Landmarks keep their real places.
+// Where each lab's campus stands on the world map: every lab's main campus in California, packed side
+// by side, seeded per game so it never moves. Landmarks keep their real places.
 import { geoArea, geoBounds, geoContains } from "d3-geo";
 import { LAB_STATES_EXCLUDED } from "../content/usMap";
 import { rng } from "./components/campusArt";
@@ -23,7 +23,7 @@ export function stateCapacity(f: Countries["features"][number], foot: [number, n
 }
 
 // `foot`: a campus's width and height in degrees, so the whole of it stands on land inside its state
-export function placeSlots(seed: number, slots: SlotReq[], states: Countries, foot: [number, number] = [1, 0.5]): Map<string, Placed> {
+export function placeSlots(seed: number, slots: SlotReq[], states: Countries, foot: [number, number] = [1, 0.5], home = "California"): Map<string, Placed> {
   const r = rng(seed);
   const pool = states.features.filter((f) => !LAB_STATES_EXCLUDED.includes(f.properties.name));
   // shuffle the states, so each game hands them out differently
@@ -71,16 +71,34 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
     out.set(s.id, { at, state: f?.properties.name });
     used.push(at);
   }
-  // labs first, each to the next state on the shuffled list, so they never move...
+  // labs first, all in one home state (California) packed side by side; any that don't fit go to the
+  // next state on the shuffled list. Seeded, so they never move.
+  const homeF = pool.find((f) => f.properties.name === home);
+  const homeSpots: [number, number][] = [];
+  if (homeF) {
+    const [[w, so], [e, no]] = geoBounds(homeF);
+    for (let y = so; y <= no; y += 0.12) for (let x = w; x <= e; x += 0.12) if (fits(homeF, [x, y], foot[0] * 0.42, foot[1] * 0.42)) homeSpots.push([x, y]);
+    homeSpots.sort((a, b) => b[1] - a[1] || a[0] - b[0]); // north to south, west to east, so they pack in rows
+  }
+  const clear = (pt: [number, number]) => used.every(([x, y]) => Math.abs(x - pt[0]) >= foot[0] * 0.86 || Math.abs(y - pt[1]) >= foot[1] * 0.86); // the tree rings may touch
+  const labs = slots.filter((s) => !s.fixed && !s.state);
+  const homeSpot: [number, number][] = [];
+  for (const pt of homeSpots) if (homeSpot.length < labs.length && clear(pt)) (homeSpot.push(pt), used.push(pt));
+  // shuffle who gets which spot, so each game is different
+  const order2 = homeSpot.map((pt) => ({ pt, k: r() })).sort((a, b) => a.k - b.k).map((x) => x.pt);
   let next = 0;
   const claimed = new Set(slots.flatMap((s) => (s.state ? [s.state] : [])));
-  for (const s of slots) {
-    if (s.fixed || s.state) continue;
+  for (const s of labs) {
+    const pt = order2.shift();
+    if (pt) {
+      out.set(s.id, { at: pt, state: home });
+      continue;
+    }
     for (let n = 0; n < order.length && !out.has(s.id); n++) {
       const f = order[next++ % order.length];
-      if (claimed.has(f.properties.name) && next <= order.length) continue;
-      const pt = spotIn(f, 0.6, true);
-      if (pt) (out.set(s.id, { at: pt, state: f.properties.name }), used.push(pt));
+      if (f.properties.name === home || (claimed.has(f.properties.name) && next <= order.length)) continue;
+      const spot = spotIn(f, 0.6, true);
+      if (spot) (out.set(s.id, { at: spot, state: f.properties.name }), used.push(spot));
     }
   }
   // ...then campuses in states the player picked
