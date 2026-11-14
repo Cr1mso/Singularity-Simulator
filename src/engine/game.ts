@@ -1475,7 +1475,7 @@ export function createGame(
     // everything discovered before the start year, and the transformer for the team that invented it
     // (ideas published later, like the transformer in mid-2017, unlock on the day they come out)
     algorithms: startingAlgorithms(start),
-    models: [],
+    models: start.startModel ? [startingModel(start)] : [],
     deployedModelId: null,
     researchGpus: 0,
     aiSplit: emptySplit(),
@@ -1699,6 +1699,15 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
   } catch {
     return null;
   }
+}
+
+/** The model a start comes with (Vanilla): small, post-trained, aligned and tested, not yet released. */
+function startingModel(start: StartCondition): Model {
+  const { iq, alignment } = start.startModel!;
+  return {
+    id: 1, name: "Prototype", score: fromIq(iq), alignment, facade: alignment, risk: 0, roll: 1, trainedOn: start.startDate, released: false, misaligned: false,
+    size: "s", serving: 0, users: 0, incidents: 0, features: [], post: [], stage: "post", tested: alignment, flagged: false, rounds: 0, quantized: false,
+  };
 }
 
 /** The data center a start comes with: the smallest one that holds its GPUs. */

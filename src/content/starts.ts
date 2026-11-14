@@ -37,6 +37,7 @@ export interface StartCondition {
   bootstrap?: boolean; // you start with nothing: extra first objectives, and the later ones wait for your seed round
   firstJob?: string; // what the briefing tells you to do first
   data?: number; // TB of training data you start with (default 5)
+  startModel?: { iq: number; alignment: number }; // a small model you start with, trained but not released
   placeholderCompany?: string; // you have no company yet: what you're called until you found one ({founder} is your first name)
   campusCardUntil?: string; // your old university card works until this date: steal GPUs and data before then
 }
@@ -260,7 +261,7 @@ export const STARTS: StartCondition[] = [
 export const ARENA_START: StartCondition = {
   id: "arena",
   name: "Vanilla",
-  tagline: "Every lab starts with the same money, people and GPUs. Envy's chips arrive on schedule. The rest is up to you.",
+  tagline: "Every lab starts with the same money, GPUs and first model, and nobody but its founder. Envy's chips arrive on schedule. The rest is up to you.",
   difficulty: "Normal",
   startDate: "2017-06-12",
   hq: { city: "San Francisco", lon: -122.42, lat: 37.77 },
@@ -269,17 +270,18 @@ export const ARENA_START: StartCondition = {
   overhead: 20_000,
   land: 2,
   buildings: ["hq"],
-  team: { ml: [1], data: [1], alignment: [1] },
+  team: {},
   elites: ["you"],
   work: { you: "training" },
   gpus: 16,
   approval: 50,
   scrutiny: 0,
+  startModel: { iq: 15, alignment: 90 },
   companyNameSuggestion: "Lantern Labs",
   briefingTitle: "Everyone starts equal",
   briefing: [
     "This morning Moodol's researchers published the transformer paper. Every lab in this game read it at the same moment.",
-    "{company} has what every other lab has: $5 million, sixteen GPUs, four employees and you. There is no history to lean on. The other labs are run by AI players that learned this game by playing it against themselves, and they will not wait for you.",
+    "{company} has what every other lab has: $5 million, sixteen GPUs, a small model of intelligence 15 that is 90% aligned, and you. Nobody else works here yet. There is no history to lean on. The other labs are run by AI players that learned this game by playing it against themselves, and they will not wait for you.",
     "Envy releases its chips on schedule. The first lab whose AI ascends wins.",
   ],
   strengths: ["Exactly what everyone else has", "Play against AI labs of your chosen difficulty, or just watch them"],
