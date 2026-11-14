@@ -45,7 +45,8 @@ interface Props {
   onPlaced?: (spots: Map<string, Placed>) => void; // where every slot landed, once the states load
 }
 
-const CAMPUS_SHARE = 0.011; // a 4x3 campus is this share of the globe's width
+const CAMPUS_SHARE = 0.0055; // a 4x3 campus is this share of the globe's width
+const FOOT: [number, number] = [360 * CAMPUS_SHARE * 1.1, 360 * CAMPUS_SHARE * 0.6]; // its rough size in degrees, lon and lat
 const NATIVE_W = 1150; // a 4x3 campus, roughly, in its own units
 const MAX_K = 160;
 const STUB = 3; // the campus's road out, before it joins the map's roads
@@ -121,7 +122,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
 
   const slotKey = slots.map((s) => s.id).join("|");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const spots = useMemo(() => (states ? placeSlots(seed, slots, states) : null), [seed, slotKey, states]);
+  const spots = useMemo(() => (states ? placeSlots(seed, slots, states, FOOT) : null), [seed, slotKey, states]);
   useEffect(() => {
     if (spots) onPlaced?.(spots);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -331,7 +332,6 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
               <g key={c.name} transform={`translate(${c.xy[0]} ${c.xy[1]})`}>
                 <g className="pm-city">
                   <circle r={3.6} />
-                  <text x={7} y={-3}>{c.name}</text>
                 </g>
               </g>
             ) : null,
