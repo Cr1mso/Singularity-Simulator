@@ -14,7 +14,7 @@ import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
 import { dismissPopup, logMoves, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
-import { LandMap } from "../components/LandMap";
+import { GlobeMap } from "../components/GlobeMap";
 import { mapSites } from "../mapSites";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
@@ -263,7 +263,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       )}
       <div className="view">
         {watching && viewed && <div className="watch-banner">Watching {viewed.name} ({viewed.seat} AI). You can look around but not change anything{human ? "; click your lab above to go back" : ""}.</div>}
-        {view.kind === "map" && <LandMap seed={land.seed} slots={land.slots} sites={land.sites} focus={land.focus} />}
+        {view.kind === "map" && <GlobeMap seed={land.seed} slots={land.slots} sites={land.sites} focus={land.focus} />}
         {buySpot !== null && <BuyCampusWindow game={game} update={act} spot={buySpot} onClose={() => setBuySpot(null)} onBought={(id) => (setBuySpot(null), setView({ kind: "hq", campus: id }))} />}
         {view.kind === "hq" && <HqView game={game} update={act} startCampus={view.campus ?? 0} />}
         {view.kind === "research" && <ResearchView game={game} update={act} />}

@@ -3,18 +3,19 @@
 import { CAMPUS_SIZES } from "../content/buildings";
 import { RIVALS } from "../content/rivals";
 import type { ArenaLab, World } from "../engine/arena";
-import { campusName, iqText, bestModel, visibleRivals, whyNotBuyCampus, type GameState } from "../engine/game";
+import { campusName, iqText, rivalModel, bestModel, visibleRivals, whyNotBuyCampus, type GameState } from "../engine/game";
 import { campusPlots, gpuDelivery, labSeed, rivalPlots } from "./campusPlots";
 import { hashText } from "./components/campusArt";
 import type { PlotState } from "./components/CampusScene";
-import type { MapSite } from "./components/LandMap";
-import type { SlotReq } from "./mapLayout";
+import type { MapSite } from "./components/GlobeMap";
+import type { SlotReq } from "./globePlaces";
+import { ENVY, GSM } from "../content/chips";
+import { GOVERNMENTS } from "../content/governments";
 import type { PlaceId } from "./screens/PlaceView";
 import { money } from "./format";
 
 export const SPOTS = 16; // plots of land for new campuses, shared by every lab
 const SALE_SHOWN = 4; // how many of the free ones are up for sale at a time
-const ENVY_SLOT = "place:envy";
 const YOU_COLOR = "#b5452f";
 
 interface Handlers {
@@ -29,7 +30,7 @@ const PLACES: { id: PlaceId; label: string; sub: string; color: string; plots: P
   {
     id: "envy",
     label: "Envy Solutions",
-    sub: "Chip maker. GPU trucks start here",
+    sub: "Chip maker",
     color: "#5aa86a",
     plots: [
       { kind: "building", type: "chip_foundry", label: "Envy Solutions", progress: 1, color: "#a8deb0" },
@@ -81,11 +82,16 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
   const mine = world ? viewLab : "you";
   const seed = world ? hashText(world.labs.map((l) => `${l.id}:${l.name}`).join("|")) : labSeed(game);
 
+  const fixed: Record<string, [number, number]> = {
+    envy: [ENVY.hq.lon, ENVY.hq.lat],
+    gsm: [GSM.hq.lon, GSM.hq.lat],
+    ...Object.fromEntries(GOVERNMENTS.map((g) => [g.id, [g.seat.lon, g.seat.lat] as [number, number]])),
+  };
   const slots: SlotReq[] = [
-    ...labs.map((l) => ({ id: `lab:${l.id}`, cols: 4, rows: 3 })),
-    ...PLACES.map((pl) => ({ id: `place:${pl.id}`, cols: 2, rows: 2 })),
-    ...(world ? [] : RIVALS.map((r) => ({ id: `rival:${r.id}`, ...dims(rivalPlots(r)) }))),
-    ...Array.from({ length: SPOTS }, (_, i) => ({ id: `spot:${i}`, cols: 4, rows: 3 })),
+    ...labs.map((l) => ({ id: `lab:${l.id}` })),
+    ...PLACES.map((pl) => ({ id: `place:${pl.id}`, fixed: fixed[pl.id] })),
+    ...(world ? [] : RIVALS.map((r) => ({ id: `rival:${r.id}` }))),
+    ...Array.from({ length: SPOTS }, (_, i) => ({ id: `spot:${i}` })),
   ];
 
   // which plot of land each extra campus stands on: the one picked on the map, or the next free one
@@ -120,7 +126,6 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
       onClick: click(0),
       gpuCount: truck.count,
       dropPlot: truck.campus === 0 ? truck.plot : null,
-      truckFrom: ENVY_SLOT,
     });
     for (const c of l.state.campuses) {
       const spot = spotOf.get(`${l.id}:${c.id}`);
@@ -136,14 +141,13 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
         onClick: click(c.id),
         gpuCount: truck.count,
         dropPlot: truck.campus === c.id ? truck.plot : null,
-        truckFrom: ENVY_SLOT,
       });
     }
   }
 
   if (!world)
     for (const r of visibleRivals(game)) {
-      sites.push({ slot: `rival:${r.id}`, kind: "rival", label: r.name, sub: r.hq.city, color: r.color, ...rivalPlots(r), seed: hashText(r.id), onClick: () => on.openRival(r.id) });
+      sites.push({ slot: `rival:${r.id}`, kind: "rival", label: r.name, sub: rivalModel(game, r).score > 0 ? `Best model ${iqText(rivalModel(game, r).score)}` : "Nothing released yet", color: r.color, ...rivalPlots(r), seed: hashText(r.id), onClick: () => on.openRival(r.id) });
     }
 
   for (const pl of PLACES) sites.push({ slot: `place:${pl.id}`, kind: "place", label: pl.label, sub: pl.sub, color: pl.color, cols: 2, rows: 2, plots: pl.plots, seed: hashText(pl.id), onClick: () => on.openPlace(pl.id) });
@@ -162,10 +166,6 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
   }
 
   return { seed, slots, sites, focus: `lab:${mine}` };
-}
-
-function dims(x: { cols: number; rows: number }) {
-  return { cols: x.cols, rows: x.rows };
 }
 
 /** The first clause of a reason, short enough for a map tag. */

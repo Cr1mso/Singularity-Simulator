@@ -504,8 +504,12 @@ kbd {
 .flag { animation: flag 2.4s ease-in-out infinite alternate; transform-origin: 0 -35px; }
 @keyframes flag { to { transform: skewY(6deg); } }
 
-/* The map: every lab's campus on one stretch of country */
-.land-wrap { background: #dccfae; }
+/* Campuses on the world map */
+.globe-dot { transform: scale(var(--ik, 1)); cursor: zoom-in; outline: none; }
+.globe-dot-fill { fill: var(--tag); stroke: var(--ink); stroke-width: 2; }
+.globe-dot-sale { fill: #f3d590; stroke: #a07a35; stroke-width: 1.5; }
+.globe-dot:hover .globe-dot-fill, .globe-dot:focus-visible .globe-dot-fill { stroke-width: 3; }
+.globe-pad { fill: rgba(120, 95, 60, 0.18); transform: translate(6px, 10px); }
 .land-site.is-clickable, .land-tag.is-clickable { cursor: pointer; outline: none; }
 .land-site.is-clickable:hover .cplot-ground { fill: #f3e7c3; }
 .land-tag { transform: scale(var(--ik, 1)); }
@@ -517,7 +521,6 @@ kbd {
 .land-tag-player rect { stroke-width: 2.4; }
 .land-tag-sale rect { stroke-dasharray: 4 3; }
 .land-tag.is-clickable:hover rect, .land-tag.is-clickable:focus-visible rect { fill: #fff; stroke-width: 2.6; }
-.land-wrap .map-hint { color: #6b5f49; }
 .steam { animation: steam 3s ease-in-out infinite; }
 .steam.s2 { animation-delay: -1.5s; }
 @keyframes steam { 50% { transform: translateY(-6px); opacity: 0.4; } }
