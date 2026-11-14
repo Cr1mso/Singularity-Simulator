@@ -51,6 +51,22 @@ function GroundSign({ gx, gy, text, bg, fg }: { gx: number; gy: number; text: st
   );
 }
 
+/** The big sign on the road into a campus: a board on two legs, along x at row y, from x0 to x1. */
+export function EntranceSign({ x0, x1, y, text, color }: { x0: number; x1: number; y: number; text: string; color: string }) {
+  const legs = [x0 + 0.4, x1 - 0.4];
+  return (
+    <g>
+      <polygon points={quad(x0, y - 0.25, x1, y + 0.05)} fill="rgba(120,95,60,0.18)" />
+      {legs.map((x) => (
+        <Box key={x} x0={x - 0.08} y0={y - 0.14} x1={x + 0.08} y1={y} h={20} color="#7d6a55" />
+      ))}
+      <Box x0={x0} y0={y - 0.14} x1={x1} y1={y} h={42} z0={18} color="#fbf7ee" />
+      <polygon points={pts([p(x0, y, 18), p(x1, y, 18), p(x1, y, 23), p(x0, y, 23)])} fill={color} />
+      <FrontText x0={x0 + 0.25} x1={x1 - 0.25} y={y} z={28} text={text} color={shade(color, 0.55)} size={28} />
+    </g>
+  );
+}
+
 /** A billboard on a roof: a thin panel standing along x at row y, from height z. */
 function RoofSign({ x0, x1, y, z, h, text, bg, fg }: { x0: number; x1: number; y: number; z: number; h: number; text: string; bg: string; fg: string }) {
   return (

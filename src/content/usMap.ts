@@ -66,3 +66,26 @@ export const US_CITIES: MapCity[] = [
 
 /** States a lab can stand in: the lower 48. */
 export const LAB_STATES_EXCLUDED = ["Alaska", "Hawaii", "District of Columbia", "Puerto Rico", "American Samoa", "Guam", "Commonwealth of the Northern Mariana Islands", "United States Virgin Islands"];
+
+/** What the land looks like in each state, for the map's colours and the trees around a campus. */
+export type Terrain = "desert" | "prairie" | "farmland" | "forest" | "lush";
+
+export const TERRAIN: Record<Terrain, { fill: string; pad: string; trees: "palm" | "tree" | "pine" | "few" }> = {
+  desert: { fill: "#ecd6a4", pad: "#e3c48f", trees: "palm" }, // sand and scrub
+  prairie: { fill: "#e6dba6", pad: "#d9cb8c", trees: "few" }, // dry grass and wheat
+  farmland: { fill: "#d5e0a8", pad: "#c5d494", trees: "tree" }, // green fields
+  forest: { fill: "#bfd5a0", pad: "#adc78d", trees: "pine" }, // woods and lakes
+  lush: { fill: "#c8deaa", pad: "#b7d197", trees: "palm" }, // warm and wet
+};
+
+const TERRAIN_STATES: Record<Terrain, string[]> = {
+  desert: ["California", "Nevada", "Arizona", "New Mexico", "Utah"],
+  prairie: ["Texas", "Oklahoma", "Kansas", "Nebraska", "South Dakota", "North Dakota", "Montana", "Wyoming", "Colorado"],
+  farmland: ["Iowa", "Illinois", "Indiana", "Ohio", "Missouri", "Kentucky", "Tennessee", "Virginia", "North Carolina", "South Carolina", "Georgia", "Alabama", "Mississippi", "Arkansas", "Maryland", "Delaware", "New Jersey", "Pennsylvania", "West Virginia", "District of Columbia"],
+  forest: ["Washington", "Oregon", "Idaho", "Maine", "New Hampshire", "Vermont", "New York", "Massachusetts", "Connecticut", "Rhode Island", "Michigan", "Wisconsin", "Minnesota", "Alaska"],
+  lush: ["Florida", "Louisiana", "Hawaii"],
+};
+
+export const STATE_TERRAIN: Record<string, Terrain> = Object.fromEntries(
+  (Object.entries(TERRAIN_STATES) as [Terrain, string[]][]).flatMap(([t, list]) => list.map((s) => [s, t])),
+);

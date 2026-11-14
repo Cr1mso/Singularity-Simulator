@@ -286,6 +286,32 @@ export function Palm({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
   );
 }
 
+/** A fir tree, for the northern woods. */
+export function Pine({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  const [sx, sy] = p(x, y);
+  return (
+    <g transform={`translate(${sx.toFixed(1)} ${sy.toFixed(1)}) scale(${s})`}>
+      <ellipse cx="0" cy="0" rx="7" ry="3" fill="rgba(80,90,60,0.2)" />
+      <rect x="-1.4" y="-6" width="2.8" height="6" fill={LAND.trunk} />
+      <path d="M0 -40 L9 -18 L-9 -18 Z M0 -30 L12 -6 L-12 -6 Z" fill="#5f9a6a" />
+      <path d="M0 -40 L9 -18 L0 -18 Z M0 -30 L12 -6 L0 -6 Z" fill="#4f875b" />
+    </g>
+  );
+}
+
+/** A saguaro, for the desert. */
+export function Cactus({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  const [sx, sy] = p(x, y);
+  return (
+    <g transform={`translate(${sx.toFixed(1)} ${sy.toFixed(1)}) scale(${s})`} stroke="#6f9d5f" strokeLinecap="round" fill="none">
+      <ellipse cx="0" cy="0" rx="6" ry="2.6" fill="rgba(120,95,60,0.16)" stroke="none" />
+      <path d="M0 0 V-28" strokeWidth="5" />
+      <path d="M0 -12 H-6 V-20" strokeWidth="3.6" />
+      <path d="M0 -16 H6 V-24" strokeWidth="3.6" />
+    </g>
+  );
+}
+
 /** A person standing at a point; they face nowhere in particular. */
 export function Person({ x, y, color, skin = "#e8c2a0", step = 0 }: { x: number; y: number; color: string; skin?: string; step?: number }) {
   const [sx, sy] = p(x, y);

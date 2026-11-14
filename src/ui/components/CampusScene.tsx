@@ -4,8 +4,9 @@
 // more GPUs, a truck drives in, stops by the plot they're for, and drives off again.
 import { memo, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { ArtType } from "./BuildingArt";
-import { BuildingArt, Flag, ForSaleSign, House, LAND, PASTEL, Palm, Person, quad, rng, Tree, Truck, p } from "./campusArt";
-import { HQ_DESIGNS, LANDMARKS } from "./hqDesigns";
+import { BuildingArt, Cactus, ForSaleSign, LAND, PASTEL, Palm, Person, Pine, quad, rng, Tree, Truck, p } from "./campusArt";
+import { TERRAIN, type Terrain } from "../../content/usMap";
+import { EntranceSign, HQ_DESIGNS, LANDMARKS } from "./hqDesigns";
 
 export type PlotState =
   | { kind: "building"; type: ArtType; label: string; progress: number; color?: string; sign?: string; design?: number } // a headquarters: its name and which of `HQ_DESIGNS` it is // progress < 1 = under construction
@@ -40,6 +41,7 @@ interface Props {
   stub?: number; // road out past the houses, in cells
   accent?: string; // the lab's colour, on its flag and trucks
   people?: number;
+  terrain?: Terrain; // the state's land: ground colour and which trees grow round the campus
   landmark?: string; // one big building (`LANDMARKS`) fills the whole campus instead of plots
   sign?: string; // the landmark's name
 }
@@ -75,7 +77,7 @@ function along(path: [number, number][], s: number): { x: number; y: number; dx:
 }
 
 export const CampusScene = memo(function CampusScene(props: Props) {
-  const { cols, rows, plots, seed, selected = null, onSelect, animate = true, labels = false, gpuCount = 0, dropPlot = null, approach, stub = STUB, accent = "#3f7cc4", people, landmark, sign } = props;
+  const { cols, rows, plots, seed, selected = null, onSelect, animate = true, labels = false, gpuCount = 0, dropPlot = null, approach, stub = STUB, accent = "#3f7cc4", people, landmark, sign, terrain = "farmland" } = props;
   const { GW, GH, ay } = sceneGeometry(cols, rows);
   const clickable = !!onSelect;
   const selectRef = useRef(onSelect);
@@ -111,41 +113,35 @@ export const CampusScene = memo(function CampusScene(props: Props) {
       const a = p(GW, ay + 0.5), b = p(roadEnd, ay + 0.5);
       dashes.push(<line key="dout" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
     }
-    ground.push(<polygon key="land" points={quad(-0.4, -0.4, GW + 0.4, GH + 0.4)} fill={LAND.pad} opacity="0.55" />);
+    ground.push(<polygon key="land" points={quad(-0.4, -0.4, GW + 0.4, GH + 0.4)} fill={TERRAIN[terrain].pad} opacity="0.7" />);
     ground.push(<g key="roads" fill={LAND.road} stroke={LAND.roadEdge} strokeWidth="0.6">{roads}</g>);
     ground.push(<g key="dashes" stroke={LAND.dash} strokeWidth="1.6" strokeDasharray="7 7">{dashes}</g>);
 
-    // the ring of houses and trees, broken where the road leaves
-    const ringSpot = (x: number, y: number, alongX: boolean, k: string) => {
+    // trees round the campus, the kind that grow in its state (no houses for now), broken where the road leaves
+    const kind = TERRAIN[terrain].trees;
+    const plant = (x: number, y: number, k: string, chance: number) => {
       const roll = r();
-      if (roll < 0.58) sprites.push({ key: k, depth: x + y, el: <House x={x} y={y} along={alongX ? "x" : "y"} /> });
-      else if (roll < 0.8) sprites.push({ key: k, depth: x + y, el: <Tree x={x} y={y} s={0.9 + r() * 0.25} /> });
-      else sprites.push({ key: k, depth: x + y, el: <Palm x={x} y={y} s={0.9 + r() * 0.2} /> });
+      if (roll > chance) return;
+      const s = 0.85 + r() * 0.3;
+      const el =
+        kind === "pine" ? <Pine x={x} y={y} s={s} /> :
+        kind === "palm" ? (terrain === "desert" && r() < 0.5 ? <Cactus x={x} y={y} s={s} /> : <Palm x={x} y={y} s={s} />) :
+        <Tree x={x} y={y} s={s} />;
+      sprites.push({ key: k, depth: x + y, el });
     };
+    const thick = kind === "few" ? 0.25 : kind === "pine" ? 0.75 : 0.45;
     const side = -RING / 2 - 0.3;
     for (let x = 1.2, n = 0; x < GW - 0.6; x += 2.4, n++) {
-      ringSpot(x, side, true, `n${n}`);
-      ringSpot(x, GH - side, true, `s${n}`);
+      plant(x, side, `n${n}`, thick);
+      plant(x, GH - side, `s${n}`, thick);
     }
     for (let y = 1.2, n = 0; y < GH - 0.6; y += 2.4, n++) {
-      ringSpot(side, y, false, `w${n}`);
-      if (Math.abs(y - (ay + 0.5)) > 1.7) ringSpot(GW - side, y, false, `e${n}`);
+      plant(side, y, `w${n}`, thick);
+      if (Math.abs(y - (ay + 0.5)) > 1.7) plant(GW - side, y, `e${n}`, thick);
     }
-    sprites.push({ key: "c1", depth: 2 * side, el: <Tree x={side} y={side} /> });
-    sprites.push({ key: "c2", depth: GW + GH, el: <Tree x={GW - side} y={GH - side} /> });
-    // a few houses along the road out
-    for (let x = GW + RING + 1, n = 0; x < roadEnd - 0.5; x += 2.6, n++) {
-      if (r() < 0.5) sprites.push({ key: `rn${n}`, depth: x + ay - 1.3, el: <House x={x} y={ay - 1.3} along="x" /> });
-      else if (r() < 0.5) sprites.push({ key: `rn${n}`, depth: x + ay - 1.2, el: <Tree x={x} y={ay - 1.2} /> });
-      if (r() < 0.45) sprites.push({ key: `rs${n}`, depth: x + ay + 2.3, el: <House x={x} y={ay + 2.3} along="x" /> });
-      else if (r() < 0.4) sprites.push({ key: `rs${n}`, depth: x + ay + 2.2, el: <Palm x={x} y={ay + 2.2} /> });
-    }
-    sprites.push({ key: "flag", depth: GW + 0.6 + ay - 0.7, el: <Flag x={GW + 0.6} y={ay - 0.7} color={accent} /> });
+    // the big sign by the road in, with the lab's name
+    if (sign) sprites.push({ key: "entrance", depth: GW + RING + ay - 0.6, el: <EntranceSign x0={GW + 1} x1={GW + 1 + Math.min(7, Math.max(4, sign.length * 0.42))} y={ay - 0.35} text={sign} color={accent} /> });
 
-    if (landmark && LANDMARKS[landmark]) {
-      ground.push(<polygon key="lm-ground" points={quad(1, 1, GW - 1, GH - 1)} fill="#d9d2bf" />);
-      sprites.push({ key: "landmark", depth: (GW + GH) / 2, el: LANDMARKS[landmark]({ x0: 1, y0: 1, x1: GW - 1, y1: GH - 1, accent, sign: sign ?? "" }) });
-    }
     // the plots
     if (!landmark) plots.forEach((plot, i) => {
       const gx = (i % cols) * CELLS + 1;
@@ -198,7 +194,7 @@ export const CampusScene = memo(function CampusScene(props: Props) {
     sprites.sort((a, b) => a.depth - b.depth);
     return { ground, sprites };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plotKey, cols, rows, seed, selected, clickable, stub, accent, GW, GH, ay, landmark, sign]);
+  }, [plotKey, cols, rows, seed, selected, clickable, stub, accent, GW, GH, ay, landmark, sign, terrain]);
 
   /* ---------- people ---------- */
   const built = plots.filter((pl) => pl.kind === "building").length;

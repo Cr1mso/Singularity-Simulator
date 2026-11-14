@@ -68,7 +68,7 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
           }
         }
     }
-    out.set(s.id, { at });
+    out.set(s.id, { at, state: f?.properties.name });
     used.push(at);
   }
   // labs first, each to the next state on the shuffled list, so they never move...

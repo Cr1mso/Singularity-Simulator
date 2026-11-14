@@ -12,7 +12,7 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zo
 import { loadCountries, loadNation, loadStates, type Countries } from "../mapData";
 import { useSettings } from "../settings";
 import { placeSlots, stateCapacity, type Placed, type SlotReq } from "../globePlaces";
-import { US_CITIES } from "../../content/usMap";
+import { STATE_TERRAIN, TERRAIN, US_CITIES } from "../../content/usMap";
 import { CampusScene, RING, sceneGeometry, type PlotState } from "./CampusScene";
 import { p } from "./campusArt";
 
@@ -264,6 +264,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
             <path
               key={`s${i}`}
               className={`pm-state ${hovered === f.properties.name ? "is-hover" : ""} ${onState ? "is-clickable" : ""}`}
+              style={{ fill: TERRAIN[STATE_TERRAIN[f.properties.name] ?? "farmland"].fill }}
               d={d}
               onClick={() => clickState(f.properties.name)}
               vectorEffect="non-scaling-stroke"
@@ -346,6 +347,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                         onSelect={picking ? s.onPlot : undefined}
                         labels={picking && campusPx > 520}
                         landmark={s.landmark}
+                        terrain={STATE_TERRAIN[spots?.get(s.slot)?.state ?? ""] ?? "farmland"}
                         sign={s.label}
                       />
                     </g>
