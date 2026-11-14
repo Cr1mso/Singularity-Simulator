@@ -85,7 +85,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
   const [usa, setUsa] = useState<Countries | null>(null);
   const [view, setView] = useState<ZoomTransform>(() => (lastView?.focus === focus ? lastView.t : zoomIdentity));
   const [hovered, setHovered] = useState<string | null>(null);
-  const showNames = useSettings().visual.countryNamesOnHover;
+  const { countryNamesOnHover: showNames, labLabels, labGuides } = useSettings().visual;
 
   useEffect(() => {
     loadCountries().then(setCountries);
@@ -357,8 +357,8 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
             );
           })}
 
-          {/* name pills under each campus */}
-          {[...placed]
+          {/* name pills under each campus (Settings can hide them) */}
+          {labLabels && [...placed]
             .sort((a, b) => (a.s.kind === "player" ? 1 : 0) - (b.s.kind === "player" ? 1 : 0))
             .map(({ s, pt }) => {
               if (!onScreen(pt[0], pt[1], 200)) return null;
@@ -394,7 +394,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
             })}
         </g>
       </svg>
-      {away.length > 0 && (
+      {labGuides && away.length > 0 && (
         <div className="pm-away">
           {away.map(({ s, pt, miles, angle, state }) => (
             <button key={s.slot} className="pm-away-pill" onClick={() => flyTo(pt, Math.max(k, 210 / campusW))} title={`Fly to ${s.label}`}>

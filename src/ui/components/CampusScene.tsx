@@ -142,6 +142,11 @@ export const CampusScene = memo(function CampusScene(props: Props) {
     // the big sign by the road in, with the lab's name
     if (sign) sprites.push({ key: "entrance", depth: GW + RING + ay - 0.6, el: <EntranceSign x0={GW + 1} x1={GW + 1 + Math.min(7, Math.max(4, sign.length * 0.42))} y={ay - 0.35} text={sign} color={accent} /> });
 
+    // a landmark: one big building over the whole campus
+    if (landmark && LANDMARKS[landmark]) {
+      ground.push(<polygon key="lm-ground" points={quad(1, 1, GW - 1, GH - 1)} fill="#d9d2bf" />);
+      sprites.push({ key: "landmark", depth: (GW + GH) / 2, el: LANDMARKS[landmark]({ x0: 1, y0: 1, x1: GW - 1, y1: GH - 1, accent, sign: sign ?? "" }) });
+    }
     // the plots
     if (!landmark) plots.forEach((plot, i) => {
       const gx = (i % cols) * CELLS + 1;

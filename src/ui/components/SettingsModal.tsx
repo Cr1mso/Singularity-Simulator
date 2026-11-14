@@ -169,6 +169,12 @@ export function SettingsModal({ onClose, onShowLoading, onBrowseQuotes }: Props)
                 <Row label="Country names on hover" hint="On the world map." htmlFor="set-hover">
                   <Toggle id="set-hover" checked={s.visual.countryNamesOnHover} onChange={(v) => updateSettings("visual", { countryNamesOnHover: v })} />
                 </Row>
+                <Row label="Name labels under labs" hint="The bubbles with a lab's name and its best model on the world map." htmlFor="set-lab-labels">
+                  <Toggle id="set-lab-labels" checked={s.visual.labLabels} onChange={(v) => updateSettings("visual", { labLabels: v })} />
+                </Row>
+                <Row label="Distance guides" hint="The bubbles at the top right saying how far other labs are, and which way." htmlFor="set-lab-guides">
+                  <Toggle id="set-lab-guides" checked={s.visual.labGuides} onChange={(v) => updateSettings("visual", { labGuides: v })} />
+                </Row>
               </>
             )}
 

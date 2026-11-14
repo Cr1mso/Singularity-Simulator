@@ -9,13 +9,13 @@ export type Autosave = "off" | "monthly" | "yearly";
 export interface Settings {
   general: { autoPauseOnEvents: boolean; tutorialTips: boolean; autosave: Autosave; language: "en"; twidRate: TwidRate };
   audio: { master: number; music: number; effects: number; muteInBackground: boolean };
-  visual: { theme: Theme; animatedBackground: boolean; dateFormat: DateFormat; countryNamesOnHover: boolean };
+  visual: { theme: Theme; animatedBackground: boolean; dateFormat: DateFormat; countryNamesOnHover: boolean; labLabels: boolean; labGuides: boolean };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   general: { autoPauseOnEvents: true, tutorialTips: true, autosave: "monthly", language: "en", twidRate: "normal" },
   audio: { master: 80, music: 70, effects: 80, muteInBackground: true },
-  visual: { theme: "parchment", animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true },
+  visual: { theme: "parchment", animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true, labLabels: true, labGuides: true },
 };
 
 const KEY = "sis.settings.v1";
