@@ -202,7 +202,7 @@ export function LabsSection({ game, update }: Props) {
                     title={why ?? `${CONTACT_OPS[op].description} ${money(contactCost(game, op))}, ${pct(contactChance(game, t.id, op))} to work${traceChance(game, op) > 0 ? `, ${pct(traceChance(game, op))} traced if it does` : ""}.`}
                     onClick={() => update((g) => contactOp(g, t.id, op))}
                   >
-                    {CONTACT_OPS[op].name}
+                    {CONTACT_OPS[op].name} · {money(contactCost(game, op))}
                   </button>
                 );
               })}

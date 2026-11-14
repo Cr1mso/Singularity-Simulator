@@ -446,8 +446,8 @@ function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facility
         <h2 id="hire-title">{role.plural}</h2>
         <dl className="rate-list">
           <div><dt>Working here</dt><dd>{have}</dd></div>
-          <div><dt>Sign-on cost</dt><dd>{money(roleHireCost(game, role))} each</dd></div>
-          <div><dt>Wages</dt><dd>{money(roleSalary(game, role))}/mo each</dd></div>
+          <div><dt>Sign-on cost for {n}</dt><dd>{money(n * roleHireCost(game, role))} <span className="muted small">({money(roleHireCost(game, role))} each)</span></dd></div>
+          <div><dt>Wages for {n}</dt><dd>{money(n * roleSalary(game, role))}/mo <span className="muted small">({money(roleSalary(game, role))} each)</span></dd></div>
           <div><dt>Room for</dt><dd>{canHire} more</dd></div>
         </dl>
         <div className="stepper hire-count">
