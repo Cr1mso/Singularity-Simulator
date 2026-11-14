@@ -11,7 +11,7 @@ import "d3-transition";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { loadCountries, loadNation, loadStates, type Countries } from "../mapData";
 import { useSettings } from "../settings";
-import { placeSlots, type Placed, type SlotReq } from "../globePlaces";
+import { placeSlots, stateCapacity, type Placed, type SlotReq } from "../globePlaces";
 import { US_CITIES, US_HIGHWAYS } from "../../content/usMap";
 import { CampusScene, RING, sceneGeometry, type PlotState } from "./CampusScene";
 import { p } from "./campusArt";
@@ -41,7 +41,7 @@ interface Props {
   focus: string; // the slot to start on (your lab)
   fly?: { slot: string; n: number } | null; // fly to this slot whenever n changes
   panelOpen?: boolean; // the campus panel covers the right of the map
-  onState?: (state: string, occupant: MapSite | null, taken: boolean) => void; // a click on a US state
+  onState?: (state: string, mine: MapSite | null, room: { count: number; capacity: number }) => void; // a click on a US state: your campus there, if any, and how full it is
   onPlaced?: (spots: Map<string, Placed>) => void; // where every slot landed, once the states load
 }
 
@@ -206,15 +206,17 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
 
   // a click on a state: whose campus is there, if anyone's
   const clickState = (name: string) => {
-    if (!onState || !spots) return;
-    let taken = false;
-    let occupant: MapSite | null = null;
+    if (!onState || !spots || !states) return;
+    const f = states.features.find((x) => x.properties.name === name);
+    let count = 0;
+    let mine: MapSite | null = null;
     for (const [slot, pl] of spots) {
       if (pl.state !== name) continue;
-      taken = true;
-      occupant = occupant ?? sites.find((x) => x.slot === slot && x.kind !== "place") ?? null;
+      count++;
+      const site = sites.find((x) => x.slot === slot);
+      if (site?.kind === "player" && site.campus !== undefined) mine = mine ?? site;
     }
-    onState(name, occupant, taken);
+    onState(name, mine, { count, capacity: f ? stateCapacity(f, FOOT) : 1 });
   };
 
   const k = view.k;
@@ -344,9 +346,9 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
             const { GW, GH } = sceneGeometry(s.cols, s.rows);
             const [cx, cy] = p(GW / 2, GH / 2);
             const big = campusPx >= CLOSE_PX;
-            // far off, a click flies in (and opens your campus's panel); up close it opens the campus,
-            // or on your own, the building or plot you clicked
-            const open = () => (big ? s.onClick?.() : (flyTo(pt, (CLOSE_PX * 1.6) / campusW), s.kind === "player" && s.onClick?.()));
+            // far off, a click flies in; up close it opens another lab or landmark (your own campus opens building by building,
+            // and its overview comes from clicking its state)
+            const open = () => (big && s.kind !== "player" ? s.onClick?.() : flyTo(pt, Math.max(k, (CLOSE_PX * 1.6) / campusW)));
             const picking = big && !!s.onPlot;
             return (
               <g key={s.slot} transform={`translate(${pt[0]} ${pt[1]})`}>
@@ -397,11 +399,11 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                   <g
                     className={`pm-pill pm-pill-${s.kind} ${s.onClick ? "is-clickable" : ""}`}
                     style={{ "--tag": s.color } as React.CSSProperties}
-                    onClick={s.onClick}
+                    onClick={s.kind === "player" ? () => flyTo(pt, Math.max(k, (CLOSE_PX * 1.6) / campusW)) : s.onClick}
                     role={s.onClick ? "button" : undefined}
                     tabIndex={s.onClick ? 0 : undefined}
                     aria-label={`${s.label}${sub ? `, ${sub}` : ""}`}
-                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && s.onClick?.()}
+                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (s.kind === "player" ? flyTo(pt, Math.max(k, (CLOSE_PX * 1.6) / campusW)) : s.onClick?.())}
                   >
                     <rect x={-w / 2} y={0} width={w} height={28} rx={14} />
                     <circle cx={-w / 2 + 16} cy={14} r={5} className="pm-pill-dot" />

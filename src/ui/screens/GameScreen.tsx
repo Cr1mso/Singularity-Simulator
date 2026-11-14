@@ -61,6 +61,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const [view, setView] = useState<View>({ kind: "map" });
   const [pick, setPick] = useState<CampusPick | null>(null); // the campus panel beside the map: what's open in it
   const [hqState, setHqState] = useState<string | undefined>(); // the US state your main campus stands in
+  const [here, setHere] = useState<{ where: string; why: string | null } | null>(null); // the state whose campus is open in the panel
   const [buyIn, setBuyIn] = useState<{ where: string; why: string | null } | null>(null); // a state picked on the map for a new campus
   const [fly, setFly] = useState<{ slot: string; n: number } | null>(null);
   const flyTo = (slot: string) => setFly((f) => ({ slot, n: (f?.n ?? 0) + 1 }));
@@ -276,9 +277,10 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             fly={fly}
             panelOpen={!!pick}
             onPlaced={(spots) => setHqState(spots.get(land.focus)?.state)}
-            onState={(name, occupant, taken) => {
-              if (occupant?.campus !== undefined) openCampus(occupant.campus);
-              else if (!occupant && !watching) setBuyIn({ where: name, why: taken ? "Another lab already has its eye on land here." : null });
+            onState={(name, mine, room) => {
+              const why = room.count >= room.capacity ? `${name} is full: it has room for ${room.capacity === 1 ? "one campus" : `${room.capacity} campuses`}.` : null;
+              if (mine?.campus !== undefined) (openCampus(mine.campus), setHere({ where: name, why }));
+              else if (!watching) setBuyIn({ where: name, why });
             }}
           />
         )}
@@ -288,7 +290,8 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             update={act}
             pick={pick}
             onPick={(p) => (p.campus !== pick.campus && flyTo(campusSlot(p.campus)), setPick(p))}
-            onClose={() => setPick(null)}
+            onClose={() => (setPick(null), setHere(null))}
+            buyHere={here && pick?.plot === null && pick.site === null && !watching ? { where: here.where, onBuy: () => setBuyIn(here) } : undefined}
             hqState={hqState}
           />
         )}

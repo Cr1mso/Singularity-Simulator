@@ -1253,3 +1253,5 @@ html[data-skin="contrast"] {
 .lab-ops .hq-btn { font-size: 12px; padding: 4px 8px; }
 .lab-card { border: 1px solid var(--edge); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .lab-card h4 { margin: 0; display: flex; gap: 8px; align-items: center; }
+.hq-sign { font-family: var(--f-display); font-weight: 800; letter-spacing: 0.04em; pointer-events: none; }
+.map-side-buy { display: block; width: 100%; margin-top: 14px; }

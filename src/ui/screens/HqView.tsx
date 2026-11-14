@@ -173,7 +173,7 @@ export type CampusPick = { campus: number; plot: number | null; site: number | n
  * The Campus panels, beside the map: the overview (with leads at the bottom) when a campus or its
  * state is picked, or a plot's inspector when one of its buildings or plots is.
  */
-export function CampusPanel({ game, update, pick, onPick, onClose, hqState }: Props & { pick: CampusPick; onPick: (pick: CampusPick) => void; onClose: () => void; hqState?: string }) {
+export function CampusPanel({ game, update, pick, onPick, onClose, hqState, buyHere }: Props & { pick: CampusPick; onPick: (pick: CampusPick) => void; onClose: () => void; hqState?: string; buyHere?: { where: string; onBuy: () => void } }) {
   const costs = monthlyCosts(game);
   const here = pick.campus === 0 || game.campuses.some((c) => c.id === pick.campus) ? pick.campus : 0;
   const goTo = (c: number, plot: number | null) => onPick({ campus: c, plot, site: null });
@@ -196,6 +196,11 @@ export function CampusPanel({ game, update, pick, onPick, onClose, hqState }: Pr
         <>
           <Overview game={game} costs={costs} update={update} onOpenSite={openSite} onOpenHq={() => goTo(0, hqBuilding(game).plot)} />
           <Leads game={game} update={update} />
+          {buyHere && (
+            <button id="buy-here" className="secondary-btn map-side-buy" onClick={buyHere.onBuy}>
+              Buy another campus in {buyHere.where}
+            </button>
+          )}
         </>
       ) : (
         <>

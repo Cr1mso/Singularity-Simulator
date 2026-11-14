@@ -1,6 +1,6 @@
 // Where each lab's campus stands on the world map: every lab in its own US state, at a random spot
 // inside it, seeded per game so it never moves. Landmarks keep their real places.
-import { geoBounds, geoContains } from "d3-geo";
+import { geoArea, geoBounds, geoContains } from "d3-geo";
 import { LAB_STATES_EXCLUDED } from "../content/usMap";
 import { rng } from "./components/campusArt";
 import type { Countries } from "./mapData";
@@ -14,6 +14,12 @@ export interface SlotReq {
 export interface Placed {
   at: [number, number]; // lon, lat
   state?: string;
+}
+
+/** How many campuses a state holds, by its size: Rhode Island one, Texas five. */
+export function stateCapacity(f: Countries["features"][number], foot: [number, number]): number {
+  const campus = foot[0] * foot[1] * (Math.PI / 180) ** 2 * 0.77; // steradians, at about 40°N
+  return Math.max(1, Math.min(5, Math.floor(geoArea(f) / (campus * 3))));
 }
 
 // `foot`: a campus's width and height in degrees, so the whole of it stands on land inside its state
@@ -38,7 +44,9 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
       for (let tries = 0; tries < 160; tries++) {
         const pt: [number, number] = [w + r() * (e - w), so + r() * (no - so)];
         if (!fits(f, pt, hw, hh)) continue;
-        if (used.some(([x, y]) => Math.hypot(x - pt[0], y - pt[1]) < (tries < 100 ? gapDeg : 0.3))) continue;
+        // keep clear of other campuses: no two footprints overlap (with a gap while there's room)
+        const g = tries < 100 ? gapDeg : 0;
+        if (used.some(([x, y]) => Math.abs(x - pt[0]) < hw * 2 + g && Math.abs(y - pt[1]) < hh * 2 + g)) continue;
         return pt;
       }
     }
@@ -71,7 +79,7 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
     for (let n = 0; n < order.length && !out.has(s.id); n++) {
       const f = order[next++ % order.length];
       if (claimed.has(f.properties.name) && next <= order.length) continue;
-      const pt = spotIn(f, 1.2, true);
+      const pt = spotIn(f, 0.6, true);
       if (pt) (out.set(s.id, { at: pt, state: f.properties.name }), used.push(pt));
     }
   }
@@ -79,7 +87,7 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
   for (const s of slots) {
     if (!s.state) continue;
     const f = pool.find((x) => x.properties.name === s.state);
-    const pt = f && spotIn(f, 0.8, false);
+    const pt = f && spotIn(f, 0.15, false);
     if (pt) (out.set(s.id, { at: pt, state: s.state }), used.push(pt));
   }
   return out;

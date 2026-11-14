@@ -7,7 +7,7 @@ import type { ArtType } from "./BuildingArt";
 import { BuildingArt, Flag, ForSaleSign, House, LAND, Palm, Person, quad, rng, Tree, Truck, p } from "./campusArt";
 
 export type PlotState =
-  | { kind: "building"; type: ArtType; label: string; progress: number; color?: string } // progress < 1 = under construction
+  | { kind: "building"; type: ArtType; label: string; progress: number; color?: string; sign?: string } // sign: the name across a headquarters // progress < 1 = under construction
   | { kind: "empty" } // owned, nothing built
   | { kind: "forsale"; price: string }
   | { kind: "locked" };
@@ -171,7 +171,7 @@ export const CampusScene = memo(function CampusScene(props: Props) {
           el: (
             <g className={`cplot cplot-art ${clickable ? "is-clickable" : ""}`} onClick={pick}>
               <title>{plot.label}</title>
-              <BuildingArt type={plot.type} gx={gx} gy={gy} progress={plot.progress} color={plot.color} />
+              <BuildingArt type={plot.type} gx={gx} gy={gy} progress={plot.progress} color={plot.color} sign={plot.sign} accent={accent} />
             </g>
           ),
         });

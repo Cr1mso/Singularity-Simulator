@@ -14,7 +14,7 @@ export function campusPlots(game: GameState, campus: number): { cols: number; ro
     if (b) {
       const def = BUILDINGS[b.type];
       const name = isHq(b.type) ? game.companyName : facility(game, b.id)?.name ?? def.name;
-      return { kind: "building", type: b.type, label: b.upgradeDays > 0 ? `${name} (upgrading)` : name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1 };
+      return { kind: "building", type: b.type, label: b.upgradeDays > 0 ? `${name} (upgrading)` : name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1, ...(isHq(b.type) ? { sign: game.companyName || "Headquarters" } : {}) };
     }
     if (f) {
       const def = FARM_BY_KIND[f.kind];
