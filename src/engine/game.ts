@@ -1037,7 +1037,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 55;
+export const SAVE_VERSION = 56;
 
 export type AiField = Field;
 
@@ -1676,6 +1676,8 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       }
       game.staff = game.staff.map((p) => (p.task === "training" ? { ...p, task: "data", aspect: roleFor("data").aspect } : p));
     }
+    // version 56: Alignment Centers are gone; each becomes a Research Lab (which has room for alignment researchers too)
+    if (fromVersion < 56) game.buildings = game.buildings.map((b) => (b.type === "alignment_center" ? { ...b, type: "ml_lab" } : b));
     // version 55: scraping runs by itself; whoever was running a scrape goes back to their old work
     if (fromVersion < 55 && game.scrape) Object.assign(game, stopScrape(game, "Scraping runs by itself now: your scrapers keep going with every data engineer, no talent needed."));
     if (!game.algorithms.includes("farm_small")) game.algorithms = [...game.algorithms, "farm_small"];

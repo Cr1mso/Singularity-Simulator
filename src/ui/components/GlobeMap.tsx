@@ -68,7 +68,7 @@ const MILES = 3958.8;
 const SETTLE_MS = 300; // during a long drag, redraw the land and campuses at least this often
 
 /** Where the map was when you last left it. */
-let lastView: { focus: string; t: ZoomTransform } | null = null;
+let lastView: { focus: string; t: ZoomTransform; w: number; h: number } | null = null;
 
 /** How far below a campus's centre its name pill goes, in the campus's own units. */
 function pillDrop(cols: number, rows: number): number {
@@ -200,7 +200,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
       liveRef.current = t;
       wrapRef.current?.style.setProperty("--ik", String(1 / t.k));
       slideBase();
-      if (ready) lastView = { focus, t };
+      if (ready) lastView = { focus, t, w: size.w, h: size.h };
     };
     let timer = 0;
     const z = zoom<HTMLDivElement, unknown>()
@@ -226,13 +226,15 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
       });
     zoomRef.current = z;
     svg.call(z);
-    const kept = lastView?.focus === focus ? lastView.t : null;
+    // a kept view only fits the window size it was made at; otherwise start fresh on your campus
+    const kept = lastView?.focus === focus && lastView.w === size.w && lastView.h === size.h ? lastView.t : null;
     if (kept) svg.call(z.transform, kept);
     else {
-      // start on your own campus, with a few states around it
+      // start zoomed in on your own campus, as close as flying to it (big enough to click its buildings)
       const pt = at(focus);
-      const k = Math.min(MAX_K, (size.w < 700 ? 150 : 210) / campusW);
-      svg.call(z.transform, pt ? zoomIdentity.translate(size.w * 0.4 - pt[0] * k, size.h * 0.42 - pt[1] * k).scale(k) : zoomIdentity);
+      const k = Math.min(MAX_K, Math.min(CLOSE_PX * 1.6, size.w * 0.8, size.h * 0.9) / campusW);
+      const cx = panelOpen ? (size.w - Math.min(PANEL_W, size.w * 0.92)) / 2 : size.w / 2;
+      svg.call(z.transform, pt ? zoomIdentity.translate(cx - pt[0] * k, size.h / 2 - pt[1] * k).scale(k) : zoomIdentity);
     }
     return () => {
       window.clearTimeout(timer);

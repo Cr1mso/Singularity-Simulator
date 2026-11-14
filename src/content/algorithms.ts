@@ -367,8 +367,6 @@ const BY_BRANCH: Record<string, Draft[]> = {
   researchbldg: [
     { id: "ml_lab_t2", requires: ["space1"], year: 2018, name: "Research Lab II", unlock: "ml_lab:2" },
     { id: "ml_lab_t3", parent: "ml_lab_t2", year: 2021, name: "Research Lab III", unlock: "ml_lab:3" },
-    { id: "alignment_center_t2", parent: "ml_lab_t2", year: 2019, name: "Alignment Center II", unlock: "alignment_center:2" },
-    { id: "alignment_center_t3", parent: "alignment_center_t2", year: 2022, name: "Alignment Center III", unlock: "alignment_center:3" },
   ],
   opsbldg: [
     { id: "recruiting_office_t2", requires: ["space1"], year: 2018, name: "Recruiting Office II", unlock: "recruiting_office:2" },

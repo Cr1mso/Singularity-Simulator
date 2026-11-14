@@ -35,7 +35,7 @@ New skills in this revision, so every branch has at least three:
 - **Shell companies** (Reconnaissance, 2020): failed bribes cost ×0.85.
 - **Disinformation** (Reconnaissance, 2022): adds to sabotage strength.
 
-Company expansion no longer seals building tiers behind owning the building. Instead, Research Lab II opens Alignment Center II, Open-plan offices opens Recruiting Office II, and Headquarters II opens Marketing Center II and Law Office II. Those tiers are only useful once you've grown, and this keeps every branch three to five skills long.
+Company expansion no longer seals building tiers behind owning the building. Instead, Open-plan offices opens Recruiting Office II, and Headquarters II opens Marketing Center II and Law Office II. Those tiers are only useful once you've grown, and this keeps every branch three to five skills long.
 
 ### Branch map
 
@@ -94,7 +94,7 @@ Revision 3 (marketing rework): every branch now starts with the skill that lets 
 ### Company expansion
 
 - **Lane 1, open from the start:** Open-plan offices → (Mezzanine floors → Campus towers; Headquarters II → Headquarters III)
-- **Lane 1, opens after Open-plan offices:** Research Lab II → (Research Lab III; Alignment Center II → Alignment Center III)
+- **Lane 1, opens after Open-plan offices:** Research Lab II → Research Lab III (Alignment Centers are gone: alignment researchers work in Research Labs)
 - **Lane 1, opens after Open-plan offices:** Recruiting Office II → Recruiting Office III (Data Labs are gone: data engineers work in data centers)
 - **Lane 2, open from the start:** Small data centers → Medium data centers → Large data centers → Hyperscale data centers → Gigawatt data centers
 - **Lane 2, opens after Small data centers:** Dense racks → Liquid cooling → Immersion cooling
@@ -652,7 +652,7 @@ Three roots: **more people per building** (Open-plan offices), **more machines**
 - **Leads to**: Efficient buildings (2021, upkeep ×0.75), Modular construction (2023, 2.5× faster).
 
 ### Sealed branches — each opens when **you own that building**
-- Alignment Center II → III; Marketing Center II → III; Recruiting Office II → III; Law Office II → III.
+- Marketing Center II → III; Recruiting Office II → III; Law Office II → III.
 - **Opens when, defense**: An upgrade for a building you don't have is clutter. These appear the day you build one.
 
 ---

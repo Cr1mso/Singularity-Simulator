@@ -238,8 +238,6 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 |---|---|---|
 | Research Lab II | 65 | lets you upgrade Research Labs to tier II |
 | Research Lab III | 1,100 | lets you upgrade Research Labs to tier III |
-| Alignment Center II | 170 | lets you upgrade Alignment Centers to tier II |
-| Alignment Center III | 3,000 | lets you upgrade Alignment Centers to tier III |
 
 **Operations buildings**
 
