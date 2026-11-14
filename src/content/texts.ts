@@ -62,6 +62,58 @@ export const STAN_TEXTS: string[] = [
   "i got you a little something. it's a tracking dongle. jk it's a hoodie. it's also a tracking dongle 😉",
   "the eye scanner remembers you, mirlet. it remembers everyone 😉",
   "why is your safety team leaving? asking for a friend. the friend is me. i hired them 😉",
+  // lies, told with a straight face
+  "we're pausing all our training runs to focus on safety. you should too 😇 (we are not pausing anything)",
+  "honestly we're so far behind you. like years. don't even worry about us 😉",
+  "i would never go after another lab. that's not who i am, mirlet 🥺",
+  "our next model is basically a toy. barely smarter than the last one. totally harmless 😉",
+  "we're not even doing AGI anymore. we pivoted to a recipe app 🍝😉",
+  "the board fired me again lol. i'm out of the game. you win 😉 (he was back by lunch)",
+  "i told congress you're the most responsible lab in the country. you're welcome 😉",
+  "we don't have any spies. what would we even do with spies 😉",
+  "i deleted all my notes on you. promise 🤞😉",
+  "we're open-sourcing everything next week. for the good of humanity 😇😉",
+  "i'm just a guy who wants everyone to win. especially you 😉",
 ];
-/** Chance a day that Stan texts: about once every five or six weeks. */
-export const STAN_TEXT_CHANCE = 1 / 40;
+/** Chance a day that Stan texts out of nowhere: about every three weeks. */
+export const STAN_TEXT_CHANCE = 1 / 20;
+
+/** Stan's texts right after OpenIntelligence attacks you (or tries to): flirty teasing, denials and outright lies. */
+export const STAN_ATTACK_TEXTS: Record<"wipe" | "smear" | "hack" | "poach" | "steal" | "blocked", string[]> = {
+  wipe: [
+    "heard you lost some data 😢 that's awful. wasn't us. we were at a yoga retreat 😉",
+    "hey mirlet. your training data called. it says it's happier with us now 😉 (jk!! not us!!)",
+    "omg data loss?? use backups next time 😘 not that i know anything about it",
+    "if you need to borrow some training data just ask 😉 we have a lot. a LOT. for some reason",
+  ],
+  smear: [
+    "saw that article about you 😬 brutal. i'd never leak anything. i'm a vault 🔒😉",
+    "hey mirlet, your approval looks a little low today. want a hug? 🤗😉",
+    "people are being so mean about you online. who would do such a thing 😇",
+    "don't read the news today. trust me. no reason. love you 😉",
+  ],
+  hack: [
+    "heard your servers went down 😢 thinking of you. we have great uptime btw 😉",
+    "hey mirlet, have you tried turning it off and on again 😉 (not us. definitely not us.)",
+    "your cluster is so cute when it's offline 😉",
+    "someone's been in your systems? scary. you should hire better security. i know a guy. he works for me 😉",
+  ],
+  poach: [
+    "your engineer just walked into our office?? total coincidence 😉 small world",
+    "i didn't poach anyone. they came to me. it's my charm, mirlet 😉",
+    "don't be mad, they said our snacks were better 🍪😉",
+    "we gave them a 3x raise and a hoodie. you could have done that too 😉",
+  ],
+  steal: [
+    "your research notes are really good btw. i mean. i assume. i've never seen them 😉",
+    "funny, we just had the exact same idea you did. great minds 🧠😉",
+    "hey mirlet. our new paper is out. any of it look familiar? 😉 coincidence",
+    "you should really lock your notion 😉",
+  ],
+  blocked: [
+    "whoa your security team is so jumpy lol. that was just a friendly visit 😉",
+    "that wasn't me. but if it was, nice catch 😉 next time though",
+    "ok you caught one of our guys. he was lost. looking for the bathroom 😉",
+    "mirlet you're so paranoid 😂 we would never. anyway see you soon 😉",
+  ],
+};

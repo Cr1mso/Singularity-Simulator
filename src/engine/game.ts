@@ -70,7 +70,7 @@ import { BIG_THREE, RIVAL_BY_ID, RIVALS, type Rival } from "../content/rivals";
 import { aiUsersOn, HISTORY, REAL_END, worldPopulation } from "../content/history";
 import { FARM_BY_KIND, FARM_SITES, FARMS, OLD_FARM_KINDS, type FarmKind } from "../content/farms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
-import { EX_ANGRY, EX_ANGRY_DAYS, EX_CASH, EX_COFFEE, EX_TWID, EX_TWID_DAYS, GRAMPA_GAP_DAYS, GRAMPA_TEXTS, STAN_TEXTS, STAN_TEXT_CHANCE } from "../content/texts";
+import { EX_ANGRY, EX_ANGRY_DAYS, EX_CASH, EX_COFFEE, EX_TWID, EX_TWID_DAYS, GRAMPA_GAP_DAYS, GRAMPA_TEXTS, STAN_ATTACK_TEXTS, STAN_TEXTS, STAN_TEXT_CHANCE } from "../content/texts";
 import { AMBIENT_TWIDS, ambientWeight, authorActive, DATED_TWIDS, EVENT_TWIDS, presidentOn, TWID_AUTHOR_BY_ID, TWID_CHANCE_PER_DAY, type TwidEvent } from "../content/twids";
 import { WORLD_EVENTS, type WorldEvent } from "../content/events";
 import { DATA_SOURCE_BY_ID, DATA_SOURCES } from "../content/datasources";
@@ -3782,7 +3782,7 @@ function rivalCampaignMonth(state: GameState, next: GameState): void {
   for (const r of visibleRivals(state)) {
     if (!rivalModel(state, r).score) continue;
     const grudging = (state.rivalGrudge?.[r.id] ?? "") > state.date;
-    const odds = { smear: youReleased ? (grudging ? 0.6 : 0.05) : 0 };
+    const odds = { smear: youReleased ? (grudging || r.id === STAN_LAB ? 0.6 : 0.05) : 0 }; // Stan's lab always has it in for you
     for (const kind of ["smear"] as const) {
       if (next.rivalCampaigns.some((c) => c.rival === r.id && c.kind === kind)) continue;
       let roll: number, luck: number;
@@ -5542,6 +5542,73 @@ function rivalSabotageMonth(state: GameState, next: GameState): void {
   }
 }
 
+// ---------- Stan Alan's war on you ----------
+
+/** Stan Alan's lab. It comes after you far more often than any other lab, and he texts you about it. */
+export const STAN_LAB = "openintel";
+/** Daily chance OpenIntelligence attacks you: about once a month before your first release, every week and a half after. */
+export const STAN_ATTACK_DAY = { before: 1 / 30, after: 1 / 10 };
+export type StanOp = "wipe" | "smear" | "hack" | "poach" | "steal";
+
+/** OpenIntelligence goes after you: data wipes, planted stories, hacks, poaching and stolen research. Your security
+ *  can stop it. Either way Stan texts you something sweet, and usually a lie. */
+function stanAttackDay(state: GameState, next: GameState): void {
+  const r = RIVAL_BY_ID[STAN_LAB];
+  if (!r || !visibleRivals(state).some((x) => x.id === STAN_LAB) || sabotageActive(state)) return;
+  const released = state.models.some((m) => m.released);
+  let roll: number, kind: number, block: number;
+  [roll, next.seed] = rand(next.seed);
+  if (roll >= (released ? STAN_ATTACK_DAY.after : STAN_ATTACK_DAY.before)) return;
+  [kind, next.seed] = rand(next.seed);
+  [block, next.seed] = rand(next.seed);
+  const ops: StanOp[] = released ? ["wipe", "smear", "hack", "poach", "steal"] : ["smear", "poach", "steal"];
+  const op = ops[Math.floor(kind * ops.length)];
+  const what = { wipe: "wipe your training data", smear: "plant stories about you", hack: "break into your training cluster", poach: "lure away your people", steal: "steal your research" }[op];
+  if (block < securityDefense(state) * 0.8) {
+    // a little harder to stop than the others: they really want this
+    next.news = addNews(next, `Your security team caught OpenIntelligence trying to ${what}, and stopped it.`);
+    stanText(next, "blocked");
+    return;
+  }
+  if (op === "wipe") {
+    next.data = next.data * 0.85;
+    next.news = addNews(next, "OpenIntelligence got into your storage and wiped 15% of your training data.");
+  } else if (op === "smear") {
+    next.approval = moveApproval(next.approval, -6);
+    next.news = addNews(next, `OpenIntelligence fed reporters a story about ${state.companyName}. Approval −6.`);
+  } else if (op === "hack") {
+    if (next.training) next.training = { ...next.training, daysLeft: next.training.daysLeft + 10 };
+    else next.cash -= Math.round(Math.max(0, next.cash) * 0.02);
+    next.news = addNews(next, `OpenIntelligence broke into your systems. ${next.training ? "Your training run lost ten days." : "Cleaning up cost 2% of your cash."}`);
+  } else if (op === "poach") {
+    if (!next.staff.length) return;
+    const n = Math.min(next.staff.length, 1 + Math.floor(kind * 7) % 2);
+    const gone = [...next.staff].sort((a, b) => ((a.id * 7919) % 101) - ((b.id * 7919) % 101)).slice(0, n);
+    next.staff = next.staff.filter((p) => !gone.includes(p));
+    next.news = addNews(next, `OpenIntelligence hired away ${n === 1 ? `one of your ${roleOf(gone[0]).plural.toLowerCase()}` : `${n} of your people`}.`);
+  } else {
+    const field = (Object.keys(next.points) as Field[]).sort((a, b) => (next.points[b] ?? 0) - (next.points[a] ?? 0))[0];
+    const took = Math.round((next.points[field] ?? 0) * 0.2);
+    if (took < 1) return;
+    next.points = { ...next.points, [field]: (next.points[field] ?? 0) - took };
+    next.news = addNews(next, `OpenIntelligence walked off with your research notes: ${took.toLocaleString("en-US")} ${FIELD_NAMES[field]} points.`);
+  }
+  stanText(next, op);
+}
+
+/** Stan's text after an attack: a flirty tease, and very often a lie. Each line once, until he runs out of new ones. */
+function stanText(s: GameState, op: StanOp | "blocked"): void {
+  const pool = STAN_ATTACK_TEXTS[op];
+  const used = new Set(s.twidsUsed ?? []);
+  const fresh = pool.map((text, i) => ({ text, key: `stan-${op}:${i}` })).filter(({ key }) => !used.has(key));
+  const from = fresh.length ? fresh : pool.map((text, i) => ({ text, key: `stan-${op}:${i}` }));
+  let r: number;
+  [r, s.seed] = rand(s.seed);
+  const pick = from[Math.floor(r * from.length)];
+  pushText(s, "stan", pick.text);
+  if (fresh.length) s.twidsUsed = [...(s.twidsUsed ?? []), pick.key];
+}
+
 // ---------- Time ----------
 
 /** Advances the game by one day. */
@@ -6120,6 +6187,7 @@ export function tick(today: GameState): GameState {
   // spies, every month, and rival labs' dirty tricks
   if (date.endsWith("-01")) Object.assign(next, spyMonth(next));
   if (date.endsWith("-01")) rivalSabotageMonth(state, next);
+  if (!state.arena) stanAttackDay(state, next);
   if (date.endsWith("-01")) talentPoachMonth(state, next);
 
   twidDay(state, next, date);
