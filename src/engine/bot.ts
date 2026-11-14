@@ -437,11 +437,7 @@ function pretrain(g: GameState, b: Brain): GameState {
 /** Data: crawling is cheap, so always; buying, by appetite. */
 function data(s: GameState, b: Brain): GameState {
   let g = s;
-  // scraping is free: a data talent runs it with every data engineer (the founder stays on research)
-  if (!g.scrape) {
-    const lead = scrapeLeads(g).filter((id) => id !== "you")[0];
-    if (lead) g = startScrape(g, { lead, staff: dataStaff(g) });
-  } else if (g.scrape.staff < dataStaff(g)) g = changeScrape(g, dataStaff(g));
+  // scraping runs by itself with every data engineer
   for (const src of DATA_SOURCES) {
     if (whyNotGetData(g, src.id)) continue;
     const cost = dataSourceCost(g, src.id);

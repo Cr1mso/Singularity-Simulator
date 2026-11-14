@@ -70,7 +70,7 @@ import { BIG_THREE, RIVAL_BY_ID, RIVALS, type Rival } from "../content/rivals";
 import { aiUsersOn, HISTORY, REAL_END, worldPopulation } from "../content/history";
 import { FARM_BY_KIND, FARM_SITES, FARMS, OLD_FARM_KINDS, type FarmKind } from "../content/farms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
-import { EX_ANGRY, EX_ANGRY_DAYS, EX_CASH, EX_COFFEE, EX_TWID, EX_TWID_DAYS, GRAMPA_GAP_DAYS, GRAMPA_TEXTS } from "../content/texts";
+import { EX_ANGRY, EX_ANGRY_DAYS, EX_CASH, EX_COFFEE, EX_TWID, EX_TWID_DAYS, GRAMPA_GAP_DAYS, GRAMPA_TEXTS, STAN_TEXTS, STAN_TEXT_CHANCE } from "../content/texts";
 import { AMBIENT_TWIDS, ambientWeight, authorActive, DATED_TWIDS, EVENT_TWIDS, presidentOn, TWID_AUTHOR_BY_ID, TWID_CHANCE_PER_DAY, type TwidEvent } from "../content/twids";
 import { WORLD_EVENTS, type WorldEvent } from "../content/events";
 import { DATA_SOURCE_BY_ID, DATA_SOURCES } from "../content/datasources";
@@ -895,17 +895,16 @@ export function stopScrape(state: GameState, why?: string): GameState {
   return next;
 }
 
-/** A day of scraping. */
+/** Scraping runs by itself every day, with no talent: every data engineer helps (talent factor ×1). */
+export function autoScrapeFactors(state: GameState): ScrapeFactors {
+  const f = scrapeFactors(state, { lead: "", staff: dataStaff(state) });
+  const tbPerDay = f.base * f.team * f.skills * (lawOn(state, "data_privacy") ? 0.7 : 1);
+  return { ...f, talent: 1, tbPerDay };
+}
+
+/** A day of scraping. The old talent-led scrape (GameState.scrape, startScrape) is only used by the City version now. */
 function scrapeDay(next: GameState): void {
-  const c = next.scrape;
-  if (!c) return;
-  if (!next.elites.includes(c.lead) || next.eliteTask[c.lead] !== "data") {
-    Object.assign(next, stopScrape(next, "Scraping stopped: nobody is running it any more."));
-    return;
-  }
-  const staff = Math.min(c.staff, dataStaff(next));
-  if (staff !== c.staff) next.scrape = { ...c, staff };
-  next.data += scrapeFactors(next, { lead: c.lead, staff }).tbPerDay;
+  next.data += autoScrapeFactors(next).tbPerDay;
 }
 
 export { DATA_SOURCES };
@@ -1016,7 +1015,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 54;
+export const SAVE_VERSION = 55;
 
 export type AiField = Field;
 
@@ -1655,6 +1654,8 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       }
       game.staff = game.staff.map((p) => (p.task === "training" ? { ...p, task: "data", aspect: roleFor("data").aspect } : p));
     }
+    // version 55: scraping runs by itself; whoever was running a scrape goes back to their old work
+    if (fromVersion < 55 && game.scrape) Object.assign(game, stopScrape(game, "Scraping runs by itself now: your scrapers keep going with every data engineer, no talent needed."));
     if (!game.algorithms.includes("farm_small")) game.algorithms = [...game.algorithms, "farm_small"];
     settleStaff(game); // regular staff move out of Headquarters, which is for executives now
     game.models = game.models.map((m) => ({
@@ -3526,13 +3527,15 @@ export function marketingOpen(state: GameState, op: MarketingOp): boolean {
 
 export const CAMPAIGNS: Record<CampaignKind, { name: string; description: string; effect: string }> = {
   image: { name: "Image campaign", description: "Makes the good things your models do more visible. Good deeds, which raise approval, happen more often.", effect: "good deeds" },
-  smear: { name: "Smear campaign", description: "Makes another lab's mistakes more visible: its incidents happen more often. Weaker than an image campaign, and if it's traced back to you, your approval falls.", effect: "their incidents" },
+  smear: { name: "Smear campaign", description: "Makes another lab's mistakes more visible: its incidents happen more often. If it's traced back to you, your approval falls.", effect: "their incidents" },
 };
 
 export const CAMPAIGN_KINDS: CampaignKind[] = ["image", "smear"];
 
 /** How much a campaign's power adds to what it multiplies: ×(1 + strength × power). Smears are a quarter as strong as image campaigns. */
-export const CAMPAIGN_STRENGTH: Record<CampaignKind, number> = { image: 2, smear: 0.25 };
+export const CAMPAIGN_STRENGTH: Record<CampaignKind, number> = { image: 2, smear: 1.25 }; // smears were 0.25, now 5× as strong
+/** Scripted rival labs' smears against you keep the old strength. */
+export const RIVAL_SMEAR_STRENGTH = 0.25;
 /** A month's budget of this share of the valuation a campaign works against gives money ×1. */
 export const CAMPAIGN_BUDGET_SHARE = 0.002;
 /** The most money can do: four times the reference budget. */
@@ -3620,7 +3623,7 @@ export function imageMult(state: GameState): number {
 
 /** How much smear campaigns against you multiply your incidents: rival labs' in a normal game, other labs' in an equal-start one. */
 export function smearedMult(state: GameState): number {
-  const raw = state.arena ? state.arena.smear ?? 1 : (state.rivalCampaigns ?? []).filter((rc) => rc.kind === "smear").reduce((n, rc) => n * (1 + CAMPAIGN_STRENGTH.smear * rc.power), 1);
+  const raw = state.arena ? state.arena.smear ?? 1 : (state.rivalCampaigns ?? []).filter((rc) => rc.kind === "smear").reduce((n, rc) => n * (1 + RIVAL_SMEAR_STRENGTH * rc.power), 1);
   return state.algorithms.includes("cm_audits") ? 1 + (raw - 1) / 3 : raw; // Public audits: smears a third as strong
 }
 
@@ -5724,6 +5727,20 @@ function grampaText(s: GameState, model: string, lead: boolean): void {
   s.grampaAfter = addDays(s.date, GRAMPA_GAP_DAYS);
 }
 
+/** Stan Alan texts now and then, always a bit too friendly. Each text once, until he's run out. */
+function stanDay(s: GameState): void {
+  let r: number;
+  [r, s.seed] = rand(s.seed);
+  if (r >= STAN_TEXT_CHANCE) return;
+  const used = new Set(s.twidsUsed ?? []);
+  const pool = STAN_TEXTS.map((text, i) => ({ text, key: `stan:${i}` })).filter(({ key }) => !used.has(key));
+  if (!pool.length) return;
+  // "hey mirlet 😉" always comes first; after that, any he hasn't sent
+  const pick = pool[0].key === "stan:0" ? pool[0] : pool[Math.floor((r / STAN_TEXT_CHANCE) * pool.length)];
+  pushText(s, "stan", pick.text);
+  s.twidsUsed = [...(s.twidsUsed ?? []), pick.key];
+}
+
 /** Carolyne, your ex: coffee once you're rich, anger two weeks later, and a month after that, a twid about you. */
 function exDay(s: GameState, date: string): void {
   const stage = s.exStage ?? 0;
@@ -6039,6 +6056,7 @@ export function tick(today: GameState): GameState {
 
   twidDay(state, next, date);
   exDay(next, date);
+  stanDay(next);
 
   // world events: the real ones on their day, made-up ones only after real history
   for (const ev of WORLD_EVENTS) {

@@ -5,7 +5,6 @@ import { AgiSection, agiOpen } from "./AgiSection";
 import { ApprovalStat } from "../components/PublicRecord";
 import { ScrutinyStat } from "../components/ScrutinyRecord";
 import { Campaigns } from "../components/Campaigns";
-import { Scraping } from "../components/Scraping";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
 import { FoundCompanySection, InvestorsSection } from "./FundingView";
@@ -107,7 +106,7 @@ import {
   whyNotRecruitEvent,
 } from "../../engine/game";
 import { longDate, money } from "../format";
-import { DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
+import { autoScrapeFactors, DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
 import { ELITE_BY_ID } from "../../content/elites";
 
 interface Props {
@@ -260,14 +259,14 @@ function DataSection({ game, update }: Pick<Props, "game" | "update">) {
     <section className="side-card" id="data">
       <h3>Data</h3>
       <p className="muted small">
-        You have <strong>{tbText(game.data)} TB</strong> of training data. Bigger models need more of it to reach their best.
+        You have <strong>{tbText(game.data)} TB</strong> of training data. Bigger models need more of it to reach their best. Your scrapers bring in{" "}
+        <strong title="Scraping runs by itself: the year's base × data engineers (+10% each, up to ×3) × Data skills">{tbText(autoScrapeFactors(game).tbPerDay)} TB a day</strong> on their own; more data engineers bring in more.
       </p>
       <div className="op-row">
         <div className="op-action">
           <button id="open-get-data" className="hq-btn" onClick={() => setOpen(true)}>Get data</button>
           <span className="muted small">{ready ? `${ready} ${ready === 1 ? "way" : "ways"} to get data ready now.` : "Nothing ready right now."}</span>
         </div>
-        <Scraping game={game} update={update} />
       </div>
       {open && <GetDataWindow game={game} update={update} onClose={() => setOpen(false)} />}
     </section>

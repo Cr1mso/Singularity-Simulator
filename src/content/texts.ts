@@ -10,6 +10,7 @@ export interface Texter {
 export const TEXTERS: Record<string, Texter> = {
   grampa: { id: "grampa", name: "Grampa", color: "#8a6d3b" },
   carolyne: { id: "carolyne", name: "Carolyne", color: "#c2185b" },
+  stan: { id: "stan", name: "Stan Alan", color: "#10a37f" },
 };
 
 /** Grampa, after a release. `lead`: only when it's the smartest model in the world. {model}, {company} are filled in. */
@@ -37,3 +38,30 @@ export const EX_ANGRY_DAYS = 14;
 export const EX_TWID_DAYS = 30;
 /** Grampa writes after a release, then not again for this many days. */
 export const GRAMPA_GAP_DAYS = 60;
+
+/** Stan Alan, the OpenIntelligence boss, texts you now and then, and it's always a little off. The player is
+ *  "mirlet" here, for fun. The first one always comes first; the rest in random order, each once. */
+export const STAN_TEXTS: string[] = [
+  "hey mirlet 😉",
+  "hey mirlet 😉 saw your GPU order go through. nice. very nice.",
+  "you up? 😉 just thinking about your loss curves",
+  "hey mirlet. no reason. just wanted you to know i know where all your data centers are 😉",
+  "what are you wearing to the senate hearing? we should match 😉",
+  "my compound has a bunker and a spare room. just saying. for after 😉",
+  "delete this after reading 😉",
+  "hey mirlet 😉 your ML researchers are so cute. would be a shame if someone offered them 3x",
+  "had a dream about your model weights last night. we should talk 😉",
+  "the board doesn't need to know about us 😉",
+  "ever think about merging? our companies i mean 😉",
+  "hey mirlet. i'm outside your HQ. jk 😉 unless?",
+  "i'm not consistently candid with anyone but you 😉",
+  "we should get dinner. i'll bring the non-disparagement agreement 😉",
+  "hey mirlet 😉 what's your p(doom)? mine goes up every time you don't text back",
+  "just tried your model. it called me 'a concerning figure'. did you train it on my emails?? 😉",
+  "remember, if anyone asks, we've never met 😉",
+  "i got you a little something. it's a tracking dongle. jk it's a hoodie. it's also a tracking dongle 😉",
+  "the eye scanner remembers you, mirlet. it remembers everyone 😉",
+  "why is your safety team leaving? asking for a friend. the friend is me. i hired them 😉",
+];
+/** Chance a day that Stan texts: about once every five or six weeks. */
+export const STAN_TEXT_CHANCE = 1 / 40;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   CAMPAIGN_KINDS,
   CAMPAIGN_STRENGTH,
+  RIVAL_SMEAR_STRENGTH,
   CAMPAIGNS,
   BUDGET_STEPS,
   campaignBudgets,
@@ -233,7 +234,7 @@ function SmearsOnYou({ game }: { game: GameState }) {
         <ul className="small">
           {rivals.map((rc, i) => (
             <li key={`${rc.rival}-${i}`}>
-              {RIVAL_BY_ID[rc.rival]?.name ?? rc.rival}: ×{(1 + CAMPAIGN_STRENGTH.smear * rc.power).toFixed(2)} · {rc.daysLeft} days left
+              {RIVAL_BY_ID[rc.rival]?.name ?? rc.rival}: ×{(1 + RIVAL_SMEAR_STRENGTH * rc.power).toFixed(2)} · {rc.daysLeft} days left
             </li>
           ))}
         </ul>
