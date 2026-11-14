@@ -525,19 +525,19 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "recon1", family: "recon", year: 2017, name: "Tradecraft I", recon: 0.1, tier: 1 },
     { id: "recon2", parent: "recon1", family: "recon", year: 2020, name: "Tradecraft II", recon: 0.2, tier: 1 },
     { id: "recon3", parent: "recon2", family: "recon", year: 2024, name: "Tradecraft III", recon: 0.3, tier: 2 },
-    { id: "cv_insider", parent: "recon1", tier: 2, year: 2019, name: "Plant an insider", effect: "lets you plant an agent inside another lab: its plans stay visible, and every other operation against it is 30 points likelier to work" },
-    { id: "cv_deepcover", parent: "cv_insider", tier: 4, year: 2026, name: "Deep cover", effect: "your operations are a ninth as likely to be traced" },
+    { id: "cv_insider", parent: "recon1", tier: 2, year: 2019, name: "Plant an insider", effect: "lets you plant an agent inside another lab: its plans stay visible, and every other operation against it is 45 points likelier to work" },
+    { id: "cv_deepcover", parent: "cv_insider", tier: 4, year: 2026, name: "Deep cover", effect: "your operations are a 27th as likely to be traced" },
   ],
   cv_influence: [
     { id: "smear1", year: 2018, name: "Smear campaigns", unlock: "op:smear", tier: 1 },
     { id: "oppo", parent: "smear1", year: 2019, name: "Opposition research", smearPower: 0.4, tier: 1 },
     { id: "astroturf", parent: "oppo", year: 2022, name: "Astroturfing", smearStealth: 0.1, smearPower: 0.3, tier: 3 },
     { id: "disinfo", parent: "oppo", year: 2022, name: "Disinformation", tier: 3, smearPower: 0.3 },
-    { id: "cv_leak", parent: "oppo", tier: 3, year: 2021, name: "Leak to the government", effect: "evidence you pass to the government counts twice as much" },
+    { id: "cv_leak", parent: "oppo", tier: 3, year: 2021, name: "Leak to the government", effect: "evidence you pass to the government counts 2.5 times as much" },
   ],
   cv_cover: [
     { id: "cv_spyschool", year: 2017, name: "Spy school", researchMult: 2, tier: 1 },
-    { id: "cutouts", parent: "smear1", year: 2020, name: "Cutout agencies", smearStealth: 0.1, tier: 1, effect: "every covert operation is 20 points less likely to be traced to you" },
+    { id: "cutouts", parent: "smear1", year: 2020, name: "Cutout agencies", smearStealth: 0.1, tier: 1, effect: "every covert operation is 30 points less likely to be traced to you" },
     { id: "shellcos", parent: "bribe1", year: 2020, name: "Shell companies", bribeShield: 0.85, tier: 2 },
     { id: "bribe1", family: "bribe", year: 2018, name: "Discreet payments", bribeShield: 0.7, tier: 2 },
     { id: "bribe2", parent: "bribe1", family: "bribe", year: 2022, name: "Offshore accounts", bribeShield: 0.4, tier: 3 },
@@ -546,15 +546,15 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "poach1", family: "poach", year: 2018, name: "Headhunters", poachBonus: 0.05, tier: 2 },
     { id: "poach2", parent: "poach1", family: "poach", year: 2021, name: "Exploding offers", poachBonus: 0.1, tier: 2 },
     { id: "poach3", parent: "poach2", family: "poach", year: 2024, name: "Acqui-hires", poachBonus: 0.2, tier: 3 },
-    { id: "cv_research", parent: "poach1", tier: 2, year: 2020, name: "Steal research", effect: "take a big share of another lab's skill points in one field (30%)" },
-    { id: "cv_data", parent: "poach1", tier: 2, year: 2020, name: "Steal data", effect: "copy 40% of another lab's training data" },
-    { id: "cv_weights", parent: "cv_research", tier: 3, year: 2023, name: "Weight theft", effect: "copy another lab's best model at 90 to 97% of its intelligence; much harder against Weight security" },
+    { id: "cv_research", parent: "poach1", tier: 2, year: 2020, name: "Steal research", effect: "take a big share of another lab's skill points in one field (45%)" },
+    { id: "cv_data", parent: "poach1", tier: 2, year: 2020, name: "Steal data", effect: "copy 60% of another lab's training data" },
+    { id: "cv_weights", parent: "cv_research", tier: 3, year: 2023, name: "Weight theft", effect: "copy another lab's best model at 95 to 100% of its intelligence; harder against Weight security" },
   ],
   cv_sabotage: [
     { id: "sabotage1", family: "sabotage", year: 2020, name: "Dirty tricks", sabotagePower: 1, tier: 2 },
     { id: "sabotage2", parent: "sabotage1", family: "sabotage", year: 2023, name: "Supply-chain attacks", sabotagePower: 1.8, tier: 3 },
-    { id: "cv_poison", parent: "sabotage1", tier: 3, year: 2023, name: "Poison a training run", effect: "the target's pretraining run comes out 30% weaker (a scripted lab loses 60 days), or quietly misaligned" },
-    { id: "cv_kompromat", parent: "cv_poison", requires: ["cv_leak"], tier: 4, year: 2026, name: "Kompromat", effect: "with 20 evidence on a lab, make it pay you off (4% of what it's worth) and hold kompromat on it; hold every lab at once for 90 days to win (Puppet master)" },
+    { id: "cv_poison", parent: "sabotage1", tier: 3, year: 2023, name: "Poison a training run", effect: "the target's pretraining run comes out 45% weaker (a scripted lab loses 90 days), or quietly misaligned" },
+    { id: "cv_kompromat", parent: "cv_poison", requires: ["cv_leak"], tier: 4, year: 2026, name: "Kompromat", effect: "with 20 evidence on a lab, make it pay you off (6% of what it's worth) and hold kompromat on it; hold every lab at once for 90 days to win (Puppet master)" },
   ],
   cv_lawfare: [
     { id: "lawfare1", family: "lawfare", year: 2019, name: "Patent portfolio", lawsuitPower: 1, tier: 2 },
@@ -602,17 +602,17 @@ function rarityFor(year: number): Rarity {
 }
 
 /** Covert skills cost this much of the usual price... */
-export const COVERT_COST_MULT = 0.5;
+export const COVERT_COST_MULT = 0.25;
 /** ...and do this many times as much. Added bonuses scale by it; multipliers that cut something (bribeShield) are raised to its power. */
-export const COVERT_POWER = 2;
+export const COVERT_POWER = 3;
 /** Weight theft costs a fifth of what it would. */
 export const WEIGHT_THEFT_COST_CUT = 5;
 const COVERT_ADDED = ["recon", "smearPower", "smearStealth", "poachBonus", "sabotagePower", "lawsuitPower"] as const;
 
 function covertBoost(a: Draft): Draft {
   const out: Draft = { ...a };
-  for (const k of COVERT_ADDED) if (out[k] !== undefined) out[k] = out[k]! * COVERT_POWER;
-  if (out.bribeShield !== undefined) out.bribeShield = out.bribeShield ** COVERT_POWER;
+  for (const k of COVERT_ADDED) if (out[k] !== undefined) out[k] = Math.round(out[k]! * COVERT_POWER * 1000) / 1000;
+  if (out.bribeShield !== undefined) out.bribeShield = Math.round(out.bribeShield ** COVERT_POWER * 1000) / 1000;
   return out;
 }
 

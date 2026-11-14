@@ -14,6 +14,7 @@ import {
   agentIntel,
   agentReconCost,
   bestCovert,
+  reconCost,
   bestModel,
   bribeAgent,
   campusCardOpen,
@@ -466,7 +467,7 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
             <p className="muted small">Each mission works {pctText(odds)} of the time. When it doesn't, it's a scandal.</p>
             <div className="op-row">
               {(Object.keys(RECON_TARGETS) as ReconTarget[]).map((t) => (
-                <Action key={t} id={`recon-${rivalId}-${t}`} why={whyNotReconRival(game, rivalId, t)} onClick={() => update((g) => reconRival(g, rivalId, t))} label={`${RECON_TARGETS[t].name} · ${money(RECON_TARGETS[t].cost)}`}>
+                <Action key={t} id={`recon-${rivalId}-${t}`} why={whyNotReconRival(game, rivalId, t)} onClick={() => update((g) => reconRival(g, rivalId, t))} label={`${RECON_TARGETS[t].name} · ${money(reconCost(t))}`}>
                   {RECON_TARGETS[t].description}
                 </Action>
               ))}

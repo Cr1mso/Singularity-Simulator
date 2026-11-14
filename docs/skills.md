@@ -537,59 +537,59 @@ The Shadow doctrine. Take other labs' work without paying for it, and get them i
 
 | Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Tradecraft I | 1 | 13 | your spies and covert jobs 20% likelier to succeed |
-| Tradecraft II | 1 | 220 | your spies and covert jobs 40% likelier to succeed, replaces the tier below |
-| Tradecraft III | 2 | 10,000 | your spies and covert jobs 60% likelier to succeed, replaces the tier below |
-| Plant an insider | 2 | 85 | lets you plant an agent inside another lab: its plans stay visible, and every other operation against it is 30 points likelier to work |
-| Deep cover | 4 | 70,000 | your operations are a ninth as likely to be traced |
+| Tradecraft I | 1 | 6 | your spies and covert jobs 30% likelier to succeed |
+| Tradecraft II | 1 | 110 | your spies and covert jobs 60% likelier to succeed, replaces the tier below |
+| Tradecraft III | 2 | 5,000 | your spies and covert jobs 90% likelier to succeed, replaces the tier below |
+| Plant an insider | 2 | 43 | lets you plant an agent inside another lab: its plans stay visible, and every other operation against it is 45 points likelier to work |
+| Deep cover | 4 | 35,000 | your operations are a 27th as likely to be traced |
 
 **Influence**
 
 | Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Smear campaigns | 1 | 33 | lets your Marketing Center run smear campaigns against rival labs |
-| Opposition research | 1 | 85 | smear campaigns' skills factor +0.8 |
-| Astroturfing | 3 | 1,500 | smear campaigns' skills factor +0.6, smear campaigns 20 points less likely to be traced to you |
-| Disinformation | 3 | 1,500 | smear campaigns' skills factor +0.6 |
-| Leak to the government | 3 | 550 | evidence you pass to the government counts twice as much |
+| Smear campaigns | 1 | 16 | lets your Marketing Center run smear campaigns against rival labs |
+| Opposition research | 1 | 43 | smear campaigns' skills factor +1.2 |
+| Astroturfing | 3 | 750 | smear campaigns' skills factor +0.9, smear campaigns 30 points less likely to be traced to you |
+| Disinformation | 3 | 750 | smear campaigns' skills factor +0.9 |
+| Leak to the government | 3 | 275 | evidence you pass to the government counts 2.5 times as much |
 
 **Cover**
 
 | Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Spy school | 1 | 13 | 2× Covert points |
-| Cutout agencies | 1 | 220 | every covert operation is 20 points less likely to be traced to you, smear campaigns 20 points less likely to be traced to you |
-| Shell companies | 2 | 220 | a refused bribe hurts 28% less |
-| Discreet payments | 2 | 33 | a refused bribe hurts 51% less |
-| Offshore accounts | 3 | 1,500 | a refused bribe hurts 84% less, replaces the tier below |
+| Spy school | 1 | 6 | 2× Covert points |
+| Cutout agencies | 1 | 110 | every covert operation is 30 points less likely to be traced to you, smear campaigns 30 points less likely to be traced to you |
+| Shell companies | 2 | 110 | a refused bribe hurts 39% less |
+| Discreet payments | 2 | 16 | a refused bribe hurts 66% less |
+| Offshore accounts | 3 | 750 | a refused bribe hurts 94% less, replaces the tier below |
 
 **Theft**
 
 | Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Headhunters | 2 | 33 | +10% chance poaching lands someone |
-| Exploding offers | 2 | 550 | +20% chance poaching lands someone, replaces the tier below |
-| Acqui-hires | 3 | 10,000 | +40% chance poaching lands someone, replaces the tier below |
-| Steal research | 2 | 220 | take a big share of another lab's skill points in one field (30%) |
-| Steal data | 2 | 220 | copy 40% of another lab's training data |
-| Weight theft | 3 | 770 | copy another lab's best model at 90 to 97% of its intelligence; much harder against Weight security |
+| Headhunters | 2 | 16 | +15% chance poaching lands someone |
+| Exploding offers | 2 | 275 | +30% chance poaching lands someone, replaces the tier below |
+| Acqui-hires | 3 | 5,000 | +60% chance poaching lands someone, replaces the tier below |
+| Steal research | 2 | 110 | take a big share of another lab's skill points in one field (45%) |
+| Steal data | 2 | 110 | copy 60% of another lab's training data |
+| Weight theft | 3 | 385 | copy another lab's best model at 95 to 100% of its intelligence; harder against Weight security |
 
 **Sabotage**
 
 | Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Dirty tricks | 2 | 220 | sabotage 2× as strong |
-| Supply-chain attacks | 3 | 3,850 | sabotage 3.6× as strong, replaces the tier below |
-| Poison a training run | 3 | 3,850 | the target's pretraining run comes out 30% weaker (a scripted lab loses 60 days), or quietly misaligned |
-| Kompromat | 4 | 70,000 | with 20 evidence on a lab, make it pay you off (4% of what it's worth) and hold kompromat on it; hold every lab at once for 90 days to win (Puppet master) |
+| Dirty tricks | 2 | 110 | sabotage 3× as strong |
+| Supply-chain attacks | 3 | 1,925 | sabotage 5.4× as strong, replaces the tier below |
+| Poison a training run | 3 | 1,925 | the target's pretraining run comes out 45% weaker (a scripted lab loses 90 days), or quietly misaligned |
+| Kompromat | 4 | 35,000 | with 20 evidence on a lab, make it pay you off (6% of what it's worth) and hold kompromat on it; hold every lab at once for 90 days to win (Puppet master) |
 
 **Lawfare**
 
 | Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Patent portfolio | 2 | 85 | lawsuits 2× as strong |
-| Litigation team | 2 | 1,500 | lawsuits 3.2× as strong, replaces the tier below |
-| Injunctions | 3 | 26,000 | lawsuits 5× as strong, replaces the tier below |
+| Patent portfolio | 2 | 43 | lawsuits 3× as strong |
+| Litigation team | 2 | 750 | lawsuits 4.8× as strong, replaces the tier below |
+| Injunctions | 3 | 13,000 | lawsuits 7.5× as strong, replaces the tier below |
 
 ## Commons
 

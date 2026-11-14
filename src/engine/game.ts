@@ -438,10 +438,32 @@ export function bestCovert(state: GameState): string | null {
   return [...state.elites].filter((id) => abilitiesOf(id).includes("recon")).sort((a, b) => covertSkill(b) - covertSkill(a))[0] ?? null;
 }
 
-/** Chance a covert job works, from your best person and what you've learned in Covert. */
+/** Covert work is boosted across the board: operations cost this much of their listed price... */
+export const COVERT_OP_COST_MULT = 0.5;
+/** ...wait this much of their listed cooldown... */
+export const COVERT_COOLDOWN_MULT = 0.5;
+/** ...and are this much likelier to work, up to COVERT_CHANCE_CAP. */
+export const COVERT_CHANCE_BONUS = 0.15;
+export const COVERT_CHANCE_CAP = 0.97;
+/** With no covert talent, your secret operators can go instead, as if they were a talent this good at it. */
+export const OPERATOR_COVERT_SKILL = 6;
+
+/** Can anyone do covert work: a talent who can, or a secret operator. */
+export function canCovert(state: GameState): boolean {
+  return !!bestCovert(state) || state.staff.some((p) => p.task === "recon");
+}
+
+/** Who would go: the best covert talent, or your secret operators. */
+export function covertName(state: GameState): string {
+  const id = bestCovert(state);
+  return id ? eliteName(state, id) : "Your secret operators";
+}
+
+/** Chance a covert job works, from your best person (or your secret operators) and what you've learned in Covert. */
 export function covertChance(state: GameState, base: number): number {
   const id = bestCovert(state);
-  return id ? Math.min(0.95, base + covertSkill(id) * 0.04 + algoSum(state, "recon")) : 0;
+  const skill = id ? covertSkill(id) : state.staff.some((p) => p.task === "recon") ? OPERATOR_COVERT_SKILL : null;
+  return skill === null ? 0 : Math.min(COVERT_CHANCE_CAP, base + COVERT_CHANCE_BONUS + skill * 0.04 + algoSum(state, "recon"));
 }
 
 export type CaseOp = "watch" | "trail" | "witnesses";
@@ -3548,7 +3570,7 @@ export const CAMPAIGNS: Record<CampaignKind, { name: string; description: string
 export const CAMPAIGN_KINDS: CampaignKind[] = ["image", "smear"];
 
 /** How much a campaign's power adds to what it multiplies: ×(1 + strength × power). Smears are a quarter as strong as image campaigns. */
-export const CAMPAIGN_STRENGTH: Record<CampaignKind, number> = { image: 2, smear: 1.25 }; // smears were 0.25, now 5× as strong
+export const CAMPAIGN_STRENGTH: Record<CampaignKind, number> = { image: 2, smear: 2.5 }; // smears were 0.25, now 10× as strong
 /** Scripted rival labs' smears against you keep the old strength. */
 export const RIVAL_SMEAR_STRENGTH = 0.25;
 /** A month's budget of this share of the valuation a campaign works against gives money ×1. */
@@ -3711,7 +3733,7 @@ export function stopCampaign(state: GameState, kind: CampaignKind, why?: string)
 
 /** Chance a smear campaign gets traced back to you in a month. */
 export function smearCaughtChance(state: GameState): number {
-  return Math.max(0.05, 0.3 - effort(state).pr * 0.004 - algoSum(state, "smearStealth"));
+  return Math.max(0.02, 0.15 - effort(state).pr * 0.004 - algoSum(state, "smearStealth"));
 }
 
 /** Someone caught you at something: they're out to get you for six months. */
@@ -5231,6 +5253,10 @@ export interface RivalIntel {
 }
 
 export type ReconTarget = "plans" | "lab" | "datacenter" | "talent";
+/** What a recon job costs now: its listed price, cut for covert work. */
+export function reconCost(target: ReconTarget): number {
+  return RECON_TARGETS[target].cost * COVERT_OP_COST_MULT;
+}
 
 export const RECON_TARGETS: Record<ReconTarget, { name: string; cost: number; description: string }> = {
   plans: { name: "Their plans", cost: 250_000, description: "What they're about to release, when they expect AGI, and whether they have a spy in your lab." },
@@ -5268,7 +5294,7 @@ export function rivalTalent(state: GameState, rivalId: string): string[] {
 export function whyNotReconRival(state: GameState, rivalId: string, target: ReconTarget): string | null {
   if (!spiesOpen(state)) return "Hire a secret operator first.";
   if (!visibleRivals(state).some((r) => r.id === rivalId)) return "That lab doesn't exist yet.";
-  if (state.cash < RECON_TARGETS[target].cost) return "Not enough cash.";
+  if (state.cash < reconCost(target)) return "Not enough cash.";
   return readyText(state, `recon:${rivalId}:${target}`);
 }
 
@@ -5277,7 +5303,7 @@ function reconRivalNow(state: GameState, rivalId: string, target: ReconTarget): 
   if (whyNotReconRival(state, rivalId, target)) return state;
   const rival = RIVAL_BY_ID[rivalId];
   const [roll, seed] = rand(state.seed);
-  const base: GameState = { ...state, seed, cash: state.cash - RECON_TARGETS[target].cost, readyOn: { ...state.readyOn, [`recon:${rivalId}:${target}`]: addDays(state.date, 30) } };
+  const base: GameState = { ...state, seed, cash: state.cash - reconCost(target), readyOn: { ...state.readyOn, [`recon:${rivalId}:${target}`]: addDays(state.date, Math.round(30 * COVERT_COOLDOWN_MULT)) } };
   if (roll >= reconChance(state, rivalId)) return { ...base, ...spyCaught(base, rival.name) };
   const intel: RivalIntel = { ...(state.rivalIntel[rivalId] ?? {}), date: state.date };
   const now = rivalModel(state, rival);
@@ -5394,11 +5420,11 @@ export const SABOTAGE_OPS: Record<SabotageOp, { name: string; verb: string; cost
 };
 
 export function sabotageCost(state: GameState, op: SabotageOp): number {
-  return SABOTAGE_OPS[op].cost * (1 + companyStage(state));
+  return SABOTAGE_OPS[op].cost * (1 + companyStage(state)) * COVERT_OP_COST_MULT;
 }
 
 export function sabotageChance(state: GameState, rivalId: string, op: SabotageOp): number {
-  return Math.max(0.05, Math.min(0.9, covertChance(state, SABOTAGE_OPS[op].base) - rivalSecurity(state, rivalId)));
+  return Math.max(0.05, Math.min(COVERT_CHANCE_CAP, covertChance(state, SABOTAGE_OPS[op].base) - rivalSecurity(state, rivalId) / 2));
 }
 
 export function whyNotSabotage(state: GameState, rivalId: string, op: SabotageOp): string | null {
@@ -5408,7 +5434,7 @@ export function whyNotSabotage(state: GameState, rivalId: string, op: SabotageOp
   if (!rival || !visibleRivals(state).includes(rival)) return "That lab doesn't exist yet.";
   if (SABOTAGE_OPS[op].leadOnly && rivalId !== state.race.lead) return `Only worth it against the lab closest to AGI: ${leadRival(state).name}.`;
   if (op === "weights" && rivalModel(state, rival).score <= 0) return "They haven't released a model.";
-  if (!bestCovert(state)) return "Needs talent who can do covert work.";
+  if (!canCovert(state)) return "Needs talent who can do covert work, or a secret operator.";
   if (state.cash < sabotageCost(state, op)) return "Not enough cash.";
   return readyText(state, `sab:${rivalId}:${op}`);
 }
@@ -5418,7 +5444,7 @@ function sabotageOpNow(state: GameState, rivalId: string, op: SabotageOp): GameS
   const rival = RIVAL_BY_ID[rivalId];
   const def = SABOTAGE_OPS[op];
   const [roll, seed] = rand(state.seed);
-  const base: GameState = { ...state, seed, cash: state.cash - sabotageCost(state, op), readyOn: { ...state.readyOn, [`sab:${rivalId}:${op}`]: addDays(state.date, def.cooldown) } };
+  const base: GameState = { ...state, seed, cash: state.cash - sabotageCost(state, op), readyOn: { ...state.readyOn, [`sab:${rivalId}:${op}`]: addDays(state.date, Math.round(def.cooldown * COVERT_COOLDOWN_MULT)) } };
   if (roll >= sabotageChance(state, rivalId, op)) {
     const heat = op === "weights" ? 12 : 8;
     const hot = { ...base, approval: moveApproval(state.approval, -heat), rivalGrudge: grudge(state, rivalId) };
@@ -5429,16 +5455,16 @@ function sabotageOpNow(state: GameState, rivalId: string, op: SabotageOp): GameS
   const until = (days: number) => ({ ...state.rivalHit, [rivalId]: addDays(state.date, days) });
   switch (op) {
     case "hack": {
-      const days = Math.round(10 * power);
+      const days = Math.round(25 * power);
       return {
         ...base,
-        rivalHit: until(30),
+        rivalHit: until(60),
         race: lead ? { ...state.race, siDate: addDays(state.race.siDate, days) } : state.race,
         news: addNews(state, `${rival.name}'s servers went down, and nobody can say why.${lead ? ` They've lost about ${days} days.` : ""}`),
       };
     }
     case "supply": {
-      const days = Math.round(15 * power);
+      const days = Math.round(35 * power);
       return { ...base, race: lead ? { ...state.race, siDate: addDays(state.race.siDate, days) } : state.race, news: addNews(state, `Somehow, ${rival.name}'s new GPUs arrived broken. They've lost about ${days} days.`) };
     }
     case "weights": {
