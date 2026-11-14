@@ -135,7 +135,7 @@ export interface CampusSite {
   id: number; // 1 and up; your first campus is 0
   size: CampusSize;
   city: string;
-  spot?: number; // which plot of land on the map it stands on (picked there; none = the next free one)
+  state?: string; // the US state it stands in, picked on the map (none: the map finds it a free one)
 }
 
 /** Someone your recruiters found: an executive, or a regular employee of some rarity. */
@@ -1015,7 +1015,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 52;
+export const SAVE_VERSION = 53;
 
 export type AiField = Field;
 
@@ -4072,15 +4072,15 @@ export function whyNotBuyCampus(state: GameState, size: CampusSize): string | nu
   return null;
 }
 
-/** Buy land for another campus somewhere else (`spot`: the plot of land picked on the map). You can't build a second headquarters there. */
-export function buyCampus(state: GameState, size: CampusSize, spot?: number): GameState {
+/** Buy land for another campus somewhere else (`where`: the US state picked on the map). You can't build a second headquarters there. */
+export function buyCampus(state: GameState, size: CampusSize, where?: string): GameState {
   if (whyNotBuyCampus(state, size)) return state;
   const id = state.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
-  const city = CAMPUS_CITIES[state.campuses.length];
+  const city = where ?? CAMPUS_CITIES[state.campuses.length];
   return {
     ...state,
     cash: state.cash - CAMPUS_SIZES[size].cost,
-    campuses: [...state.campuses, spot === undefined ? { id, size, city } : { id, size, city, spot }],
+    campuses: [...state.campuses, where === undefined ? { id, size, city } : { id, size, city, state: where }],
     news: addNews(state, `${state.companyName} bought a ${CAMPUS_SIZES[size].name.toLowerCase()} in ${city} for a new campus.`),
   };
 }

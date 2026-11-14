@@ -166,9 +166,52 @@ export function HqView({ game, update, startCampus = 0 }: Props & { startCampus?
   );
 }
 
+/** What's picked on the map: one of your campuses, and maybe a plot on it or an old off-campus data center. */
+export type CampusPick = { campus: number; plot: number | null; site: number | null };
+
+/**
+ * The Campus panels, beside the map: the overview (with leads at the bottom) when a campus or its
+ * state is picked, or a plot's inspector when one of its buildings or plots is.
+ */
+export function CampusPanel({ game, update, pick, onPick, onClose, hqState }: Props & { pick: CampusPick; onPick: (pick: CampusPick) => void; onClose: () => void; hqState?: string }) {
+  const costs = monthlyCosts(game);
+  const here = pick.campus === 0 || game.campuses.some((c) => c.id === pick.campus) ? pick.campus : 0;
+  const goTo = (c: number, plot: number | null) => onPick({ campus: c, plot, site: null });
+  const openSite = (id: number) => {
+    const f = game.farms.find((x) => x.id === -id);
+    if (f && f.campus !== null && f.plot !== null) goTo(f.campus, f.plot);
+    else onPick({ campus: here, plot: null, site: id });
+  };
+  const overview = pick.plot === null && pick.site === null;
+  return (
+    <aside className="hq-side map-side" aria-label="Campus">
+      <header className="map-side-head">
+        <div>
+          <p className="eyebrow">{here === 0 ? "Your main campus" : "Satellite campus"} · {here === 0 ? `${game.land} of ${MAX_PLOTS} plots owned` : `${campusGrid(game, here).owned} plots`}</p>
+          <h2>{here === 0 && hqState ? hqState : campusName(game, here).replace(" (main campus)", "")}</h2>
+        </div>
+        <button id="map-side-close" className="link-btn" onClick={onClose}>Close</button>
+      </header>
+      {overview ? (
+        <>
+          <Overview game={game} costs={costs} update={update} onOpenSite={openSite} onOpenHq={() => goTo(0, hqBuilding(game).plot)} />
+          <Leads game={game} update={update} />
+        </>
+      ) : (
+        <>
+          <button id="campus-overview" className="link-btn" onClick={() => goTo(here, null)}>
+            ← Campus overview
+          </button>
+          {pick.site !== null ? <SitePanel id={pick.site} game={game} update={update} /> : <Inspector campus={here} plot={pick.plot!} game={game} update={update} onGo={goTo} />}
+        </>
+      )}
+    </aside>
+  );
+}
+
 /** Land for another campus, in a new city: small, medium or large (`spot`: the plot of land picked on the map). */
-export function BuyCampusWindow({ game, update, onClose, onBought, spot }: Props & { onClose: () => void; onBought: (id: number) => void; spot?: number }) {
-  const city = CAMPUS_CITIES[game.campuses.length];
+export function BuyCampusWindow({ game, update, onClose, onBought, where, why: whyHere }: Props & { onClose: () => void; onBought: (id: number) => void; where?: string; why?: string | null }) {
+  const city = where ?? CAMPUS_CITIES[game.campuses.length];
   const nextId = game.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -176,7 +219,7 @@ export function BuyCampusWindow({ game, update, onClose, onBought, spot }: Props
         <header className="modal-head">
           <div>
             <p className="eyebrow">{city ?? "No more cities"}</p>
-            <h2 id="campus-buy-title">A new campus</h2>
+            <h2 id="campus-buy-title">{where ? `A new campus in ${where}` : "A new campus"}</h2>
           </div>
           <button id="campus-buy-close" className="link-btn" onClick={onClose}>Close</button>
         </header>
@@ -187,10 +230,10 @@ export function BuyCampusWindow({ game, update, onClose, onBought, spot }: Props
         <ul className="build-options">
           {(Object.keys(CAMPUS_SIZES) as CampusSize[]).map((size) => {
             const def = CAMPUS_SIZES[size];
-            const why = whyNotBuyCampus(game, size);
+            const why = whyHere ?? whyNotBuyCampus(game, size);
             return (
               <li key={size}>
-                <button id={`buy-campus-${size}`} className="build-option" disabled={!!why} title={why ?? undefined} onClick={() => (update((g) => buyCampus(g, size, spot)), onBought(nextId))}>
+                <button id={`buy-campus-${size}`} className="build-option" disabled={!!why} title={why ?? undefined} onClick={() => (update((g) => buyCampus(g, size, where)), onBought(nextId))}>
                   <span>{def.name}</span>
                   <span className="muted small">{def.cols * def.rows} plots · {money(def.cost)}</span>
                 </button>
@@ -198,7 +241,7 @@ export function BuyCampusWindow({ game, update, onClose, onBought, spot }: Props
             );
           })}
         </ul>
-        {whyNotBuyCampus(game, "small") && <span className="why small">{whyNotBuyCampus(game, "small")}</span>}
+        {(whyHere ?? whyNotBuyCampus(game, "small")) && <span className="why small">{whyHere ?? whyNotBuyCampus(game, "small")}</span>}
       </section>
     </div>
   );

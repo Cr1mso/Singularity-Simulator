@@ -11,7 +11,7 @@ import "d3-transition";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { loadCountries, loadNation, loadStates, type Countries } from "../mapData";
 import { useSettings } from "../settings";
-import { placeSlots, type SlotReq } from "../globePlaces";
+import { placeSlots, type Placed, type SlotReq } from "../globePlaces";
 import { US_CITIES, US_HIGHWAYS } from "../../content/usMap";
 import { CampusScene, RING, sceneGeometry, type PlotState } from "./CampusScene";
 import { p } from "./campusArt";
@@ -29,6 +29,9 @@ export interface MapSite {
   onClick?: () => void;
   gpuCount?: number;
   dropPlot?: number | null;
+  campus?: number; // one of your campuses: its id
+  onPlot?: (plot: number) => void; // click a building or plot up close
+  selected?: number | null;
 }
 
 interface Props {
@@ -36,6 +39,10 @@ interface Props {
   slots: SlotReq[];
   sites: MapSite[];
   focus: string; // the slot to start on (your lab)
+  fly?: { slot: string; n: number } | null; // fly to this slot whenever n changes
+  panelOpen?: boolean; // the campus panel covers the right of the map
+  onState?: (state: string, occupant: MapSite | null, taken: boolean) => void; // a click on a US state
+  onPlaced?: (spots: Map<string, Placed>) => void; // where every slot landed, once the states load
 }
 
 const CAMPUS_SHARE = 0.011; // a 4x3 campus is this share of the globe's width
@@ -53,6 +60,7 @@ const NEIGHBOURS: { name: string; at: [number, number] }[] = [
   { name: "Mexico", at: [-103, 25] },
 ];
 const USA = "840";
+const PANEL_W = 420; // the campus panel's width (styles.css, .map-side)
 const MILES = 3958.8;
 
 /** Where the map was when you last left it. */
@@ -64,7 +72,7 @@ function pillDrop(cols: number, rows: number): number {
   return p(GW + RING, GH + RING)[1] - p(GW / 2, GH / 2)[1] + 8;
 }
 
-export function GlobeMap({ seed, slots, sites, focus }: Props) {
+export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, onPlaced }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const worldRef = useRef<SVGGElement>(null);
@@ -114,6 +122,10 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
   const slotKey = slots.map((s) => s.id).join("|");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const spots = useMemo(() => (states ? placeSlots(seed, slots, states) : null), [seed, slotKey, states]);
+  useEffect(() => {
+    if (spots) onPlaced?.(spots);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spots]);
   const at = (slot: string): [number, number] | null => {
     const ll = spots?.get(slot)?.at;
     return ll ? (projection(ll) as [number, number] | null) : null;
@@ -129,7 +141,7 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
     });
     const stateShapes = (states?.features ?? []).map((f) => {
       const [[x0, y0], [x1, y1]] = path.bounds(f);
-      return { f, d: path(f) ?? "", c: path.centroid(f), w: Math.min(x1 - x0, (y1 - y0) * 1.6) };
+      return { f, d: path(f) ?? "", w: Math.min(x1 - x0, (y1 - y0) * 1.6) };
     });
     return { cities, roads, stateShapes };
   }, [projection, path, states]);
@@ -138,7 +150,8 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
     const svg = svgRef.current;
     if (!svg || !zoomRef.current) return;
     const kk = Math.min(MAX_K, k);
-    const t = zoomIdentity.translate(size.w / 2 - pt[0] * kk, size.h / 2 - pt[1] * kk).scale(kk);
+    const cxScreen = panelOpen ? (size.w - Math.min(PANEL_W, size.w * 0.92)) / 2 : size.w / 2; // the part of the map the panel doesn't cover
+    const t = zoomIdentity.translate(cxScreen - pt[0] * kk, size.h / 2 - pt[1] * kk).scale(kk);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (select(svg) as any).transition().duration(900).call(zoomRef.current.transform, t);
   };
@@ -181,6 +194,27 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
     // recentre only when the map's size changes or the labs first get their places
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projection, !!spots]);
+
+  // fly to a slot when asked (a campus picked in the panel, a campus just bought)
+  useEffect(() => {
+    if (!fly) return;
+    const pt = at(fly.slot);
+    if (pt) flyTo(pt, Math.max(view.k, (CLOSE_PX * 1.6) / campusW));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fly?.n, !!spots]);
+
+  // a click on a state: whose campus is there, if anyone's
+  const clickState = (name: string) => {
+    if (!onState || !spots) return;
+    let taken = false;
+    let occupant: MapSite | null = null;
+    for (const [slot, pl] of spots) {
+      if (pl.state !== name) continue;
+      taken = true;
+      occupant = occupant ?? sites.find((x) => x.slot === slot && x.kind !== "place") ?? null;
+    }
+    onState(name, occupant, taken);
+  };
 
   const k = view.k;
   const campusPx = campusW * k;
@@ -226,7 +260,7 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
   };
 
   return (
-    <div className="map-wrap paper-map" ref={wrapRef}>
+    <div className={`map-wrap paper-map${panelOpen ? " has-panel" : ""}`} ref={wrapRef}>
       <svg ref={svgRef} className="map" width={size.w} height={size.h} role="img" aria-label="World map">
         <g ref={worldRef} transform={view.toString()}>
           <path className="pm-sea" d={path({ type: "Sphere" }) ?? undefined} />
@@ -245,8 +279,9 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
           {base.stateShapes.map(({ f, d }, i) => (
             <path
               key={`s${i}`}
-              className={`pm-state ${hovered === f.properties.name ? "is-hover" : ""}`}
+              className={`pm-state ${hovered === f.properties.name ? "is-hover" : ""} ${onState ? "is-clickable" : ""}`}
               d={d}
+              onClick={() => clickState(f.properties.name)}
               vectorEffect="non-scaling-stroke"
               onPointerEnter={() => setHovered(f.properties.name)}
               onPointerLeave={() => setHovered((h) => (h === f.properties.name ? null : h))}
@@ -268,14 +303,7 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
             </g>
           )}
 
-          {/* names of states, seas and neighbours, the same size at any zoom */}
-          {base.stateShapes.map(({ f, c, w }, i) =>
-            w * k > 130 && Number.isFinite(c[0]) ? (
-              <g key={`sn${i}`} transform={`translate(${c[0]} ${c[1]})`}>
-                <text className="pm-name pm-state-name">{f.properties.name.toUpperCase()}</text>
-              </g>
-            ) : null,
-          )}
+          {/* names of seas and neighbours, the same size at any zoom */}
           {k > 1.6 &&
             [...OCEANS, ...NEIGHBOURS].map((o) => {
               const xy = projection(o.at);
@@ -315,7 +343,11 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
             const small = campusPx < 18;
             const { GW, GH } = sceneGeometry(s.cols, s.rows);
             const [cx, cy] = p(GW / 2, GH / 2);
-            const open = () => (campusPx >= CLOSE_PX ? s.onClick?.() : flyTo(pt, (CLOSE_PX * 1.6) / campusW));
+            const big = campusPx >= CLOSE_PX;
+            // far off, a click flies in (and opens your campus's panel); up close it opens the campus,
+            // or on your own, the building or plot you clicked
+            const open = () => (big ? s.onClick?.() : (flyTo(pt, (CLOSE_PX * 1.6) / campusW), s.kind === "player" && s.onClick?.()));
+            const picking = big && !!s.onPlot;
             return (
               <g key={s.slot} transform={`translate(${pt[0]} ${pt[1]})`}>
                 {small ? (
@@ -327,8 +359,8 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
                   </g>
                 ) : (
                   <g transform={`scale(${scale})`}>
-                    <g transform={`translate(${-cx} ${-cy})`} className={`land-site land-${s.kind}`} onClick={open}>
-                      <title>{campusPx >= CLOSE_PX ? `Open ${s.label}` : `Zoom in on ${s.label}`}</title>
+                    <g transform={`translate(${-cx} ${-cy})`} className={`land-site land-${s.kind}`} onClick={picking ? undefined : open}>
+                      {!picking && <title>{big ? `Open ${s.label}` : `Zoom in on ${s.label}`}</title>}
                       <CampusScene
                         cols={s.cols}
                         rows={s.rows}
@@ -339,6 +371,9 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
                         animate={campusPx > 150}
                         gpuCount={s.gpuCount}
                         dropPlot={s.dropPlot ?? null}
+                        selected={picking ? s.selected ?? null : null}
+                        onSelect={picking ? s.onPlot : undefined}
+                        labels={picking && campusPx > 520}
                       />
                     </g>
                   </g>
@@ -400,7 +435,7 @@ export function GlobeMap({ seed, slots, sites, focus }: Props) {
         </div>
       )}
       <div className="map-hover mono" aria-live="polite">{showNames ? hovered ?? "" : ""}</div>
-      <div className="map-hint pm-hint">Drag to pan · click a campus to zoom in</div>
+      <div className="map-hint pm-hint">Drag to pan · click a campus to zoom in · click an empty state to buy land</div>
     </div>
   );
 }

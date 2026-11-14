@@ -21,7 +21,7 @@ import { MoneyPanel } from "../components/MoneyPanel";
 import { DebugMenu } from "../components/DebugMenu";
 import { TwiddlePhone } from "../components/Twiddle";
 import { fill, longDate, money } from "../format";
-import { BuyCampusWindow, HqView } from "./HqView";
+import { BuyCampusWindow, CampusPanel, type CampusPick } from "./HqView";
 import { RivalView } from "./RivalView";
 import { ResearchView } from "./ResearchView";
 import { OperationsView } from "./OperationsView";
@@ -33,7 +33,7 @@ import { GOVERNMENTS } from "../../content/governments";
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq"; campus?: number } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
+type View = { kind: "map" } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
 
 interface Props {
   start: StartCondition;
@@ -59,7 +59,13 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const setGame = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && !watching ? updateLab(w, viewLab, fn) : w)) : setSolo(fn));
   const setMe = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && human ? updateLab(w, human.id, fn) : w)) : setSolo(fn));
   const [view, setView] = useState<View>({ kind: "map" });
-  const [buySpot, setBuySpot] = useState<number | null>(null); // a plot of land picked on the map
+  const [pick, setPick] = useState<CampusPick | null>(null); // the campus panel beside the map: what's open in it
+  const [hqState, setHqState] = useState<string | undefined>(); // the US state your main campus stands in
+  const [buyIn, setBuyIn] = useState<{ where: string; why: string | null } | null>(null); // a state picked on the map for a new campus
+  const [fly, setFly] = useState<{ slot: string; n: number } | null>(null);
+  const flyTo = (slot: string) => setFly((f) => ({ slot, n: (f?.n ?? 0) + 1 }));
+  const campusSlot = (campus: number) => (campus === 0 ? `lab:${world ? viewLab : "you"}` : `campus:${world ? viewLab : "you"}:${campus}`);
+  const openCampus = (campus: number, plot: number | null = null) => (setView({ kind: "map" }), setPick({ campus, plot, site: null }));
   const [speed, setSpeed] = useState(1); // 1–5
   const [paused, setPaused] = useState(true);
   const [briefingOpen, setBriefingOpen] = useState(!resumed && (!world || !!human));
@@ -209,11 +215,12 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const best = bestModel(game);
   const vars = { founder: game.founderName, company: game.companyName };
   const land = mapSites(game, world, viewLab, watching, {
-    openCampus: (campus) => setView({ kind: "hq", campus }),
+    openCampus: (campus) => openCampus(campus),
+    pickPlot: (campus, plot) => setPick((p) => (p && p.campus === campus && p.plot === plot ? { campus, plot: null, site: null } : { campus, plot, site: null })),
+    selected: pick && view.kind === "map" ? { campus: pick.campus, plot: pick.plot } : null,
     openRival: (id) => setView({ kind: "rival", id }),
     openLab: (id) => setViewLab(id),
     openPlace: (id) => setView({ kind: "place", id }),
-    buyAt: (spot) => setBuySpot(spot),
   });
   const rival = view.kind === "rival" ? RIVAL_BY_ID[view.id] : null;
 
@@ -222,10 +229,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
 
       <nav className="viewtabs" aria-label="Views">
         <button id="tab-map" className={`viewtab ${view.kind === "map" || view.kind === "rival" ? "is-active" : ""}`} onClick={() => setView({ kind: "map" })}>
-          World map
-        </button>
-        <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
-          Campus{game.candidates.length ? ` (${game.candidates.length})` : ""}
+          World map{game.candidates.length ? ` (${game.candidates.length})` : ""}
         </button>
         <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
           Skills
@@ -263,9 +267,32 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       )}
       <div className="view">
         {watching && viewed && <div className="watch-banner">Watching {viewed.name} ({viewed.seat} AI). You can look around but not change anything{human ? "; click your lab above to go back" : ""}.</div>}
-        {view.kind === "map" && <GlobeMap seed={land.seed} slots={land.slots} sites={land.sites} focus={land.focus} />}
-        {buySpot !== null && <BuyCampusWindow game={game} update={act} spot={buySpot} onClose={() => setBuySpot(null)} onBought={(id) => (setBuySpot(null), setView({ kind: "hq", campus: id }))} />}
-        {view.kind === "hq" && <HqView game={game} update={act} startCampus={view.campus ?? 0} />}
+        {view.kind === "map" && (
+          <GlobeMap
+            seed={land.seed}
+            slots={land.slots}
+            sites={land.sites}
+            focus={land.focus}
+            fly={fly}
+            panelOpen={!!pick}
+            onPlaced={(spots) => setHqState(spots.get(land.focus)?.state)}
+            onState={(name, occupant, taken) => {
+              if (occupant?.campus !== undefined) openCampus(occupant.campus);
+              else if (!occupant && !watching) setBuyIn({ where: name, why: taken ? "Another lab already has its eye on land here." : null });
+            }}
+          />
+        )}
+        {view.kind === "map" && pick && (
+          <CampusPanel
+            game={game}
+            update={act}
+            pick={pick}
+            onPick={(p) => (p.campus !== pick.campus && flyTo(campusSlot(p.campus)), setPick(p))}
+            onClose={() => setPick(null)}
+            hqState={hqState}
+          />
+        )}
+        {buyIn && <BuyCampusWindow game={game} update={act} where={buyIn.where} why={buyIn.why} onClose={() => setBuyIn(null)} onBought={(id) => (setBuyIn(null), openCampus(id), window.setTimeout(() => flyTo(campusSlot(id)), 60))} />}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
         {view.kind === "ops" && <OperationsView game={game} update={act} onOpenModels={() => setModelsOpen(true)} />}
         {view.kind === "place" && <PlaceView id={view.id} game={game} onBack={() => setView({ kind: "map" })} />}
@@ -508,7 +535,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current, latestWorld.current)} onClose={() => setDebugOpen(false)} />}
-      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onOpenModels={() => setModelsOpen(true)} onClose={() => setMoneyOpen(false)} />}
+      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => (kind === "hq" ? openCampus(0) : setView({ kind }))} onOpenModels={() => setModelsOpen(true)} onClose={() => setMoneyOpen(false)} />}
       {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
     </main>
   );
