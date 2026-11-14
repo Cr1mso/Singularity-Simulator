@@ -4626,6 +4626,41 @@ export function nextUsers(state: GameState, m: Model): number {
   return now - (now - goal) * CHURN_RATE * (1 - (lockin ? Math.max(0.9, retention(m)) : retention(m)));
 }
 
+/** The equation behind a model's users and how they change each day (nextUsers), with today's numbers. */
+export function usersEquation(state: GameState, m: Model): string {
+  const n = (x: number) => Math.round(x).toLocaleString("en-US");
+  const pct = (x: number) => `${(x * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+  const all = state.aiUsers * 1e6;
+  const share = modelShare(state, m);
+  const demand = modelDemand(state, m);
+  const per = usersPerGpu(state, m);
+  const cap = m.serving * per;
+  const goal = modelUserGoal(state, m);
+  const now = m.users ?? 0;
+  const lockin = state.algorithms.includes("mk_lockin");
+  const lines = [
+    "Goal = the smaller of market demand and what its GPUs can serve",
+    `  demand = people using AI × its market share = ${n(all)} × ${pct(share)} = ${n(demand)}`,
+    `  can serve = serving GPUs × users per GPU = ${n(m.serving)} × ${n(per)} = ${n(cap)}`,
+    `  goal = ${n(goal)}`,
+  ];
+  if (now < goal) {
+    const rate = Math.min(1, ADOPT_RATE * (lockin ? 1.5 : 1));
+    lines.push(
+      "Below the goal, each day: users + (goal − users) × adoption rate",
+      `  ${n(now)} + (${n(goal)} − ${n(now)}) × ${pct(rate)}${lockin ? " (Platform lock-in ×1.5)" : ""} = ${n(nextUsers(state, m))} tomorrow`,
+    );
+  } else {
+    const keep = lockin ? Math.max(0.9, retention(m)) : retention(m);
+    lines.push(
+      "Above the goal, each day: users − (users − goal) × churn rate × (1 − retention)",
+      `  ${n(now)} − (${n(now)} − ${n(goal)}) × ${pct(CHURN_RATE)} × (1 − ${pct(keep)}) = ${n(nextUsers(state, m))} tomorrow`,
+    );
+  }
+  lines.push(`Served now = the smaller of users and what its GPUs can serve = ${n(modelServed(state, m))}`);
+  return lines.join("\n");
+}
+
 /** The best intelligence anyone has released: yours or a rival's. */
 export function bestAvailableIq(state: GameState): number {
   const mine = state.models.filter((m) => m.released).reduce((n, m) => Math.max(n, m.score), 0);

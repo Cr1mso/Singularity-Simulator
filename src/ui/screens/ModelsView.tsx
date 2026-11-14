@@ -69,6 +69,7 @@ import {
   planCost,
   planDays,
   planDaysEquation,
+  usersEquation,
   powerPrice,
   releaseModel,
   marketModels,
@@ -585,7 +586,7 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
       <td className="mono small">
         {m.released ? (
           <>
-            <span title={`People using it now. They trickle in towards its share of the market (${fmtUsers(demand)}), as far as its serving GPUs can hold. With more than it can hold, they drift away; retention slows that down.`}>
+            <span title={usersEquation(game, m)} style={{ cursor: "help" }}>
               {fmtUsers(m.users)} users {m.users < goal * 0.99 ? `→ ${fmtUsers(goal)}` : m.users > goal * 1.01 ? `↓ ${fmtUsers(goal)}` : ""}
             </span>
             {modelServed(game, m) < m.users * 0.99 && <span className="warn"> · serving {fmtUsers(modelServed(game, m))}</span>}
