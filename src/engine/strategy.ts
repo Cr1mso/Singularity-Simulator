@@ -264,9 +264,18 @@ export function segmentNeed(date: string, seg: Segment): number {
   return seg === "consumer" ? 25 + 10 * y : seg === "enterprise" ? 30 + 12 * y : seg === "government" ? 30 + 10 * y : Infinity;
 }
 
+/** Past what a market needs, more intelligence counts to this power (it used to be 0.25: being smarter barely helped). */
+export const PAST_NEED_EXPONENT = 0.5;
+
 function capped(iq: number, need: number): number {
-  return iq <= need ? iq : need * (iq / need) ** 0.25;
+  return iq <= need ? iq : need * (iq / need) ** PAST_NEED_EXPONENT;
 }
+
+/** Every market keeps a long tail: small labs, open models and people who never switch. It pulls this share of
+ *  everyone else's pull, so no single model ever takes more than about 90% of a market. */
+export const MARKET_TAIL = 0.1;
+/** How much scripted rivals' products improve over the race: features 1 → 1 + this. */
+export const RIVAL_FEATURE_GROWTH = 0.75;
 
 /** Everything a pull needs to know about one model, whoever's it is. */
 export interface PullInput {
@@ -359,7 +368,7 @@ export function rivalPullInput(state: GameState, id: string, score: number, tast
   const year = yearOf(state.date);
   return {
     iq: toIq(score),
-    features: 1 + 1.5 * raceProgress(state),
+    features: 1 + RIVAL_FEATURE_GROWTH * raceProgress(state), // was 1.5: rivals' products ran away from yours
     taste,
     api: year >= 2020,
     open: main === "commons",
@@ -388,6 +397,7 @@ export function segTotals(state: GameState, extra?: Model, rivalPull?: (state: G
     for (const s of SEGMENTS) out[s] += p[s];
   }
   for (const p of state.arena?.peers ?? []) if (!p.out) for (const s of SEGMENTS) out[s] += p.pulls?.[s] ?? (s === "frontier" ? p.pull : 0);
+  for (const s of SEGMENTS) out[s] *= 1 + MARKET_TAIL; // the long tail
   return out;
 }
 

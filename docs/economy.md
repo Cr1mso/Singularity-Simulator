@@ -10,7 +10,7 @@ Approval is whether the public likes you.
 
 | Effect | Formula | At 30 | At 50 | At 70 |
 |---|---|---|---|---|
-| Pull of every released model (`approvalTaste`) | `2^((approval − 50)/14)` above 50%, `2^((approval − 50)/17)` below: ×1 at 50% | ×0.44 | ×1.0 | ×2.7 |
+| Pull of every released model (`approvalTaste`) | `2^((approval − 50)/25)` (`APPROVAL_DOUBLING`): ×1 at 50% | ×0.57 | ×1.0 | ×1.74 |
 | How often the government checks on you (`approvalCheckMult`) | `1 + (50 − approval)/80`, between 0.3 and 2 | ×1.25 | ×1.0 | ×0.75 |
 | Scrutiny creeping up by itself | `+(40 − approval)/200` a day, only below 40 | +0.05/day (+1.5/month) | 0 | 0 |
 | Valuation and what investors pay (`approvalFactor`) | `0.5 + approval/100` | ×0.8 | ×1.0 | ×1.2 |
@@ -74,17 +74,27 @@ Rivals release on their real dates until 2026, so without you this follows real 
 
 ### 2. Market share: pull
 
-Since the strategy revamp, AI users split into five markets (consumers, developers, enterprise, government, frontier), each with its own pull and price: see `docs/strategies.md`. The formula below is the frontier market's; the others cap intelligence at what they need, weigh price, trust, certificates and standing, and blend into one share and one price per user.
+AI users split into five markets, each with its own pull (`segPull` in `strategy.ts`) and its own size (`segmentShares`). Your share of all AI users is the sum over the markets of `market size × your pull ÷ (everyone's pull × 1.1)`. The ×1.1 is the long tail (`MARKET_TAIL`): small labs, open models and people who never switch, so no one model takes more than about 90% of a market.
 
 ```
-pull = intelligence^K × features × taste      (K = 2.5)
-share = your model's pull ÷ the pull of every released model (yours and every rival's)
+consumer   = capped(IQ)^2 × features × taste × price factor × (1.3 if open)
+developer  = IQ^2 × (×0.3 without an API or open weights) × (×2 if open) × √taste × price factor
+enterprise = capped(IQ)^2 × features × trust × certificate × price factor
+             trust = (0.3 + tested alignment/100)^2 × 0.85^incidents (up to 5); certificate ×1, Enterprise sales ×0.4, neither ×0.15
+government = capped(IQ) × (standing/50)^2 × price factor   (certified, Government contracts, standing 40+, and a law on the books)
+frontier   = IQ^2.5 × features × taste × price factor
+capped(IQ) = IQ up to what the market needs, then need × (IQ/need)^0.5 (`PAST_NEED_EXPONENT`; it was 0.25)
+need: consumer 25 + 10 a year from 2018, enterprise 30 + 12 a year, government 30 + 10 a year; developer and frontier never cap
+price factor = price^−elasticity: consumer and developer 1.5, enterprise 0.7, frontier 0.5, government 0.3
+market sizes: consumer 60% → 35%, developer 15%, enterprise 20% → 30%, frontier 5% → 20% (2019 to 2027), government up to 10% once a law passes
 ```
 
-- Intelligence is the number you see (the average person is 100), so pull grows with the **2.5th power of intelligence**. A model 10% smarter than a rival's pulls about 1.27× as many users; 25% smarter, about 1.75×; twice as smart, about 5.7×. Features, approval and GPUs matter as much as a small lead.
+Balance (November 2026): approval doubles pull every 25 points instead of 14 (above) or 17 (below); past a market's need, intelligence counts to the 0.5 power instead of 0.25; the long tail was added; and scripted rivals' products grow to ×1.75 over the race instead of ×2.5 (`RIVAL_FEATURE_GROWTH`). With eight rival labs in 2024, matching the best of them gets about 12%, twice as smart about 32%; approval 30 to 70 is worth about ×2 in share.
+
+- Intelligence is the number you see (the average person is 100), so frontier pull grows with the **2.5th power of intelligence** (consumer, developer and enterprise with the square). In the frontier market a model 10% smarter than a rival's pulls about 1.27× as many users; 25% smarter, about 1.75×; twice as smart, about 5.7×. Features, approval and GPUs matter as much as a small lead.
 - **Features** = size × product features × 0.5 for a base model. Size: Small ×0.6, Medium ×0.8, Large ×1, Huge ×1.15, Giant ×1.3. Product features: Chat interface ×1.5, Agentic AI ×1.5, Computer use ×1.3, Long-term memory ×1.3, Long context ×1.2, Vision ×1.2, Tool use ×1.15, Voice ×1.1, Developer API ×1.05.
 - **Taste** (yours) = `approvalTaste × demand upgrades`.
-- Rivals' pull grows as the race goes on (up to ×2.5). Your smears drag it down by `max(0.4, 1 + rep approval / 60)` (rep approval down to −40, back 2% a day). A sabotaged rival is at ×0.6 for a while.
+- Rivals' features grow as the race goes on (up to ×1.75). Your smears drag it down by `max(0.4, 1 + rep approval / 60)` (rep approval down to −40, back 2% a day). A sabotaged rival is at ×0.6 for a while.
 
 ## Data scraping
 
