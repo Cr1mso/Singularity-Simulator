@@ -30,7 +30,8 @@ export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
 
 /** The kinds of work each talent can do at all. Everything else, they can't help with. */
 export const ABILITIES: Record<string, TaskId[]> = {
-  you: ["ml", "training", "data", "fundraising", "recruiting", "pr", "product"],
+  // the CEO (you, or an AI lab's founder in Vanilla) can do every kind of work
+  you: ["ml", "training", "data", "alignment", "security", "pr", "product", "policy", "fundraising", "recruiting", "law", "recon"],
   wes: ["ml", "training", "data"],
   daniel: ["fundraising", "recruiting", "pr", "product"],
   ivan: ["ml", "training", "alignment"],

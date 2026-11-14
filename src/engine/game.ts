@@ -5601,7 +5601,10 @@ function stanText(s: GameState, op: StanOp | "blocked"): void {
   const pool = STAN_ATTACK_TEXTS[op];
   const used = new Set(s.twidsUsed ?? []);
   const fresh = pool.map((text, i) => ({ text, key: `stan-${op}:${i}` })).filter(({ key }) => !used.has(key));
-  const from = fresh.length ? fresh : pool.map((text, i) => ({ text, key: `stan-${op}:${i}` }));
+  const recent = new Set((s.texts ?? []).filter((t) => t.from === "stan").slice(0, 4).map((t) => t.text));
+  const all = pool.map((text, i) => ({ text, key: `stan-${op}:${i}` }));
+  const notRecent = all.filter((x) => !recent.has(x.text));
+  const from = fresh.length ? fresh : notRecent.length ? notRecent : all;
   let r: number;
   [r, s.seed] = rand(s.seed);
   const pick = from[Math.floor(r * from.length)];
