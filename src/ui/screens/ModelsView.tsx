@@ -14,6 +14,7 @@ import {
   canPredict,
   postCost,
   postDays,
+  postDaysEquation,
   postMethods,
   preAlgorithms,
   SCORE_SPREAD,
@@ -57,6 +58,7 @@ import {
   revenuePerUser,
   usersPerGpu,
   setServing,
+  setAutoServe,
   whyNotRelease,
   type Model,
   gpuPower,
@@ -66,6 +68,7 @@ import {
   mlLevel,
   planCost,
   planDays,
+  planDaysEquation,
   powerPrice,
   releaseModel,
   marketModels,
@@ -241,7 +244,7 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
                 </div>
               </label>
               <dl className="rate-list plan-summary">
-                <div><dt>Takes</dt><dd>{planDays(game, plan).toLocaleString()} days</dd></div>
+                <div title={planDaysEquation(game, plan)} style={{ cursor: "help" }}><dt>Takes</dt><dd>{planDays(game, plan).toLocaleString()} days</dd></div>
                 <div><dt>Power bill</dt><dd>{money(planCost(game, plan))}</dd></div>
                 <div>
                   <dt>Intelligence</dt>
@@ -250,7 +253,7 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
                 <div><dt>Misalignment risk</dt><dd className={risk > 0.25 ? "why" : ""}>{Math.round(risk * 100)}%</dd></div>
               </dl>
               <button id="start-training" className="hq-btn" disabled={!!why} onClick={() => update((g) => startTraining(g, plan))}>
-                Train · {planDays(game, plan)} days · {money(planCost(game, plan))}
+                <span title={planDaysEquation(game, plan)}>Train · {planDays(game, plan)} days</span> · {money(planCost(game, plan))}
               </button>
               {why && <span className="why small">{why}</span>}
             </div>
@@ -620,9 +623,12 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
       <td className="row-actions">
         {m.released ? (
           <span className="stepper">
-            <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
+            <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
             <span className="mono small">{flops(m.serving)}</span>
-            <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
+            <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
+            <label className="small muted" title="Every day, give it exactly the compute its users need: free compute when it needs more, and back to the pool when it needs less.">
+              <input type="checkbox" checked={!!m.autoServe} onChange={(e) => update((g) => setAutoServe(g, m.id, e.target.checked))} /> Auto
+            </label>
           </span>
         ) : (
           <span className="release-box">
@@ -702,7 +708,7 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
           <input type="range" min={1} max={Math.max(1, free)} value={plan.gpus} onChange={(e) => setGpus(Number(e.target.value))} />
         </label>
         <p className="small">
-          Takes {postDays(m, plan).toLocaleString()} days · power bill {money(postCost(game, m, plan))}
+          <span title={postDaysEquation(m, plan)} style={{ cursor: "help" }}>Takes {postDays(m, plan).toLocaleString()} days</span> · power bill {money(postCost(game, m, plan))}
         </p>
         {why && <span className="why small">{why}</span>}
         <Protocols m={m} game={game} update={update} gpus={plan.gpus} onDone={onClose} />

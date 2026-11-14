@@ -80,7 +80,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     roles: ["data", "training"],
     posts: 4,
     name: "Data Lab",
-    description: "Storage, scrapers and the people who run them. Room for data engineers and data center technicians.",
+    description: "Retired: old saves turn these into small data centers. Rival campuses still draw them.",
     task: "data",
     cost: 500_000,
     buildDays: 75,
@@ -219,13 +219,13 @@ export function isHq(type: BuildingType): boolean {
 }
 
 /** Buildings the player can build (Headquarters comes with the company). */
-export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office", "power_plant", "bio_lab", "physics_lab", "robotics_lab", "chip_foundry"];
+export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "alignment_center", "marketing_pod", "recruiting_office", "law_office", "power_plant", "bio_lab", "physics_lab", "robotics_lab", "chip_foundry"];
 
 /** Labs an AGI runs. Each needs its skill in Company expansion (unlock "build:<type>") and opens Science. */
 export const FRONTIER_LABS: BuildingType[] = ["bio_lab", "physics_lab", "robotics_lab", "chip_foundry"];
 
 /** Buildings you can upgrade, each once you've learned it in the Company expansion skill. Tier 1 is what you build. */
-export const TIERED: BuildingType[] = ["hq", "ml_lab", "datacenter", "alignment_center", "marketing_pod", "recruiting_office", "law_office"];
+export const TIERED: BuildingType[] = ["hq", "ml_lab", "alignment_center", "marketing_pod", "recruiting_office", "law_office"];
 export const MAX_TIER = 3;
 /** Desks and security posts at each tier, as a multiple of tier 1; and extra server racks where it has any. */
 export const TIER_DESKS = [1, 1.75, 2.5];

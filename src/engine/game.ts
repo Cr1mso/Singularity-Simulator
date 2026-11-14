@@ -184,6 +184,7 @@ export interface Model {
   open?: boolean; // released as open weights (Commons): free, a price floor, and anyone can build on it
   certified?: boolean; // passed an audit on top of an alignment test: sells to enterprise and the government
   price?: number; // your price as a multiple of the market's (Pricing); 1 when unset
+  autoServe?: boolean; // serving GPUs follow what its users need each day (autoServeDay)
 }
 
 /** Post-training: the methods to use, and how much to lean towards capability (1) or safety (0). */
@@ -1015,7 +1016,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 53;
+export const SAVE_VERSION = 54;
 
 export type AiField = Field;
 
@@ -1395,10 +1396,10 @@ export function createGame(
     });
   }
   const homes = { buildings, farms: [] as Farm[], staff, land: start.land, nextBuildingId: buildings.length + 1 };
-  settleStaff(homes);
   const farmPlot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !buildings.some((b) => b.plot === i)) ?? MAX_PLOTS - 1;
-  const hasFarm = start.gpus - hqRacks * RACK_SLOTS > 0;
-  const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + 1 + (hasFarm ? 1 : 0))); // always a free plot to build on
+  homes.farms = startFarms(start.gpus - hqRacks * RACK_SLOTS, farmPlot); // first, so data engineers can sit in it
+  settleStaff(homes);
+  const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + homes.farms.length + 1)); // always a free plot to build on
   const eliteXp: GameState["eliteXp"] = {};
   for (const id of start.elites) eliteXp[id] = initialXp(id);
   // Executives start with their given title and task, or on what they're best at.
@@ -1469,7 +1470,7 @@ export function createGame(
     owners: startingOwners(start, founderName),
     ipo: null,
     isPublic: false,
-    farms: startFarms(start.gpus - hqRacks * RACK_SLOTS, farmPlot),
+    farms: homes.farms,
     chips: [{ gen: chipGenAt(start.startDate), count: start.gpus }],
     chipsLeft: marketShare(chipGenAt(start.startDate)),
     chipShock: 1,
@@ -1643,8 +1644,18 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       f.plot = spot.plot;
       f.site = null; // it stands on a campus now
     }
-    // anyone who already had data centers keeps the skill for them
-    if (game.farms.length && !game.algorithms.includes("farm_small")) game.algorithms = [...game.algorithms, "farm_small"];
+    // version 54: Data Labs are gone. Each becomes a small data center on its plot, and its people move in
+    // (data center technicians are gone too: they become data engineers). Small data centers come free.
+    if (fromVersion < 54) {
+      for (const b of game.buildings.filter((x) => x.type === "datacenter")) {
+        const id = game.farms.reduce((n, f) => Math.max(n, f.id), 0) + 1;
+        game.farms = [...game.farms, { id, kind: "small", site: null, campus: b.campus ?? 0, plot: b.plot, daysLeft: b.daysLeft, upgrade: null, paid: b.paid ?? BUILDINGS.datacenter.cost }];
+        game.staff = game.staff.map((p) => (p.building === b.id ? { ...p, building: -id } : p));
+        game.buildings = game.buildings.filter((x) => x.id !== b.id);
+      }
+      game.staff = game.staff.map((p) => (p.task === "training" ? { ...p, task: "data", aspect: roleFor("data").aspect } : p));
+    }
+    if (!game.algorithms.includes("farm_small")) game.algorithms = [...game.algorithms, "farm_small"];
     settleStaff(game); // regular staff move out of Headquarters, which is for executives now
     game.models = game.models.map((m) => ({
       ...m,
@@ -1739,7 +1750,7 @@ export function facilities(state: Pick<GameState, "buildings" | "farms">): Facil
   });
   const sites = state.farms.map((f) => {
     const def = FARM_BY_KIND[f.kind];
-    return { id: -f.id, name: def.name, roles: ["training"] as TaskId[], desks: def.desks, posts: def.posts, racks: def.racks, maxRacks: def.racks, ready: f.daysLeft === 0 };
+    return { id: -f.id, name: def.name, roles: ["data"] as TaskId[], desks: def.desks, posts: def.posts, racks: def.racks, maxRacks: def.racks, ready: f.daysLeft === 0 };
   });
   return [...campus, ...sites];
 }
@@ -1795,7 +1806,13 @@ function settleStaff(g: Pick<GameState, "buildings" | "farms" | "staff" | "land"
     let seat = findSeat(places, g.staff, p.task);
     const type = BUILDING_ORDER.find((t) => buildingAllows(t, p.task));
     const plot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !g.buildings.some((b) => (b.campus ?? 0) === 0 && b.plot === i) && !g.farms.some((f) => f.campus === 0 && f.plot === i));
-    if (!seat && type && plot !== undefined) {
+    if (!seat && p.task === "data" && plot !== undefined) {
+      // data engineers work in data centers: a small one goes up for them
+      const id = g.farms.reduce((n, f) => Math.max(n, f.id), 0) + 1;
+      g.farms.push({ id, kind: "small", site: null, campus: 0, plot, daysLeft: 0, upgrade: null });
+      g.land = Math.max(g.land, plot + 1);
+      seat = facility(g, -id);
+    } else if (!seat && type && plot !== undefined) {
       const b: Building = { id: g.nextBuildingId++, type, plot, campus: 0, daysLeft: 0, racks: 0, tier: 1, upgradeDays: 0 };
       g.buildings.push(b);
       g.land = Math.max(g.land, plot + 1);
@@ -3114,6 +3131,30 @@ export function planDays(state: GameState, plan: TrainingPlan): number {
   return Math.max(1, Math.ceil(planCompute(state, plan) / Math.max(1, plan.gpus)));
 }
 
+const n2 = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+/** The equation behind planDays, with this plan's numbers, for the hover on a run's length. */
+export function planDaysEquation(state: GameState, plan: TrainingPlan): string {
+  const size = sizeOf(plan.size);
+  const eff = algoProduct(state, "computeEff");
+  const speed = trainSpeedMult(state);
+  const need = planCompute(state, plan);
+  const lines = [
+    "Days = compute needed ÷ compute used (rounded up, at least 1)",
+    "Compute needed = size × data work × passes × GPU-days per TB × method overhead ÷ compute efficiency",
+    `  size (${size.name}): ×${n2(size.computeMult)}`,
+    `  data work: ${n2(plan.data)} TB${plan.data > 1 ? ` ^ ${n2(DATA_TIME_EXPONENT)}` : ""} = ${n2(dataWork(plan.data))}`,
+    `  passes: ×${plan.passes}`,
+    `  GPU-days per TB: ${n2(GPU_DAYS_PER_TB)}`,
+    `  method overhead: 1 + 0.03 × ${Math.max(0, plan.algorithms.length - 1)} extra methods = ×${n2(algorithmOverhead(plan.algorithms))}`,
+    `  compute efficiency (skills): ÷${n2(eff)}`,
+    `  = ${n2(need)} GPU-days`,
+    `Days = ${n2(need)} ÷ ${n2(Math.max(1, plan.gpus))} GPUs = ${planDays(state, plan).toLocaleString("en-US")}`,
+  ];
+  if (speed !== 1) lines.push(`Then each day of work takes ${n2(1 / speed)} days on the calendar (training speed ×${n2(speed)}): about ${Math.ceil(planDays(state, plan) / speed).toLocaleString("en-US")} days`);
+  return lines.join("\n");
+}
+
 /** The power bill: compute-days run, times the price per compute-day. */
 export function planCost(state: GameState, plan: TrainingPlan): number {
   return Math.round(planCompute(state, plan) * computePowerPrice(state));
@@ -3195,6 +3236,18 @@ export function postCompute(m: Model, plan: PostPlan): number {
 
 export function postDays(m: Model, plan: PostPlan): number {
   return Math.max(1, Math.ceil(postCompute(m, plan) / Math.max(1, plan.gpus)));
+}
+
+/** The equation behind postDays, with this plan's numbers. */
+export function postDaysEquation(m: Model, plan: PostPlan): string {
+  const size = sizeOf(m.size);
+  const need = postCompute(m, plan);
+  return [
+    "Days = compute needed ÷ compute used (rounded up, at least 1)",
+    "Compute needed = size × 20 × (4 + methods)",
+    `  = ${n2(size.computeMult)} (${size.name}) × 20 × (4 + ${plan.methods.length}) = ${n2(need)} GPU-days`,
+    `Days = ${n2(need)} ÷ ${n2(Math.max(1, plan.gpus))} GPUs = ${postDays(m, plan).toLocaleString("en-US")}`,
+  ].join("\n");
 }
 
 export function postCost(state: GameState, m: Model, plan: PostPlan): number {
@@ -4776,6 +4829,28 @@ export function setServing(state: GameState, modelId: number, gpus: number): Gam
   return { ...state, models: state.models.map((x) => (x.id === modelId ? { ...x, serving: n } : x)) };
 }
 
+/** Turn automatic serving on or off for a released model. On, it is set right away and then every day. */
+export function setAutoServe(state: GameState, modelId: number, on: boolean): GameState {
+  const next = { ...state, models: state.models.map((x) => (x.id === modelId ? { ...x, autoServe: on } : x)) };
+  return on ? autoServeDay(next) : next;
+}
+
+/** Models on automatic serving get the GPUs their users need: no more (that only costs power), and no fewer
+ *  while there are free GPUs. Spare GPUs come back first, so they can go to the models short of them. */
+export function autoServeDay(state: GameState): GameState {
+  const auto = state.models.filter((m) => m.released && m.autoServe);
+  if (!auto.length) return state;
+  let s = state;
+  for (const pass of ["down", "up"] as const) {
+    for (const { id } of auto) {
+      const m = s.models.find((x) => x.id === id)!;
+      const want = gpusToServe(s, m);
+      if (pass === "down" ? want < m.serving : want > m.serving) s = setServing(s, id, want);
+    }
+  }
+  return s;
+}
+
 // ---------- Investors ----------
 
 export type Offer = { blocked: string } | { round: number; amount: number; valuation: number; stake: number };
@@ -5632,9 +5707,10 @@ function exDay(s: GameState, date: string): void {
   }
 }
 
-export function tick(state: GameState): GameState {
+export function tick(today: GameState): GameState {
+  if (today.gameOver) return today;
+  const state = autoServeDay(today);
   const date = addDays(state.date, 1);
-  if (state.gameOver) return state;
   const next: GameState = { ...state, date };
   const e = effort(state);
   const r = rates(state);

@@ -35,7 +35,7 @@ New skills in this revision, so every branch has at least three:
 - **Shell companies** (Reconnaissance, 2020): failed bribes cost ×0.85.
 - **Disinformation** (Reconnaissance, 2022): adds to sabotage strength.
 
-Company expansion no longer seals building tiers behind owning the building. Instead, Research Lab II opens Alignment Center II, Data Lab II opens Recruiting Office II, and Headquarters II opens Marketing Center II and Law Office II. Those tiers are only useful once you've grown, and this keeps every branch three to five skills long.
+Company expansion no longer seals building tiers behind owning the building. Instead, Research Lab II opens Alignment Center II, Open-plan offices opens Recruiting Office II, and Headquarters II opens Marketing Center II and Law Office II. Those tiers are only useful once you've grown, and this keeps every branch three to five skills long.
 
 ### Branch map
 
@@ -95,7 +95,7 @@ Revision 3 (marketing rework): every branch now starts with the skill that lets 
 
 - **Lane 1, open from the start:** Open-plan offices → (Mezzanine floors → Campus towers; Headquarters II → Headquarters III)
 - **Lane 1, opens after Open-plan offices:** Research Lab II → (Research Lab III; Alignment Center II → Alignment Center III)
-- **Lane 1, opens after Open-plan offices:** Data Lab II → (Data Lab III; Recruiting Office II → Recruiting Office III)
+- **Lane 1, opens after Open-plan offices:** Recruiting Office II → Recruiting Office III (Data Labs are gone: data engineers work in data centers)
 - **Lane 2, open from the start:** Small data centers → Medium data centers → Large data centers → Hyperscale data centers → Gigawatt data centers
 - **Lane 2, opens after Small data centers:** Dense racks → Liquid cooling → Immersion cooling
 - **Lane 3, open from the start:** Prefab construction → (Efficient buildings; Modular construction)
@@ -641,7 +641,7 @@ Marketing exists to make money: it raises **hype** (more people try your models,
 Three roots: **more people per building** (Open-plan offices), **more machines** (Small data centers) and **faster building** (Prefab construction). Building tiers hang off them, and the tiers for buildings you might never build are sealed until you build one.
 
 ### Root 1: Open-plan offices (2017) — 25% more desks.
-- **Leads to**: Mezzanine floors (2020, 50%) → Campus towers (2024, ×2); Headquarters II → III; Research Lab II → III; Data Lab II → III.
+- **Leads to**: Mezzanine floors (2020, 50%) → Campus towers (2024, ×2); Headquarters II → III; Research Lab II → III; Recruiting Office II → III.
 - **Why**: Your HQ, labs and data labs are the buildings everyone has, so their upgrades sit in the open tree.
 
 ### Root 2: Small data centers (2017) — build data centers on your plots.

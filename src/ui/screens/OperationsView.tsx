@@ -186,7 +186,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
             <button id="open-train" className="hq-btn" onClick={() => setOpen("train")}>Train a model</button>
             <span className="muted small">
               {run
-                ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left${effort(game).training <= 0 ? " (paused: no technicians)" : ""}.`
+                ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left${effort(game).training <= 0 ? " (paused: nobody on model training)" : ""}.`
                 : "Pretrain a new model, or post-train one you have with reinforcement learning."}
             </span>
           </div>

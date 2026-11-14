@@ -12,6 +12,7 @@ import {
   runwayMonths,
   servingPower,
   setServing,
+  setAutoServe,
   eliteName,
   type GameState,
   eliteSalary,
@@ -89,8 +90,11 @@ export function MoneyPanel({ game, update, goTo, onOpenModels, onClose }: Props)
                       Serving on <strong className="mono">{flops(m.serving)}</strong> <span className="muted">(needs {flops(need)} for all its users)</span>
                     </span>
                     <span className="stepper">
-                      <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
-                      <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
+                      <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
+                      <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
+                      <label className="small muted" title="Every day, give it exactly the compute its users need.">
+                        <input type="checkbox" checked={!!m.autoServe} onChange={(e) => update((g) => setAutoServe(g, m.id, e.target.checked))} /> Auto
+                      </label>
                     </span>
                   </div>
                 </li>

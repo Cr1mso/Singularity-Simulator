@@ -245,8 +245,6 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 
 | Skill | Cost | What it does in the game |
 |---|---|---|
-| Data Lab II | 65 | lets you upgrade Data Labs to tier II |
-| Data Lab III | 1,100 | lets you upgrade Data Labs to tier III |
 | Recruiting Office II | 65 | lets you upgrade Recruiting Offices to tier II |
 | Recruiting Office III | 1,100 | lets you upgrade Recruiting Offices to tier III |
 
@@ -254,7 +252,7 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 
 | Skill | Cost | What it does in the game |
 |---|---|---|
-| Small data centers | 25 | lets you build Small data centers |
+| Small data centers | start | the foundation everything else builds on, lets you build Small data centers |
 | Medium data centers | 170 | lets you upgrade data centers to Medium data centers |
 | Large data centers | 1,100 | lets you upgrade data centers to Large data centers |
 
@@ -368,7 +366,7 @@ The Race doctrine. Be first to every capability. Bigger runs, faster releases, a
 |---|---|---|---|
 | Ship it | 1 | 440 | a release that reaches a new capability step brings a launch rush: 30% more users for 30 days |
 | Parallel experiments | 2 | 1,100 | training runs go 30% faster |
-| Crunch culture | 2 | 3,000 | ML researchers, technicians and data engineers work 30% harder; approval settles 3 lower and standing 5 lower |
+| Crunch culture | 2 | 3,000 | ML researchers, data engineers and anyone on model training work 30% harder; approval settles 3 lower and standing 5 lower |
 | Capability demos | 3 | 7,700 | each release that reaches a new capability step adds 5 approval |
 
 **Capability**

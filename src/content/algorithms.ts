@@ -371,13 +371,11 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "alignment_center_t3", parent: "alignment_center_t2", year: 2022, name: "Alignment Center III", unlock: "alignment_center:3" },
   ],
   opsbldg: [
-    { id: "datacenter_t2", requires: ["space1"], year: 2018, name: "Data Lab II", unlock: "datacenter:2" },
-    { id: "datacenter_t3", parent: "datacenter_t2", year: 2021, name: "Data Lab III", unlock: "datacenter:3" },
-    { id: "recruiting_office_t2", parent: "datacenter_t2", year: 2018, name: "Recruiting Office II", unlock: "recruiting_office:2" },
+    { id: "recruiting_office_t2", requires: ["space1"], year: 2018, name: "Recruiting Office II", unlock: "recruiting_office:2" },
     { id: "recruiting_office_t3", parent: "recruiting_office_t2", year: 2021, name: "Recruiting Office III", unlock: "recruiting_office:3" },
   ],
   farms: [
-    { id: "farm_small", year: 2017, name: "Small data centers", unlock: "farm:small" },
+    { id: "farm_small", starting: true, year: 2017, name: "Small data centers", unlock: "farm:small" },
     { id: "farm_medium", parent: "farm_small", year: 2019, name: "Medium data centers", unlock: "farm:medium" },
     { id: "farm_large", parent: "farm_medium", year: 2021, name: "Large data centers", unlock: "farm:large" },
   ],
@@ -410,7 +408,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
   fr_speed: [
     { id: "fr_shipit", tier: 1, year: 2020, name: "Ship it", effect: "a release that reaches a new capability step brings a launch rush: 30% more users for 30 days" },
     { id: "fr_parallel", parent: "fr_shipit", tier: 2, year: 2021, name: "Parallel experiments", effect: "training runs go 30% faster" },
-    { id: "fr_crunch", parent: "fr_shipit", tier: 2, year: 2022, name: "Crunch culture", effect: "ML researchers, technicians and data engineers work 30% harder; approval settles 3 lower and standing 5 lower" },
+    { id: "fr_crunch", parent: "fr_shipit", tier: 2, year: 2022, name: "Crunch culture", effect: "ML researchers, data engineers and anyone on model training work 30% harder; approval settles 3 lower and standing 5 lower" },
     { id: "fr_demos", parent: "fr_parallel", tier: 3, year: 2023, name: "Capability demos", effect: "each release that reaches a new capability step adds 5 approval" },
   ],
   fr_capability: [

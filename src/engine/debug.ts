@@ -122,7 +122,7 @@ export function jumpToAgi(state: GameState): GameState {
   // a real headquarters and a full campus, every building at tier III
   const buildings = g.buildings.map((b) => (b.plot === 0 && b.campus === 0 ? { ...b, type: "hq" as BuildingType, tier: 3, daysLeft: 0 } : { ...b, daysLeft: 0, tier: b.type === "power_plant" ? b.tier : 3 }));
   // four plots stay empty for the frontier labs
-  const want: BuildingType[] = ["ml_lab", "alignment_center", "datacenter", "law_office", "recruiting_office", "marketing_pod", "power_plant"];
+  const want: BuildingType[] = ["ml_lab", "alignment_center", "law_office", "recruiting_office", "marketing_pod", "power_plant"];
   let id = g.nextBuildingId;
   for (let plot = 0, i = 0; plot < MAX_PLOTS && i < want.length; plot++) {
     if (buildings.some((b) => b.campus === 0 && b.plot === plot) || g.farms.some((f) => f.campus === 0 && f.plot === plot)) continue;

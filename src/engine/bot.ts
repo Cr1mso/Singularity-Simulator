@@ -88,6 +88,7 @@ import {
   bestModel,
   build,
   buyFarm,
+  farmUpgradeCost,
   buyGpus,
   buyLand,
   buyRack,
@@ -454,8 +455,8 @@ function data(s: GameState, b: Brain): GameState {
 const HOME: Record<BotTask, BuildingType> = {
   ml: "ml_lab",
   alignment: "ml_lab",
-  training: "datacenter",
-  data: "datacenter",
+  training: "ml_lab",
+  data: "ml_lab", // data engineers work in data centers: see makeRoom
   pr: "marketing_pod",
   fundraising: "marketing_pod",
   security: "ml_lab",
@@ -492,7 +493,7 @@ function grow(s: GameState, b: Brain): GameState {
   for (let i = 0; i < 40 && money > 0; i++) {
     const counts = Object.fromEntries(BOT_TASKS.map((t) => [t, g.staff.filter((p) => p.task === t).length])) as Record<BotTask, number>;
     const staff = g.staff.length + 1;
-    const want = BOT_TASKS.filter((t) => b.mix[t] > 0.02).sort((x, y) => counts[x] / staff - b.mix[x] / total - (counts[y] / staff - b.mix[y] / total))[0];
+    const want = BOT_TASKS.filter((t) => b.mix[t] > 0.02 && ROLES.some((r) => r.task === t)).sort((x, y) => counts[x] / staff - b.mix[x] / total - (counts[y] / staff - b.mix[y] / total))[0];
     if (!want) break;
     const role = ROLES.find((r) => r.task === want)!;
     const place = facilities(g).find((f) => maxHire(g, f.id, role.id) > 0);
@@ -512,6 +513,16 @@ function grow(s: GameState, b: Brain): GameState {
 
 /** No desk for a kind of work: build where it's done, buying land first if it must. */
 function makeRoom(s: GameState, task: TaskId): GameState {
+  if (task === "data") {
+    // data engineers work in data centers: build one, or grow one into a bigger size (more desks)
+    if (s.farms.some((f) => f.daysLeft > 0)) return s;
+    const spot = freePlot(s);
+    if (spot && !whyNotBuyFarm(s, spot.campus, spot.plot)) return buyFarm(s, spot.campus, spot.plot);
+    const grow = s.farms.find((f) => !whyNotUpgradeFarm(s, f.id));
+    if (grow && s.cash > farmUpgradeCost(grow.kind) * 3) return upgradeFarm(s, grow.id);
+    if (spot) return s;
+    return s.land < MAX_PLOTS ? buyLand(s) : newCampus(s, s.cash / 4);
+  }
   const type = HOME[task as BotTask] ?? "ml_lab";
   const upgradable = s.buildings.find((x) => x.type === type && !whyNotUpgradeBuilding(s, x.id));
   if (upgradable && s.cash > BUILDINGS[type].cost * 3) return upgradeBuilding(s, upgradable.id);

@@ -396,7 +396,7 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
             <button id="build-farm" className="build-option" disabled={!!farmWhy} title={farmWhy ?? small.description} onClick={() => update((g) => buyFarm(g, campus, plot))}>
               <span>{small.name}</span>
               <span className="muted small">
-                {money(farmCost(game, "small"))} · {small.days} days · {small.racks} server racks ({(small.racks * RACK_SLOTS).toLocaleString()} GPUs) · {small.desks} desks for technicians · {small.posts} security posts
+                {money(farmCost(game, "small"))} · {small.days} days · {small.racks} server racks ({(small.racks * RACK_SLOTS).toLocaleString()} GPUs) · {small.desks} desks for data engineers · {small.posts} security posts
                 {farmWhy ? ` · ${farmWhy}` : " · upgrade it to bigger sizes later"}
               </span>
             </button>
