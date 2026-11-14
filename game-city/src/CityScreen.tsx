@@ -10,7 +10,7 @@ import { saveArena, saveGame } from "../../src/ui/save";
 import { labScore, updateLab, worldTick, YOU, type World } from "../../src/engine/arena";
 import { useSettings } from "../../src/ui/settings";
 import type { StartCondition } from "../../src/content/starts";
-import { RIVAL_BY_ID } from "../../src/content/rivals";
+import { RIVAL_BY_ID, RIVALS } from "../../src/content/rivals";
 import { ALGORITHM_BY_ID } from "../../src/content/algorithms";
 import { playSfx } from "../../src/ui/audio";
 import { FARMS, FARM_BY_KIND, FARM_SITES } from "../../src/content/farms";
@@ -66,7 +66,7 @@ import { CityView, type Badge, type BlockInfo, type CityPlot, type OwnedBlock, t
 import { artColor, labStyle, type Art } from "./city/art";
 import { BlockPanel, BuyCampusInWindow } from "./Land";
 import { RivalCity } from "./RivalCity";
-import { buildSiteFarm, buyoutCost, buyoutOfFarm, buyoutsOf, openStates, US_STATES, whyNotSiteFarm } from "./rules";
+import { buildSiteFarm, buyoutCost, buyoutOfFarm, buyoutsOf, labHomes, openStates, US_STATES, whyNotSiteFarm } from "./rules";
 import { BuildingPanel } from "./BuildingPanel";
 import { badgesByPlace, OPS, opHomes, type Place } from "./ops";
 
@@ -312,7 +312,20 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
     if (here === 0 && i === game.land) return { kind: "forsale", price: money(landPrice(game)) };
     return { kind: "locked" };
   });
-  const cityName = here === 0 ? game.hq.city : campusName(game, here);
+  // every lab gets its own home town, in its own state (yours first)
+  const homes = useMemo(
+    () =>
+      world
+        ? labHomes(world.labs.map((l) => ({ id: l.id, city: l.state.hq.city, fixed: l.seat === "human" })))
+        : labHomes([{ id: YOU, city: solo.hq.city, fixed: true }, ...RIVALS.map((r) => ({ id: r.id, city: r.hq.city }))]),
+    [world?.labs.length, solo.hq.city],
+  );
+  const myHome = homes.get(world ? viewLab : YOU);
+  const homeName = myHome ? `${myHome.city}, ${myHome.state}` : game.hq.city;
+  const otherHomes = [...homes.entries()].filter(([id]) => id !== (world ? viewLab : YOU)).map(([, t]) => t.state);
+  const cityName = here === 0 ? homeName : campusName(game, here);
+  const lastIncident = (game.publicLog ?? []).find((e) => e.kind === "incident");
+  const incidentDays = lastIncident ? Math.round((Date.parse(game.date) - Date.parse(lastIncident.date)) / 864e5) : null;
   const campusIds = [0, ...game.campuses.map((c) => c.id)];
   // the blocks of town you bought out around this campus, and what stands on them
   const buyouts = buyoutsOf(game);
@@ -331,8 +344,6 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const yearAgo = `${Number(game.date.slice(0, 4)) - 1}${game.date.slice(4)}`;
   const recent = buyouts.filter((b) => b.date >= yearAgo).length; // fresh evictions bring people to the gate
   const unrest = Math.max(0, Math.min(1, (58 - game.approval) / 40 + recent * 0.08));
-  const best = bestKnownModel(game);
-  const awareness = best ? best.score / 150 : 0;
 
   // what you can build, SimCity style: pick it from the toolbar, then click an empty plot
   const toolIds: ToolId[] = [...BUILDING_ORDER.filter((t) => !FRONTIER_LABS.includes(t) || hasUnlock(game, `build:${t}`)), "farm"];
@@ -394,7 +405,7 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       setTool(null);
       setCampus(site.b.campus);
       setSelected(null);
-      setBlock({ bx: site.b.bx, by: site.b.by, lot: "shacks", eligible: false, dense: false });
+      setBlock({ bx: site.b.bx, by: site.b.by, lot: "houses", eligible: false });
       setTab(tabId);
       return;
     }
@@ -430,7 +441,7 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       .filter((c) => coordsOf(c.city))
       .map((c): Marker => ({ id: `campus-${c.id}`, lon: coordsOf(c.city)![0], lat: coordsOf(c.city)![1], label: `${game.companyName} · ${c.city.split(",")[0]}`, kind: "player", onClick: () => (setOverlay(null), setCampus(c.id), setSelected(null), setBlock(null)) })),
     ...(canExpand
-      ? openStates(game).map((s): Marker => ({ id: `land-${s.state.replace(/ /g, "-")}`, lon: s.lon, lat: s.lat, label: s.city, kind: "place", color: "#f2c94c", onClick: () => setBuying(s.state) }))
+      ? openStates(game, [...otherHomes, myHome?.state ?? ""]).map((s): Marker => ({ id: `land-${s.state.replace(/ /g, "-")}`, lon: s.lon, lat: s.lat, label: s.city, kind: "place", color: "#f2c94c", onClick: () => setBuying(s.state) }))
       : []),
     { id: "gsm", lon: GSM.hq.lon, lat: GSM.hq.lat, label: "GSM", kind: "place", color: "#7bd389", onClick: () => setOverlay({ kind: "place", id: "gsm" }) },
     ...GOVERNMENTS.map(
@@ -438,11 +449,11 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
     ),
     ...(world
       ? world.labs.map(
-          (l): Marker => ({ id: `lab-${l.id}`, lon: l.state.hq.lon, lat: l.state.hq.lat, label: l.name, kind: l.id === viewLab ? "player" : "rival", color: l.color, onClick: () => (setOverlay(null), setCampus(0), setSelected(null), setViewLab(l.id)) }),
+          (l): Marker => ({ id: `lab-${l.id}`, lon: homes.get(l.id)?.lon ?? l.state.hq.lon, lat: homes.get(l.id)?.lat ?? l.state.hq.lat, label: l.name, kind: l.id === viewLab ? "player" : "rival", color: l.color, onClick: () => (setOverlay(null), setCampus(0), setSelected(null), setViewLab(l.id)) }),
         )
-      : [{ id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => (setOverlay(null), setCampus(0), setSelected(null)) } as Marker]),
+      : [{ id: "hq", lon: myHome?.lon ?? game.hq.lon, lat: myHome?.lat ?? game.hq.lat, label: game.companyName, kind: "player", onClick: () => (setOverlay(null), setCampus(0), setSelected(null)) } as Marker]),
     ...visibleRivals(game).map(
-      (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setOverlay({ kind: "rival", id: r.id }) }),
+      (r): Marker => ({ id: r.id, lon: homes.get(r.id)?.lon ?? r.hq.lon, lat: homes.get(r.id)?.lat ?? r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setOverlay({ kind: "rival", id: r.id }) }),
     ),
     { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: ENVY.name, kind: "place", color: "#7bd389", labelBelow: true, onClick: () => setOverlay({ kind: "place", id: "envy" }) },
   ];
@@ -466,7 +477,7 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         style={style}
         owner={game.companyName}
         unrest={unrest}
-        awareness={awareness}
+        incidentDays={incidentDays}
         owned={owned}
         selectedBlock={block ? `${block.bx},${block.by}` : null}
         onSelectBlock={onBlock}
@@ -482,7 +493,7 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         <nav className="city-campuses" aria-label="Campuses">
           {campusIds.map((id) => (
             <button key={id} id={`campus-tab-${id}`} className={`city-chip${id === here ? " is-on" : ""}`} onClick={() => (setCampus(id), setSelected(null), setTool(null), setBlock(null))}>
-              {id === 0 ? game.hq.city.split(",")[0] : campusName(game, id).split(",")[0]}
+              {id === 0 ? homeName.split(",")[0] : campusName(game, id).split(",")[0]}
             </button>
           ))}
           {hqBuilding(game).type === "hq" && !watching && (
@@ -607,7 +618,7 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         {buyMode && !tool && !block && (
           <div className="city-hint" role="status">
             <span>
-              Homes outlined in red can be bought out · <strong>{money(buyoutCost(game))}</strong> each and some of the public's goodwill. Click one.
+              Anything outlined in red can be bought out and bulldozed · <strong>{money(buyoutCost(game))}</strong> and some of the public's goodwill. Click one.
             </span>
             <button className="link-btn small" onClick={() => setBuyMode(false)}>Done (Esc)</button>
           </div>
@@ -634,11 +645,11 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             {overlay.kind === "map" && <WorldMap markers={markers} />}
             {overlay.kind === "skills" && <ResearchView game={game} update={act} />}
             {overlay.kind === "place" && <PlaceView id={overlay.id} game={game} onBack={() => setOverlay({ kind: "map" })} />}
-            {rival && <RivalCity rival={rival} game={game} update={act} onBack={() => setOverlay({ kind: "map" })} />}
+            {rival && <RivalCity rival={rival} place={homes.get(rival.id) ? `${homes.get(rival.id)!.city}, ${homes.get(rival.id)!.state}` : rival.hq.city} game={game} update={act} onBack={() => setOverlay({ kind: "map" })} />}
           </div>
         </div>
       )}
-      {buying && <BuyCampusInWindow game={game} update={act} state={buying} onClose={() => setBuying(null)} onBought={(id) => (setBuying(null), setOverlay(null), setCampus(id), setSelected(null), setBlock(null))} />}
+      {buying && <BuyCampusInWindow game={game} update={act} state={buying} homes={otherHomes} onClose={() => setBuying(null)} onBought={(id) => (setBuying(null), setOverlay(null), setCampus(id), setSelected(null), setBlock(null))} />}
 
       </div>
 
@@ -671,11 +682,11 @@ export function CityScreen({ start, initialGame, initialWorld, resumed, onQuit, 
               id="tool-buyout"
               className={`city-tool city-tool-buyout${buyMode ? " is-on" : ""}`}
               disabled={watching}
-              title="Buy people out of the homes next to your wall and bulldoze them for data centers. Costs approval."
+              title="Buy the blocks next to your land (homes, shops, parks, schools) and bulldoze them for data centers. Costs approval."
               onClick={() => (setTool(null), setSelected(null), setBuyMode((m) => !m))}
             >
               <span className="city-tool-icon" aria-hidden="true">⌂</span>
-              <span className="city-tool-name">Buy out homes</span>
+              <span className="city-tool-name">Buy out the neighbours</span>
               <span className="city-tool-cost mono">{money(buyoutCost(game))}</span>
             </button>
           )}

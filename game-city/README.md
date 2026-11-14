@@ -23,21 +23,23 @@ screen, so every rule and balance change made there shows up here too.
   a federal case, construction.
 - Top right: Skills, the world map (visit rivals and places, and buy land for a new campus at any
   yellow pin), and the menu. Your campuses are the chips at the top left.
-- It's dark. Your campus is a walled compound with guard towers and searchlights; inside it there
-  is nothing but your lab's buildings. Around it is a grim town: tenements, shacks, ruins,
-  junkyards, industry and propaganda billboards, with protesters at the gate when approval is low.
-  An eye in the smog opens wider as the best known AI gets smarter, turns red at AGI (150), and
-  follows your cursor.
-- Each lab builds in its own look (`labStyle` in `city/art.tsx`: an accent colour and a
-  headquarters form: monolith, spire, bunker or ziggurat). Rivals' campuses are drawn as their own
-  towns when you visit them.
-- New campuses go in a US state you pick on the map (`US_STATES` in `rules.ts`), and the state sets
-  the setting: desert, rust belt, bayou, frozen north, plains, rain country or a dead downtown,
-  each with its own weather and industry (`city/terrain.ts`).
-- Buy out homes: the Buy out homes tool outlines the residential blocks next to your wall. Buying
-  one out costs money (more each time) and approval (5 for flats, 3 for houses, logged as an
-  incident), and the cleared block holds one data center that grows like any other. Buyouts are
-  kept in an extra `buyouts` field on the save (`rules.ts`); the engine carries it along.
+- The town is bright and lived in, after the real place it stands for (`city/terrain.ts`, drawn
+  by `city/parts.tsx`): painted ladies and fog in San Francisco, ranch houses and pools in the
+  valley, brownstones in Boston, craftsman houses and rain in the Northwest, adobe and cactus in the
+  desert, cabins in the snow, farms on the plains, and so on, with Main Streets, parks, schools,
+  churches and ball fields. Your land is the opposite: grey concrete behind chain link, a camera on
+  a pole, a dead potted tree, a sign counting the days since your last incident. Plots you haven't
+  bought are still somebody's street, and the welcome sign's population only goes down.
+- Every lab has its own home town, and no two labs share a state (`labHomes` in `rules.ts`; yours
+  comes first, rivals move to their next choice). Rivals' campuses are drawn as their own towns
+  when you visit them, and each lab builds in its own look (`labStyle` in `city/art.tsx`).
+- New campuses go in a US state you pick on the map (`US_STATES` in `rules.ts`); states other labs
+  live in can't be bought.
+- Buy out the neighbours: the tool outlines every block next to your land (homes, apartments, Main
+  Street, the park, the school, the church, the ball field, farms). Each costs more than the last,
+  and approval by what it was (`LOT_INFO`, 2 for a farm up to 7 for the school, logged as an
+  incident). The cleared block becomes part of your campus and holds one data center that grows like
+  any other. Buyouts are kept in an extra `buyouts` field on the save; the engine carries it along.
 
 ## Running it
 
