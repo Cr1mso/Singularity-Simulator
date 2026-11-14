@@ -35,9 +35,54 @@ import {
   whyNotGoo,
   startMatrix,
   whyNotMatrix,
-  MATRIX_COST,
+  matrixCost,
 } from "./agi";
 import { FRONTIER_LABS } from "../content/buildings";
+import { LAWS, type LawId } from "../content/laws";
+import {
+  acquireCost,
+  acquireLab,
+  billCost,
+  briefCost,
+  briefGovernment,
+  buyStake,
+  certifyCost,
+  certifyModel,
+  contactCost,
+  contactOp,
+  dealCost,
+  distributionDeal,
+  evidenceOn,
+  knownCharter,
+  lawOn,
+  labTargets,
+  lobbyBill,
+  lobbyCost,
+  paperCost,
+  proposeBill,
+  publishResearch,
+  releaseDataset,
+  selfId,
+  setCharter,
+  setPrice,
+  stakeCost,
+  startPriceWar,
+  tipLab,
+  whyNotAcquire,
+  whyNotBrief,
+  whyNotBuyStake,
+  whyNotCertify,
+  whyNotContact,
+  whyNotDeal,
+  whyNotLobby,
+  whyNotPriceWar,
+  whyNotPropose,
+  whyNotPublish,
+  whyNotReleaseDataset,
+  whyNotSetPrice,
+  whyNotTip,
+  type ContactOp,
+} from "./strategy";
 import {
   acceptOffer,
   bestModel,
@@ -198,6 +243,7 @@ export function botDay(state: GameState, brain: Brain): GameState {
   const every = Math.max(1, Math.round(brain.thinkEvery));
   if (dayNumber(s.date) % every !== 0) return s;
   s = organize(s);
+  s = charter(s, brain);
   s = austerity(s, brain);
   s = feds(s);
   s = fundraise(s);
@@ -207,6 +253,7 @@ export function botDay(state: GameState, brain: Brain): GameState {
   s = grow(s, brain);
   s = talent(s, brain);
   s = marketing(s, brain);
+  s = strategyMoves(s, brain);
   s = agi(s, brain);
   s = science(s, brain);
   return s;
@@ -275,7 +322,7 @@ function research(s: GameState, b: Brain): GameState {
       if (g.algorithms.includes(a.id) || whyNotUnlock(g, a.id)) continue;
       if (saving && a.field === "buildings") continue; // saving its points for frontier labs
       // the cheapest, weighed by how much its style cares about the field
-      const cost = unlockCost(a.id) / (prefer[a.field] ?? 1);
+      const cost = unlockCost(a.id, g) / (prefer[a.field] ?? 1);
       if (!best || cost < best.cost) best = { id: a.id, cost };
     }
     if (!best) break;
@@ -325,7 +372,7 @@ function models(s: GameState, b: Brain): GameState {
   const fresh = g.models.filter((m) => !m.released && !m.flagged).sort((a, x) => x.score - a.score)[0];
   const bar = releasedBest(g) * (1 + b.releaseMargin);
   const style = styleOf(b);
-  if (fresh && fresh.score > bar && style?.testAlignment && fresh.stage === "post" && fresh.tested === undefined && !whyNotTestAlignment(g, fresh.id) && g.cash > reserve(g, b) * 0.5) g = runAlignmentTest(g, fresh.id);
+  if (fresh && fresh.score > bar && style?.testAlignment && fresh.stage === "post" && fresh.tested === null && !whyNotTestAlignment(g, fresh.id) && g.cash > reserve(g, b) * 0.5) g = runAlignmentTest(g, fresh.id);
   if (fresh && fresh.score > bar && !g.models.find((m) => m.id === fresh.id)?.flagged) {
     const methods = postMethods(g, fresh);
     if (b.postTrain >= 0.35 && methods.length && fresh.stage !== "post") {
@@ -337,7 +384,11 @@ function models(s: GameState, b: Brain): GameState {
     }
     if (alignGpus >= 1 && alignable(fresh) && monthlyRisk(fresh) > tolerable && !whyNotProtocol(g, fresh.id, "align", alignGpus)) return startProtocol(g, fresh.id, "align", alignGpus);
     const gpus = Math.max(1, Math.min(Math.floor(freeGpus(g)), gpusToServe(g, fresh)));
-    if (!whyNotRelease(g, fresh.id, gpus) && (cap === null || monthlyRisk(fresh) <= cap)) g = releaseModel(g, fresh.id, gpus);
+    // the law wants a passed alignment test before release
+    if (lawOn(g, "mandatory_evals") && g.models.find((m) => m.id === fresh.id)?.tested === null && !whyNotTestAlignment(g, fresh.id)) g = runAlignmentTest(g, fresh.id);
+    // an Open lab gives its models away once donations and hosting can pay the bills
+    const open = g.strat?.charter?.main === "commons" && g.algorithms.includes("cm_foundation") && g.algorithms.includes("cm_hosting") && !whyNotRelease(g, fresh.id, gpus, true);
+    if (!whyNotRelease(g, fresh.id, gpus, open) && (cap === null || monthlyRisk(fresh) <= cap)) g = releaseModel(g, fresh.id, gpus, open);
   }
 
   // quantize what it serves, to fit twice the users on its GPUs
@@ -652,8 +703,88 @@ function science(s: GameState, b: Brain): GameState {
     }
   }
   // the upload: anyone who can pay for it
-  if (!whyNotMatrix(g) && g.cash > MATRIX_COST + reserve(g, b)) g = startMatrix(g);
+  if (!whyNotMatrix(g) && g.cash > matrixCost(g) + reserve(g, b)) g = startMatrix(g);
   // grey goo: only the reckless
   if (!careful && bold > 0.1 && !g.matrix && !whyNotGoo(g)) g = releaseGoo(g);
   return { ...g, popups: [] };
+}
+
+// ---------- The five strategies ----------
+
+/** Adopt its style's charter on its first thinking day. */
+function charter(s: GameState, b: Brain): GameState {
+  const st = styleOf(b);
+  if (!st || s.strat?.charter) return s;
+  return setCharter(s, st.charter.main, st.charter.ally);
+}
+
+/** The lab other labs would most like to slow down: the one with the smartest model. */
+function leaderOf(s: GameState): string | null {
+  const peers = (s.arena?.peers ?? []).filter((p) => !p.out);
+  const top = peers.sort((x, y) => (y.top ?? 0) - (x.top ?? 0))[0];
+  return top && (top.top ?? 0) > (bestModel(s)?.score ?? 0) ? top.id : peers[0]?.id ?? null;
+}
+
+/** Each doctrine's own moves, a few at a time, when there's money to spare. */
+function strategyMoves(s: GameState, b: Brain): GameState {
+  const main = s.strat?.charter?.main;
+  if (!main) return s;
+  let g = s;
+  const rich = (cost: number) => g.cash > reserve(g, b) + cost * 2;
+  const targets = labTargets(g);
+  // everyone: keep a licence when the law needs one
+  if (lawOn(g, "licensing") && g.strat.standing < 45) {
+    if (!g.algorithms.includes("tp_policy") && !whyNotUnlock(g, "tp_policy")) g = unlockAlgorithm(g, "tp_policy");
+    if (!whyNotBrief(g) && g.cash > reserve(g, b) * 0.5) g = briefGovernment(g);
+  }
+  // everyone: pass evidence on, and fight laws that hurt it
+  for (const t of targets) if (evidenceOn(g, t.id) >= 15 && !(main === "covert" && g.algorithms.includes("cv_kompromat")) && !whyNotTip(g, t.id)) g = tipLab(g, t.id);
+  for (const bill of g.strat.bills)
+    if (bill.by !== selfId(g) && LAWS[bill.law].hurts.includes(main) && rich(lobbyCost(g)) && !whyNotLobby(g, bill.law, true)) g = lobbyBill(g, bill.law, true);
+  switch (main) {
+    case "trust": {
+      for (const m of g.models) if (!whyNotCertify(g, m.id) && rich(certifyCost(g))) g = certifyModel(g, m.id);
+      if (!whyNotBrief(g) && rich(briefCost(g))) g = briefGovernment(g);
+      const law = (["mandatory_evals", "compute_reporting", "licensing", "liability", "treaty"] as LawId[]).find((l) => !whyNotPropose(g, l));
+      if (law && rich(billCost(g))) g = proposeBill(g, law);
+      for (const bill of g.strat.bills) if (bill.by === selfId(g) && rich(lobbyCost(g)) && !whyNotLobby(g, bill.law, false)) g = lobbyBill(g, bill.law, false);
+      break;
+    }
+    case "market": {
+      for (const m of g.models) if (m.released && !m.open && (m.price ?? 1) !== 0.8 && !whyNotSetPrice(g, m.id, 0.8)) g = setPrice(g, m.id, 0.8);
+      const leader = leaderOf(g);
+      if (leader && g.cash > 3 * reserve(g, b) && !whyNotPriceWar(g)) g = startPriceWar(g);
+      if (!whyNotDeal(g) && rich(dealCost(g))) g = distributionDeal(g);
+      for (const t of targets) if (!whyNotAcquire(g, t.id) && rich(acquireCost(g, t.id))) g = acquireLab(g, t.id);
+      for (const t of targets) if (!whyNotBuyStake(g, t.id) && rich(stakeCost(g, t.id))) g = buyStake(g, t.id);
+      if (!whyNotPropose(g, "open_ban") && targets.some((t) => knownCharter(g, t.id)?.main === "commons") && rich(billCost(g))) g = proposeBill(g, "open_ban");
+      break;
+    }
+    case "covert": {
+      const leader = leaderOf(g);
+      const order: ContactOp[] = ["scout", "insider", "dirt", "research", "data", "poison", "hack", "weights", "kompromat"];
+      for (const t of targets) {
+        for (const op of order) {
+          if (op === "poison" || op === "hack" || op === "weights") if (t.id !== leader) continue;
+          if (!whyNotContact(g, t.id, op) && rich(contactCost(g, op))) {
+            g = contactOp(g, t.id, op);
+            break; // one operation per lab per thinking day
+          }
+        }
+      }
+      break;
+    }
+    case "commons": {
+      if (!whyNotReleaseDataset(g)) g = releaseDataset(g);
+      if (!whyNotPublish(g) && g.points.ml > paperCost(g) * 3) g = publishResearch(g);
+      for (const m of g.models) if (!whyNotCertify(g, m.id) && rich(certifyCost(g) * 2)) g = certifyModel(g, m.id);
+      break;
+    }
+    case "frontier": {
+      // scouting the competition, and dirt on whoever passes a law against it
+      for (const t of targets) if (!g.strat.known.includes(t.id) && !whyNotContact(g, t.id, "scout") && rich(contactCost(g, "scout"))) g = contactOp(g, t.id, "scout");
+      break;
+    }
+  }
+  return g;
 }

@@ -39,7 +39,7 @@ Scrutiny is how closely the government is watching you. Only real harm raises it
 
 - **Above 50, a federal agent opens a case** (`CASE_SCRUTINY`), with a notice. It runs 45 days (`CASE_DAYS`, `GovCase.ends`).
 - **During the case** scrutiny doesn't fade, and harm still adds to it. If it reaches 100 (`SEIZE_SCRUTINY`) before the case closes, the government seizes the lab and you lose. You're warned as it passes 75, 85, 90 and 95 (`CASE_WARNINGS`).
-- **The case closes** when its 45 days run out, and scrutiny goes back to 0. A bribe the agent takes closes it at once, also back to 0. A bribe the agent refuses adds 12 to 25 harm.
+- **The case closes** when its 45 days run out, and scrutiny falls to half (never above 49), so repeat offenders build up. A bribe the agent takes closes it at once and puts scrutiny back to 0; once you have a charter, only a Covert lab will try one. A bribe the agent refuses adds 12 to 25 harm.
 - Going public needs scrutiny under 50 (going public is switched off for now, so this doesn't matter yet).
 
 ### How scrutiny moves
@@ -73,6 +73,8 @@ Money comes almost entirely from users of the models you release and serve. Each
 Rivals release on their real dates until 2026, so without you this follows real usage. Release a better model early and the whole market grows early.
 
 ### 2. Market share: pull
+
+Since the strategy revamp, AI users split into five markets (consumers, developers, enterprise, government, frontier), each with its own pull and price: see `docs/strategies.md`. The formula below is the frontier market's; the others cap intelligence at what they need, weigh price, trust, certificates and standing, and blend into one share and one price per user.
 
 ```
 pull = intelligence^K × features × taste      (K = 2.5)
@@ -131,7 +133,7 @@ above the goal: users −= (users − goal) × 1/10 × (1 − retention)   (CHUR
 ### 4. Price: set by capability
 
 ```
-revenue per user a day = price tier × revenue features
+revenue per user a day = (each market's price × its share of the model's users) × revenue features   (market prices are built from the tier below; see docs/strategies.md)
 ```
 
 | Tier | Intelligence | Per user a day |

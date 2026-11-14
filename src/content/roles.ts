@@ -19,9 +19,11 @@ export const ROLES: Role[] = [
   { id: "data", name: "Data engineer", plural: "Data engineers", task: "data", aspect: "data", level: 2, hireCost: 20_000, salary: 16_000 },
   { id: "tech", name: "Data center technician", plural: "Data center technicians", task: "training", aspect: "infra", level: 2, hireCost: 20_000, salary: 16_000 },
   { id: "pr", name: "PR specialist", plural: "PR specialists", task: "pr", aspect: "charisma", level: 2, hireCost: 20_000, salary: 15_000 },
+  { id: "product", name: "Product manager", plural: "Product managers", task: "product", aspect: "negotiation", level: 2, hireCost: 25_000, salary: 17_000 },
   { id: "fund", name: "Financial manager", plural: "Financial managers", task: "fundraising", aspect: "negotiation", level: 2, hireCost: 25_000, salary: 18_000 },
   { id: "recruiter", name: "Recruiter", plural: "Recruiters", task: "recruiting", aspect: "networking", level: 2, hireCost: 20_000, salary: 15_000 },
   { id: "lawyer", name: "Lawyer", plural: "Lawyers", task: "law", aspect: "negotiation", level: 2, hireCost: 40_000, salary: 25_000 },
+  { id: "policy", name: "Policy adviser", plural: "Policy advisers", task: "policy", aspect: "negotiation", level: 2, hireCost: 35_000, salary: 22_000 },
   { id: "operator", name: "Secret operator", plural: "Secret operators", task: "recon", aspect: "networking", level: 2, hireCost: 50_000, salary: 22_000 },
   { id: "security", name: "Security specialist", plural: "Security specialists", task: "security", aspect: "infra", level: 2, hireCost: 20_000, salary: 16_000 },
 ];

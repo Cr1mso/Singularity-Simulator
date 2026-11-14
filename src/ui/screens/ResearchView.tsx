@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { ALGORITHM_BY_ID, ALGORITHMS, BRANCH_BY_ID, FIELD_NAMES, LAST_REAL_YEAR, RARITY_COLORS, type Branch, type Field, type Gate } from "../../content/algorithms";
+import { ALGORITHM_BY_ID, ALGORITHMS, BRANCH_BY_ID, FIELD_NAMES, isDoctrine, LAST_REAL_YEAR, RARITY_COLORS, type Branch, type Field, type Gate } from "../../content/algorithms";
+import { DOCTRINE_DEFS } from "../../content/doctrines";
+import { CharterPanel } from "../components/Charter";
+import { charterHas } from "../../engine/strategy";
 import {
   activeAlgorithms,
   branchOpen,
@@ -29,6 +32,8 @@ const TASK_WORDS: Record<string, string> = {
   recruiting: "recruiting",
   law: "legal work",
   recon: "covert operations",
+  product: "product and sales",
+  policy: "policy work",
 };
 
 // Tree layout, in pixels. Trees grow left to right: a root on the left, its children to its right.
@@ -126,7 +131,10 @@ export function ResearchView({ game, update }: Props) {
               onClick={() => setPicked(a.id)}
             >
               <span className="node-name">{sealed ? "Sealed" : locked ? "Locked" : a.name}</span>
-              <span className="node-cost mono">{owned ? "Researched" : sealed ? gateShort(BRANCH_BY_ID[a.branch].gate!) : locked ? "" : `${unlockCost(a.id).toLocaleString("en-US")} pts`}</span>
+              <span className="node-cost mono">
+                {a.tier && isDoctrine(a.field) ? <span className={`tier-badge ${a.tier > 2 && !charterHas(game, a.field) ? "is-shut" : ""}`}>T{a.tier}</span> : null}
+                {owned ? "Researched" : sealed ? gateShort(BRANCH_BY_ID[a.branch].gate!) : locked ? "" : `${unlockCost(a.id, game).toLocaleString("en-US")} pts`}
+              </span>
             </button>
           );
         })}
@@ -137,9 +145,20 @@ export function ResearchView({ game, update }: Props) {
   return (
     <div className="research">
       <aside className="research-side" aria-label="Skills">
-        {shown.map((f) => (
-          <button key={f.id} id={`field-${f.id}`} className={`field-btn ${f.id === field ? "is-on" : ""}`} aria-pressed={f.id === field} onClick={() => setField(f.id)}>
-            <span className="field-name">{f.name}</span>
+        {shown.map((f, i) => (
+          <button
+            key={f.id}
+            id={`field-${f.id}`}
+            className={`field-btn ${f.id === field ? "is-on" : ""} ${isDoctrine(f.id) ? "is-doctrine" : ""} ${isDoctrine(f.id) && !isDoctrine(shown[i - 1]?.id ?? "ml") ? "is-first-doctrine" : ""}`}
+            style={isDoctrine(f.id) ? { borderLeftColor: DOCTRINE_DEFS[f.id].color } : undefined}
+            aria-pressed={f.id === field}
+            onClick={() => setField(f.id)}
+          >
+            <span className="field-name">
+              {f.name}
+              {isDoctrine(f.id) && game.strat.charter?.main === f.id && <span className="charter-dot" title="Your main doctrine"> ★</span>}
+              {isDoctrine(f.id) && game.strat.charter?.ally === f.id && <span className="charter-dot" title="Your ally doctrine"> ☆</span>}
+            </span>
             <span className="mono field-points">{Math.floor(game.points[f.id]).toLocaleString("en-US")} pts</span>
             <span className="small muted">+{perDay[f.id] < 10 ? perDay[f.id].toFixed(2) : Math.round(perDay[f.id]).toLocaleString("en-US")} a day</span>
           </button>
@@ -150,6 +169,7 @@ export function ResearchView({ game, update }: Props) {
         <header className="research-head">
           <h2>{FIELD_NAMES[field]}</h2>
         </header>
+        {isDoctrine(field) && <CharterPanel game={game} doctrine={field} update={update} />}
         {sel && sealedRoot(sel.id) ? (
           <div className="node-detail side-card">
             <h3>Sealed</h3>
@@ -165,7 +185,7 @@ export function ResearchView({ game, update }: Props) {
           </div>
         ) : sel ? (
           <div className="node-detail side-card">
-            <h3>{sel.name} <span className="muted small">{sel.year > LAST_REAL_YEAR ? "· theoretical" : `· ${sel.year}`}</span></h3>
+            <h3>{sel.name} <span className="muted small">{sel.year > LAST_REAL_YEAR ? "· theoretical" : `· ${sel.year}`}{sel.tier && isDoctrine(sel.field) ? ` · tier ${sel.tier}` : ""}</span></h3>
             <p>{capitalize(describeAlgorithm(sel))}.</p>
             {sel.parent && shownNeeds(sel.id).length > 0 && (
               <p className="small muted">Also needs {shownNeeds(sel.id).map((r) => `${ALGORITHM_BY_ID[r].name} (${FIELD_NAMES[ALGORITHM_BY_ID[r].field]})`).join(" and ")}.</p>
@@ -180,7 +200,7 @@ export function ResearchView({ game, update }: Props) {
             ) : (
               <>
                 <button id="unlock" className="hq-btn" disabled={!!whyNotUnlock(game, sel.id)} onClick={() => update((g) => unlockAlgorithm(g, sel.id))}>
-                  Learn · {unlockCost(sel.id).toLocaleString("en-US")} points
+                  Learn · {unlockCost(sel.id, game).toLocaleString("en-US")} points
                 </button>
                 {whyNotUnlock(game, sel.id) && <span className="why small">{whyNotUnlock(game, sel.id)}</span>}
               </>

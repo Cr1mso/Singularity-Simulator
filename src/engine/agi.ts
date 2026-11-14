@@ -13,6 +13,8 @@
 
 import { ASCEND_DAYS, ASCENSION, SUPERINTELLIGENCE, toIq } from "../content/difficulty";
 import { RIVAL_BY_ID, BIG_THREE } from "../content/rivals";
+import { VIRUS_ON } from "../content/doctrines";
+import { ascensionAllowed, matrixCostMult, whyNotGooCharter, whyNotVirusCharter } from "./strategy";
 import {
   addDays,
   addNews,
@@ -422,6 +424,8 @@ export function whyNotBio(state: GameState, kind: BioKind): string | null {
   if (!hasUnlock(state, p.unlock)) return `Needs ${kind === "virus" ? "Engineered pathogens" : "Rapid vaccines"} from the Science skill.`;
   if (state.bio.project) return "Your biology lab is busy.";
   if (kind === "virus" && state.bio.virus !== null) return "You already have one.";
+  if (kind === "virus" && !VIRUS_ON) return "Viruses are switched off.";
+  if (kind === "virus" && whyNotVirusCharter(state)) return whyNotVirusCharter(state);
   if (kind === "vaccine" && state.bio.virus === null) return "Design a virus first.";
   if (kind === "vaccine" && state.bio.vaccine) return "You have the vaccine.";
   if (kind === "vaccinate" && !state.bio.vaccine) return "Develop the vaccine first.";
@@ -484,6 +488,8 @@ export function gooStopChance(state: GameState, lab: string): number {
 
 export function whyNotGoo(state: GameState): string | null {
   if (!hasUnlock(state, "op:ecophagy")) return "Needs Self-replicating assemblers from the Science skill.";
+  const charter = whyNotGooCharter(state);
+  if (charter) return charter;
   if (state.goo) return "They're already out there.";
   return null;
 }
@@ -512,10 +518,15 @@ export function matrixStopChance(state: GameState, lab: string): number {
   return base * Math.max(0.1, Math.min(1, (2 * toIq(theirs)) / toIq(mine)));
 }
 
+/** The upload's price: half for a lab whose main doctrine is Commons. */
+export function matrixCost(state: GameState): number {
+  return MATRIX_COST * matrixCostMult(state);
+}
+
 export function whyNotMatrix(state: GameState): string | null {
   if (!hasUnlock(state, "op:matrix")) return "Needs Full-dive virtual reality from the Science skill.";
   if (state.matrix) return "The upload is already under way.";
-  if (state.cash < MATRIX_COST) return "Not enough cash.";
+  if (state.cash < matrixCost(state)) return "Not enough cash.";
   return null;
 }
 
@@ -523,7 +534,7 @@ export function startMatrix(state: GameState): GameState {
   if (whyNotMatrix(state)) return state;
   return {
     ...state,
-    cash: state.cash - MATRIX_COST,
+    cash: state.cash - matrixCost(state),
     matrix: { days: MATRIX_DAYS, daysLeft: MATRIX_DAYS },
     popups: [...state.popups, { kind: "event", title: "The upload has begun", text: `Upload centers are opening in every city, and people are lining up to go inside a world your AGI built for them. In ${MATRIX_DAYS} days everyone will be in, unless another lab stops it.` }],
     news: addNews(state, `${state.companyName} has begun uploading humanity.`),
@@ -593,11 +604,17 @@ function rsiDay(next: GameState, date: string): void {
     const d = driftDanger(model);
     if (!model.misaligned && r < 0.004 * Math.max(0, d - 0.5) ** 2) model = { ...model, misaligned: true, alignment: Math.min(model.alignment, 30) };
     next.models = next.models.map((x) => (x.id === m.id ? model : x));
-    if (grown >= ASCENSION && next.arena && !model.misaligned) {
-      // in Vanilla ascending isn't a win: the model stops at the top, and the race goes on until one lab is left
+    if (grown >= ASCENSION && (next.arena || !ascensionAllowed(next)) && !model.misaligned) {
+      // in Vanilla ascending isn't a win: the model stops at the top, and the race goes on until one lab is left.
+      // In story mode it wins only under the international treaty, with Provable corrigibility (the Safety ascension).
       next.models = next.models.map((x) => (x.id === m.id ? { ...model, score: ASCENSION } : x));
       next.rsi = next.rsi.filter((x) => x.modelId !== m.id);
-      next.news = addNews(next, `${m.name} reached intelligence 1,000,000. There's nothing left for it to improve, but the race isn't over until the other labs are.`);
+      next.news = addNews(
+        next,
+        next.arena
+          ? `${m.name} reached intelligence 1,000,000. There's nothing left for it to improve, but the race isn't over until the other labs are.`
+          : `${m.name} reached intelligence 1,000,000, but without the international treaty and Provable corrigibility nobody will let it take charge. Win another way.`,
+      );
       continue;
     }
     if (grown >= ASCENSION) {

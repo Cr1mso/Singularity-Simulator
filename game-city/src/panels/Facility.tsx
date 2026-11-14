@@ -72,7 +72,7 @@ import { SideCards } from "../../../src/ui/components/SideCards";
 
 type OutputKey = Parameters<typeof outputBreakdown>[1];
 /** Every skill, in the order the Skills screen shows them; the Output card lists the ones you can see. */
-const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon", "science"];
+const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "frontier", "trust", "market", "covert", "commons", "science"];
 import { flops, money } from "../../../src/ui/format";
 
 interface Props {

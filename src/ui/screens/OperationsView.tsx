@@ -9,6 +9,8 @@ import { Scraping } from "../components/Scraping";
 import { useState } from "react";
 import { DeployWindow, TrainWindow } from "./ModelsView";
 import { FoundCompanySection, InvestorsSection } from "./FundingView";
+import { GovernmentSection, LabsSection, MarketsSection } from "./StrategySections";
+import { labTargets } from "../../engine/strategy";
 import {
   agentIntel,
   agentReconCost,
@@ -25,6 +27,8 @@ import {
   covertChance,
   eliteName,
   fieldOpen,
+  spiesOpen,
+  marketingCenterOpen,
   recruitingOpen,
   hireLawyer,
   investigationActive,
@@ -122,8 +126,11 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
   ["data", "Data", () => true],
   ["company", "Found a company", (g) => !INVESTORS_ON && !g.incorporated],
   ["investors", "Investors", () => INVESTORS_ON],
-  ["marketing", "Marketing", (g) => fieldOpen(g, "marketing")],
-  ["spies", "Spies", (g) => fieldOpen(g, "recon")],
+  ["marketing", "Marketing", (g) => marketingCenterOpen(g)],
+  ["markets", "Markets", (g) => g.models.some((m) => m.released)],
+  ["government", "Government", () => true],
+  ["labs", "Other labs", (g) => labTargets(g).length > 0],
+  ["spies", "Spies", (g) => spiesOpen(g)],
 ];
 
 /** Things you can do that aren't someone's daily job: models, data, marketing and spying. */
@@ -199,14 +206,18 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       {!INVESTORS_ON && !game.incorporated && <FoundCompanySection game={game} update={update} />}
       {INVESTORS_ON && <InvestorsSection game={game} update={update} />}
 
-      {fieldOpen(game, "marketing") && <MarketingSection game={game} update={update} />}
+      {marketingCenterOpen(game) && <MarketingSection game={game} update={update} />}
 
-      {fieldOpen(game, "recon") && (
+      {game.models.some((m) => m.released) && <MarketsSection game={game} update={update} />}
+      <GovernmentSection game={game} update={update} />
+      {labTargets(game).length > 0 && <LabsSection game={game} update={update} />}
+
+      {spiesOpen(game) && (
       <section className="side-card" id="spies">
         <h3>Spies</h3>
         <p className="muted small">
           Send spies after one thing at a time: a lab's plans, its research lab, its data centers or its talent. Each lab guards itself better as it grows. With Dirty tricks
-          from Reconnaissance, talent can sabotage them. An agent undercover may smuggle out research every month, until they're caught.
+          from Covert, talent can sabotage them. An agent undercover may smuggle out research every month, until they're caught.
         </p>
         <p className="muted small">
           Rival labs come after you too, once you have a model out: your security stops {pctText(securityDefense(game))} of their sabotage, and catches each of their spies
@@ -354,7 +365,7 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
           <div><dt>Chance of guilty</dt><dd className="bad">{Math.round(convictionChance(game) * 100)}%</dd></div>
         </dl>
         <h4 className="sub-head">Lawyers</h4>
-        <p className="muted small">{t.lawyer >= 0 ? `${LAWYERS[t.lawyer].name} is on your case.` : "You don't have a lawyer yet."} The Law skill and the lawyers in your Law Offices add to your defense.</p>
+        <p className="muted small">{t.lawyer >= 0 ? `${LAWYERS[t.lawyer].name} is on your case.` : "You don't have a lawyer yet."} Lawyers' skills and the lawyers in your Law Offices add to your defense.</p>
         <div className="op-row">
           {LAWYERS.map((l, i) =>
             i > t.lawyer ? (

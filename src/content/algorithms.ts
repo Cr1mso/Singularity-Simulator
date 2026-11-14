@@ -1,5 +1,7 @@
-// Skills. Nine fields (ML, alignment, data, security, marketing, buildings, law, finance, reconnaissance). Research earns points
-// in its field, and you spend them on upgrades. Each field is a page of small trees (branches): a few roots you can
+// Skills. A shared core every lab needs (Machine learning, Data, Alignment, Security, Business, Company expansion and,
+// after AGI, Science) and five doctrines, one per strategy (Frontier, Trust and Policy, Market, Covert, Commons).
+// Doctrine skills have tiers 1 to 4: tiers 3 and 4 need the doctrine in your charter (engine/doctrine.ts), and
+// doctrines outside your charter cost more. Research earns points in each field, and you spend them on upgrades. Each field is a page of small trees (branches): a few roots you can
 // buy from the start, each branching down into children, and sealed branches whose first upgrade only opens when
 // something happens in your game (the branch's gate). An upgrade needs its parent, and sometimes one from another
 // branch too. Prices follow the year a discovery was made, from tens of points in 2017 to millions for discoveries
@@ -9,7 +11,9 @@ import type { BuildingType } from "./buildings";
 import type { TaskId } from "./tasks";
 
 export type Rarity = "common" | "uncommon" | "rare" | "legendary";
-export type Field = "ml" | "alignment" | "data" | "security" | "marketing" | "buildings" | "law" | "finance" | "recon" | "science";
+/** The five strategies' skill trees. */
+export type Doctrine = "frontier" | "trust" | "market" | "covert" | "commons";
+export type Field = "ml" | "alignment" | "data" | "security" | "marketing" | "buildings" | Doctrine | "science";
 
 /** What opens a sealed branch. Once it's met the branch stays open. */
 export type Gate =
@@ -88,44 +92,36 @@ export interface Algorithm {
   requires?: string[]; // upgrades from other branches needed as well as the parent
   effect?: string; // what it does, when that lives in engine code rather than in the keys above
   stage?: "pre" | "post"; // picked for pretraining runs or for post-training; the rest work on their own
+  tier?: number; // doctrine skills: 1–4. Tiers 3 and 4 need the doctrine in your charter
+  gate?: Gate; // something that has to have happened before this one skill can be learned
+  researchField?: Field; // its researchMult speeds up this field instead of its own
 }
 
 export const BRANCHES: Branch[] = [
+  // ---------- the shared core: every lab needs these ----------
   { id: "foundations", field: "ml", row: 0, hidden: true, name: "Foundations" },
   { id: "pretrain", field: "ml", row: 0, name: "Pretraining" },
   { id: "parallel", field: "ml", row: 0, name: "Bigger models" },
   { id: "scaling", field: "ml", row: 0, name: "Scaling laws" },
-  { id: "synthdata", field: "ml", row: 0, name: "Synthetic data" },
   { id: "compute", field: "ml", row: 1, name: "Compute" },
   { id: "kernels", field: "ml", row: 1, name: "Kernels" },
-  { id: "serving", field: "ml", row: 1, name: "Serving" },
   { id: "clusters", field: "ml", row: 1, name: "Clusters" },
-  { id: "products", field: "ml", row: 1, name: "Products", gate: { kind: "release" }, why: "You can't sell features for a product that doesn't exist. The first AI API came weeks after the first model worth selling." },
-  { id: "consumer", field: "ml", row: 1, name: "Consumer" },
   { id: "feedback", field: "ml", row: 2, name: "Post-training" },
   { id: "reasoning", field: "ml", row: 2, name: "Reasoning", gate: { kind: "iq", iq: 20 }, why: "Chain of thought only starts working in models about as smart as GPT-3. Smaller ones have nothing to reason with." },
-  { id: "deepreason", field: "ml", row: 2, name: "Reasoning models" },
-  { id: "selfimprove", field: "ml", row: 2, name: "Self-improvement", gate: { kind: "aiResearch", iq: 70 }, why: "AI started speeding up AI research in 2025, once models around this level were put to work on code." },
-  { id: "beyond", field: "ml", row: 2, name: "Beyond people" },
   { id: "prefs", field: "alignment", row: 0, name: "Preferences" },
-  { id: "oversight", field: "alignment", row: 0, name: "Oversight" },
-  { id: "evals", field: "alignment", row: 0, name: "Evaluations", gate: { kind: "iq", iq: 7 }, why: "Testing for harm became a job when models got good enough to cause some. GPT-2 was the first model held back over misuse." },
   { id: "values", field: "alignment", row: 1, name: "Values" },
-  { id: "organisms", field: "alignment", row: 1, name: "Misalignment science", gate: { kind: "flagged" }, why: "The field took deception seriously once it saw real models do it. Yours just did." },
   { id: "interp", field: "alignment", row: 2, name: "Interpretability" },
-  { id: "features", field: "alignment", row: 2, name: "Features" },
+  { id: "evals", field: "alignment", row: 2, name: "Evaluations", gate: { kind: "iq", iq: 7 }, why: "Testing for harm became a job when models got good enough to cause some. GPT-2 was the first model held back over misuse." },
   { id: "crawl", field: "data", row: 0, name: "Crawling" },
   { id: "quality", field: "data", row: 1, name: "Data quality" },
   { id: "licensing", field: "data", row: 2, name: "Licensing" },
-  { id: "synthgen", field: "data", row: 1, name: "Synthetic data", gate: { kind: "iq", iq: 30 }, why: "Model-written data only helps when the writer is good. It took off with GPT-3.5-class models." },
   { id: "defense", field: "security", row: 0, name: "Cyber defense" },
   { id: "counterintel", field: "security", row: 1, name: "Counterintelligence" },
-  { id: "weights", field: "security", row: 2, name: "Weight security", gate: { kind: "frontier" }, why: "Nobody steals the second-best weights. Once yours are the best, they're a target." },
-  { id: "smear", field: "marketing", row: 0, name: "Smear campaigns" },
-  { id: "image", field: "marketing", row: 1, name: "Image" },
-  { id: "reach", field: "marketing", row: 1, name: "Advertising" },
-  { id: "events", field: "marketing", row: 2, name: "Events" },
-  { id: "crisis", field: "marketing", row: 2, name: "Crisis communications", gate: { kind: "incident" }, why: "Nobody builds a crisis team before their first crisis." },
+  { id: "image", field: "marketing", row: 0, name: "Image" },
+  { id: "events", field: "marketing", row: 0, name: "Events" },
+  { id: "counsel", field: "marketing", row: 1, name: "Legal defense" },
+  { id: "pitch", field: "marketing", row: 2, name: "Pitching" },
+  { id: "treasury", field: "marketing", row: 2, name: "Treasury" },
   { id: "space", field: "buildings", row: 0, name: "Office space" },
   { id: "researchbldg", field: "buildings", row: 0, name: "Research buildings" },
   { id: "opsbldg", field: "buildings", row: 0, name: "Operations buildings" },
@@ -134,17 +130,38 @@ export const BRANCHES: Branch[] = [
   { id: "construction", field: "buildings", row: 2, name: "Construction" },
   { id: "frontbldg", field: "buildings", row: 2, name: "Front-office buildings" },
   { id: "frontier", field: "buildings", row: 1, name: "Frontier labs", gate: { kind: "iq", iq: 150 }, why: "Nobody builds a lab for self-replicating machines on a hunch. Once an AGI can design the experiments, these are worth building." },
-  { id: "counsel", field: "law", row: 0, name: "Legal defense" },
-  { id: "compliance", field: "law", row: 1, name: "Compliance" },
-  { id: "lawfare", field: "law", row: 2, name: "Lawfare", gate: { kind: "staff", task: "law", n: 3 }, why: "Suing rivals takes a legal department, not a lawyer on retainer." },
-  { id: "treasury", field: "finance", row: 0, name: "Treasury" },
-  { id: "pitch", field: "finance", row: 1, name: "Pitching" },
-  { id: "costs", field: "finance", row: 2, name: "Cost control" },
-  { id: "markets", field: "finance", row: 1, name: "Capital markets", gate: { kind: "rounds", n: 2 }, why: "Banks only deal with companies that have already proven they can raise." },
-  { id: "recon", field: "recon", row: 0, name: "Tradecraft" },
-  { id: "poaching", field: "recon", row: 1, name: "Headhunting" },
-  { id: "bribery", field: "recon", row: 2, name: "Bribery" },
-  { id: "sabotage", field: "recon", row: 0, name: "Sabotage", gate: { kind: "agent" }, why: "You can't sabotage what you can't reach. Once someone is inside, you can." },
+  // ---------- Frontier (the Race strategy) ----------
+  { id: "fr_scale", field: "frontier", row: 0, name: "Scale" },
+  { id: "fr_speed", field: "frontier", row: 1, name: "Speed" },
+  { id: "fr_capability", field: "frontier", row: 2, name: "Capability" },
+  { id: "fr_synth", field: "frontier", row: 1, name: "Synthetic data", gate: { kind: "iq", iq: 30 }, why: "Model-written data only helps when the writer is good. It took off with GPT-3.5-class models." },
+  { id: "fr_research", field: "frontier", row: 2, name: "Self-improvement", gate: { kind: "aiResearch", iq: 70 }, why: "AI started speeding up AI research in 2025, once models around this level were put to work on code." },
+  { id: "fr_beyond", field: "frontier", row: 0, name: "Beyond people" },
+  // ---------- Trust and Policy (the Safety strategy) ----------
+  { id: "tp_cert", field: "trust", row: 0, name: "Certification" },
+  { id: "tp_public", field: "trust", row: 0, name: "Public trust" },
+  { id: "tp_gov", field: "trust", row: 1, name: "Government" },
+  { id: "tp_defence", field: "trust", row: 1, name: "Defence" },
+  { id: "tp_science", field: "trust", row: 2, name: "Alignment science" },
+  { id: "tp_evals", field: "trust", row: 2, name: "Evaluations" },
+  // ---------- Market (the Product strategy) ----------
+  { id: "mk_features", field: "market", row: 0, name: "Features", gate: { kind: "release" }, why: "You can't sell features for a product that doesn't exist. The first AI API came weeks after the first model worth selling." },
+  { id: "mk_serving", field: "market", row: 1, name: "Serving" },
+  { id: "mk_gtm", field: "market", row: 1, name: "Go-to-market" },
+  { id: "mk_money", field: "market", row: 2, name: "Money as a weapon" },
+  // ---------- Covert (the Shadow strategy) ----------
+  { id: "cv_intel", field: "covert", row: 0, name: "Intelligence" },
+  { id: "cv_influence", field: "covert", row: 0, name: "Influence" },
+  { id: "cv_cover", field: "covert", row: 1, name: "Cover" },
+  { id: "cv_theft", field: "covert", row: 1, name: "Theft" },
+  { id: "cv_sabotage", field: "covert", row: 2, name: "Sabotage" },
+  { id: "cv_lawfare", field: "covert", row: 2, name: "Lawfare" },
+  // ---------- Commons (the Open strategy) ----------
+  { id: "cm_release", field: "commons", row: 0, name: "Release" },
+  { id: "cm_community", field: "commons", row: 1, name: "Community" },
+  { id: "cm_transparency", field: "commons", row: 2, name: "Transparency" },
+  { id: "cm_funding", field: "commons", row: 2, name: "Funding" },
+  // ---------- after AGI ----------
   { id: "physics", field: "science", row: 0, name: "Physics", gate: { kind: "building", type: "physics_lab" }, why: "Opens with a Physics Laboratory." },
   { id: "nano", field: "science", row: 0, name: "Nanotechnology", gate: { kind: "building", type: "physics_lab" }, why: "Opens with a Physics Laboratory." },
   { id: "robotics", field: "science", row: 1, name: "Robotics", gate: { kind: "building", type: "robotics_lab" }, why: "Opens with a Robotics Laboratory." },
@@ -153,19 +170,28 @@ export const BRANCHES: Branch[] = [
   { id: "pathogens", field: "science", row: 2, name: "Pathogens", gate: { kind: "building", type: "bio_lab" }, why: "Opens with a Biology Laboratory." },
 ];
 
-/** What each skill is called in the game. Buildings is called Company expansion. */
+/** What each skill is called in the game. Buildings is called Company expansion, and marketing is Business. */
 export const FIELD_NAMES: Record<Field, string> = {
   ml: "Machine learning",
-  alignment: "Alignment",
   data: "Data",
+  alignment: "Alignment",
   security: "Security",
-  marketing: "Marketing",
+  marketing: "Business",
   buildings: "Company expansion",
-  law: "Law",
-  finance: "Finance",
-  recon: "Reconnaissance",
   science: "Science",
+  frontier: "Frontier",
+  trust: "Trust and Policy",
+  market: "Market",
+  covert: "Covert",
+  commons: "Commons",
 };
+
+/** The five doctrines, one per strategy. Every other field is the shared core. */
+export const DOCTRINES: Doctrine[] = ["frontier", "trust", "market", "covert", "commons"];
+
+export function isDoctrine(f: Field): f is Doctrine {
+  return (DOCTRINES as Field[]).includes(f);
+}
 
 export const BRANCH_BY_ID: Record<string, Branch> = Object.fromEntries(BRANCHES.map((b) => [b.id, b]));
 
@@ -226,20 +252,13 @@ const BY_BRANCH: Record<string, Draft[]> = {
   parallel: [
     { id: "parallel", requires: ["pretraining"], year: 2019, name: "Model parallelism", stage: "pre", paramCap: 10 },
     { id: "moe", parent: "parallel", family: "moe", year: 2021, name: "Mixture of experts I", stage: "pre", scoreMult: 1.2, paramCap: 10, serveMult: 1.5 },
-    { id: "moe2", parent: "moe", family: "moe", year: 2024, name: "Mixture of experts II", stage: "pre", scoreMult: 1.25, paramCap: 10, serveMult: 2 },
     { id: "longctx", parent: "parallel", requires: ["rotary"], year: 2023, name: "Long context", stage: "pre", scoreMult: 1.1, feature: true, demandMult: 1.2 },
-    { id: "hybrid", parent: "longctx", requires: ["flash2"], year: 2025, name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10 },
   ],
   scaling: [
     { id: "scaling", requires: ["webcorpus"], family: "scaling", year: 2020, name: "Scaling laws I", stage: "pre", scoreMult: 1.15, effect: "shows a range for each run's intelligence before it starts" },
     { id: "scaling2", parent: "scaling", family: "scaling", year: 2022, name: "Scaling laws II", stage: "pre", scoreMult: 1.25, dataCap: 3 },
     { id: "dedup", parent: "scaling", year: 2021, name: "Data deduplication", stage: "pre", scoreMult: 1.1 },
     { id: "curriculum", parent: "dedup", year: 2024, name: "Curriculum learning", stage: "pre", scoreMult: 1.1, dataCap: 3 },
-  ],
-  synthdata: [
-    { id: "synthetic", requires: ["scaling2", "distill"], family: "synthetic", year: 2023, name: "Training on synthetic data I", stage: "pre", scoreMult: 1.1, dataCap: 4 },
-    { id: "synthetic2", parent: "synthetic", family: "synthetic", year: 2025, name: "Training on synthetic data II", stage: "pre", scoreMult: 1.1, dataCap: 5 },
-    { id: "world", parent: "synthetic2", year: 2027, name: "Learning from the physical world", stage: "pre", scoreMult: 1.2, dataCap: 10 },
   ],
   compute: [
     { id: "frameworks", year: 2017, name: "Deep learning frameworks", researchMult: 1.5 },
@@ -251,29 +270,9 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "flash2", parent: "flash", family: "flash", year: 2023, name: "Fused attention kernels II", computeEff: 1.3 },
     { id: "fp8", parent: "flash2", family: "precision", year: 2023, name: "Low-precision training", computeEff: 1.5 },
   ],
-  serving: [
-    { id: "int8", requires: ["mixed"], year: 2018, name: "Quantization", effect: "unlocks quantization: a copy serves 2× the users per GPU, about 3% less smart" },
-    { id: "distill", parent: "int8", year: 2019, name: "Distillation", effect: "unlocks distillation: a smaller student keeps 70–85% of its teacher's intelligence" },
-    { id: "specdec", parent: "distill", year: 2022, name: "Speculative decoding", serveMult: 1.5 },
-  ],
   clusters: [
     { id: "stable", requires: ["ddp"], year: 2019, name: "Stable training", stage: "pre", scoreMult: 1.1 },
     { id: "faulttol", parent: "stable", year: 2024, name: "Fault-tolerant clusters", computeEff: 1.3 },
-    { id: "optical", parent: "faulttol", year: 2027, name: "Optical interconnects", computeEff: 1.5 },
-    { id: "reversible", parent: "optical", year: 2030, name: "Reversible computing", computeEff: 3 },
-  ],
-  products: [
-    { id: "api", year: 2020, name: "Developer API", stage: "post", feature: true, demandMult: 1.05, revenueMult: 1.2 },
-    { id: "coding", parent: "api", year: 2021, name: "Coding assistants", researchMult: 2 },
-    { id: "tools", parent: "api", year: 2023, name: "Tool use", stage: "post", feature: true, demandMult: 1.15, revenueMult: 1.2 },
-    { id: "computeruse", parent: "tools", year: 2024, name: "Computer use", stage: "post", feature: true, demandMult: 1.3, revenueMult: 1.4, riskMult: 1.1 },
-    { id: "agents", parent: "computeruse", requires: ["reasoning"], year: 2025, name: "Agentic AI", stage: "post", feature: true, demandMult: 1.5, revenueMult: 1.5, riskMult: 1.1 },
-  ],
-  consumer: [
-    { id: "chat", requires: ["api"], year: 2022, name: "Chat interface", stage: "post", feature: true, demandMult: 1.5 },
-    { id: "vision", parent: "chat", year: 2023, name: "Multimodal vision", stage: "post", feature: true, demandMult: 1.2 },
-    { id: "memory", parent: "chat", year: 2024, name: "Long-term memory", stage: "post", feature: true, demandMult: 1.3 },
-    { id: "voice", parent: "memory", year: 2024, name: "Voice mode", stage: "post", feature: true, demandMult: 1.1 },
   ],
   feedback: [
     { id: "rlhf", year: 2019, name: "Learning from human feedback", stage: "post", scoreMult: 1.15, alignBonus: 10 },
@@ -286,38 +285,10 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "search", parent: "cot", requires: ["instruct"], year: 2023, name: "Test-time search", stage: "post", scoreMult: 1.3 },
     { id: "rlvr", parent: "cot", year: 2024, name: "Verifiable rewards", stage: "post", scoreMult: 1.3 },
   ],
-  deepreason: [
-    { id: "reasoning", requires: ["rlvr"], family: "reasoning", year: 2024, name: "Reasoning by reinforcement I", stage: "post", scoreMult: 1.5, riskMult: 1.15 },
-    { id: "reasoning2", parent: "reasoning", family: "reasoning", year: 2025, name: "Reasoning by reinforcement II", stage: "post", scoreMult: 1.4, riskMult: 1.15 },
-    { id: "budgets", parent: "reasoning", year: 2025, name: "Thinking budgets", stage: "post", scoreMult: 1.2, serveMult: 1.3 },
-    { id: "latent", parent: "budgets", year: 2028, name: "Latent reasoning", stage: "post", scoreMult: 1.4 },
-  ],
-  selfimprove: [
-    { id: "researchagents", year: 2025, name: "AI research agents", researchMult: 3 },
-    { id: "continual", parent: "researchagents", year: 2026, name: "Continual learning", stage: "post", effect: "models post-trained with it grow 0.05% smarter each day they serve or research (about +20% a year)" },
-    { id: "rsi", parent: "continual", year: 2027, name: "Recursive self-improvement", effect: "models in recursive self-improvement grow 50% faster" },
-    { id: "autoresearch", parent: "researchagents", year: 2028, name: "Automated AI research", researchMult: 10, riskMult: 1.2 },
-  ],
-  beyond: [
-    { id: "selfplay", requires: ["autoresearch", "search"], year: 2027, name: "Self-play", stage: "post", scoreMult: 1.5, riskMult: 1.3 },
-    { id: "openended", parent: "selfplay", year: 2029, name: "Open-ended learning", stage: "post", scoreMult: 1.6, riskMult: 1.3 },
-    { id: "selfdesign", parent: "selfplay", year: 2029, name: "Self-designed architectures", stage: "pre", scoreMult: 1.5, riskMult: 1.3 },
-  ],
   prefs: [
     { id: "prefs", year: 2017, name: "Learning human preferences", stage: "post", alignBonus: 10 },
     { id: "debate", parent: "prefs", year: 2018, name: "AI debate", stage: "post", alignBonus: 15, riskMult: 0.67, detect: 0.2 },
     { id: "rmensemble", parent: "prefs", year: 2023, name: "Reward model ensembles", stage: "post", alignBonus: 10, riskMult: 0.67 },
-  ],
-  oversight: [
-    { id: "oversight", requires: ["debate"], year: 2022, name: "Scalable oversight", stage: "post", alignBonus: 38, riskMult: 0.22, detect: 0.38 },
-    { id: "weak2strong", parent: "oversight", year: 2023, name: "Weak-to-strong generalization", stage: "post", alignBonus: 22, riskMult: 0.41 },
-    { id: "aioversight", parent: "weak2strong", year: 2028, name: "Superhuman oversight", researchMult: 3, alignBonus: 38, riskMult: 0.1, stage: "post" },
-  ],
-  evals: [
-    { id: "harmbench", year: 2020, name: "Harm benchmarks", detect: 0.2 },
-    { id: "redteam", parent: "harmbench", year: 2022, name: "Red-teaming playbook", stage: "post", alignBonus: 15 },
-    { id: "evals", parent: "redteam", family: "evals", year: 2023, name: "Dangerous capability evals I", riskMult: 0.52, detect: 0.55 },
-    { id: "evals2", parent: "evals", requires: ["circuits"], family: "evals", year: 2025, name: "Dangerous capability evals II", riskMult: 0.41, detect: 0.75 },
   ],
   values: [
     { id: "valuelearning", year: 2017, name: "Value learning", stage: "post", alignBonus: 8 },
@@ -325,22 +296,15 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "charter", parent: "aligntune", year: 2022, name: "Training on a written charter", stage: "post", alignBonus: 30, riskMult: 0.41 },
     { id: "character", parent: "charter", year: 2024, name: "Character training", stage: "post", alignBonus: 22, riskMult: 0.52 },
   ],
-  organisms: [
-    { id: "organisms", year: 2024, name: "Model organisms of misalignment", riskMult: 0.52, detect: 0.38 },
-    { id: "honeypots", parent: "organisms", year: 2024, name: "Honeypot tests", detect: 0.55 },
-    { id: "elk", parent: "organisms", requires: ["debate"], year: 2027, name: "Eliciting latent knowledge", stage: "post", alignBonus: 55, riskMult: 0.05, detect: 0.95 },
-    { id: "corrigibility", parent: "elk", requires: ["features"], year: 2028, name: "Provable corrigibility", stage: "post", alignBonus: 75, riskMult: 0.05 },
-  ],
   interp: [
     { id: "saliency", year: 2017, name: "Saliency maps", detect: 0.1 },
     { id: "probes", parent: "saliency", year: 2018, name: "Linear probes", detect: 0.2 },
     { id: "steering", parent: "probes", year: 2023, name: "Activation steering", stage: "post", alignBonus: 20, riskMult: 0.52, detect: 0.2 },
     { id: "circuits0", parent: "saliency", year: 2020, name: "Circuit analysis", stage: "post", alignBonus: 10, detect: 0.2 },
   ],
-  features: [
-    { id: "features", requires: ["circuits0"], year: 2023, name: "Sparse feature dictionaries", stage: "post", alignBonus: 30, riskMult: 0.1, detect: 0.55 },
-    { id: "circuits", parent: "features", year: 2025, name: "Circuit tracing", stage: "post", alignBonus: 20, riskMult: 0.52, detect: 0.55 },
-    { id: "autointerp", parent: "features", year: 2023, name: "Automated interpretability", researchMult: 2 },
+  evals: [
+    { id: "harmbench", year: 2020, name: "Harm benchmarks", detect: 0.2 },
+    { id: "redteam", parent: "harmbench", year: 2022, name: "Red-teaming playbook", stage: "post", alignBonus: 15 },
   ],
   crawl: [
     { id: "crawl1", family: "crawl", year: 2017, name: "Web crawler I", dataMult: 1.5 },
@@ -359,11 +323,6 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "license2", parent: "license1", family: "license", year: 2021, name: "Licensing deals II", dataMult: 1.6 },
     { id: "license3", parent: "license2", family: "license", year: 2024, name: "Licensing deals III", dataMult: 2.1 },
   ],
-  synthgen: [
-    { id: "synthgen1", family: "synthgen", year: 2022, name: "Synthetic data pipeline I", dataMult: 1.5 },
-    { id: "synthgen2", parent: "synthgen1", family: "synthgen", year: 2024, name: "Synthetic data pipeline II", dataMult: 2.2 },
-    { id: "synthgen3", parent: "synthgen2", family: "synthgen", year: 2026, name: "Synthetic data pipeline III", dataMult: 3.3 },
-  ],
   defense: [
     { id: "defense1", family: "defense", year: 2017, name: "Network hardening I", defense: 0.15 },
     { id: "defense2", parent: "defense1", family: "defense", year: 2020, name: "Network hardening II", defense: 0.3 },
@@ -372,30 +331,10 @@ const BY_BRANCH: Record<string, Draft[]> = {
   ],
   counterintel: [
     { id: "counter1", family: "counter", year: 2018, name: "Counterintelligence I", counterintel: 0.1 },
-    { id: "counter2", parent: "counter1", family: "counter", year: 2021, name: "Counterintelligence II", counterintel: 0.2 },
-    { id: "counter3", parent: "counter2", family: "counter", year: 2025, name: "Counterintelligence III", counterintel: 0.35 },
-  ],
-  weights: [
-    { id: "weightsec", year: 2024, name: "Weight security", defense: 0.15, counterintel: 0.1 },
-    { id: "insider", parent: "weightsec", year: 2025, name: "Insider threat program", counterintel: 0.15 },
-    { id: "enclaves", parent: "weightsec", year: 2025, name: "Secure enclaves", defense: 0.1 },
-  ],
-  smear: [
-    { id: "smear1", year: 2018, name: "Smear campaigns", unlock: "op:smear" },
-    { id: "oppo", parent: "smear1", year: 2019, name: "Opposition research", smearPower: 0.4 },
-    { id: "astroturf", parent: "oppo", year: 2022, name: "Astroturfing", smearStealth: 0.1, smearPower: 0.3 },
-    { id: "cutouts", parent: "smear1", year: 2020, name: "Cutout agencies", smearStealth: 0.1 },
   ],
   image: [
     { id: "imagecamp", year: 2017, name: "Image campaigns", unlock: "op:image" },
-    { id: "community", parent: "imagecamp", year: 2019, name: "Community programs", approvalBase: 3 },
-    { id: "transparency", parent: "community", year: 2023, name: "Transparency reports", approvalBase: 4 },
     { id: "storytelling", parent: "imagecamp", year: 2021, name: "Brand storytelling", campaignPower: 0.25 },
-  ],
-  reach: [
-    { id: "reach1", family: "reach", year: 2018, name: "Search ads", demandAll: 1.08 },
-    { id: "reach2", parent: "reach1", family: "reach", year: 2021, name: "Referral program", demandAll: 1.18 },
-    { id: "reach3", parent: "reach2", family: "reach", year: 2024, name: "Distribution deals", demandAll: 1.35 },
   ],
   events: [
     { id: "fundevents", year: 2017, name: "Fundraising events", unlock: "op:fund" },
@@ -403,10 +342,20 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "careerfairs", parent: "recruitevents", year: 2020, name: "Career fairs", recruitEventBonus: 0.15 },
     { id: "demoday", parent: "fundevents", year: 2019, name: "Demo days", fundEventMult: 1.5 },
   ],
-  crisis: [
-    { id: "crisis1", family: "crisis", year: 2018, name: "Crisis playbook", approvalShield: 0.8 },
-    { id: "crisis2", parent: "crisis1", family: "crisis", year: 2022, name: "Rapid response team", approvalShield: 0.6 },
-    { id: "crisis3", parent: "crisis2", family: "crisis", year: 2025, name: "Narrative control", approvalShield: 0.4 },
+  counsel: [
+    { id: "counsel1", family: "counsel", year: 2017, name: "Outside counsel", legalDefense: 5 },
+    { id: "counsel2", parent: "counsel1", family: "counsel", year: 2020, name: "In-house legal team", legalDefense: 10 },
+    { id: "counsel3", parent: "counsel2", family: "counsel", year: 2024, name: "Litigation powerhouse", legalDefense: 20 },
+  ],
+  pitch: [
+    { id: "pitch1", family: "pitch", year: 2017, name: "Better pitch deck", valuationMult: 1.1 },
+    { id: "pitch2", parent: "pitch1", family: "pitch", year: 2020, name: "Financial models", valuationMult: 1.2 },
+    { id: "updates", parent: "pitch1", year: 2018, name: "Investor updates", valuationMult: 1.05 },
+  ],
+  treasury: [
+    { id: "treasury1", family: "treasury", year: 2017, name: "Treasury management", cashYield: 0.02 },
+    { id: "treasury2", parent: "treasury1", family: "treasury", year: 2020, name: "Investment office", cashYield: 0.04 },
+    { id: "taxes", parent: "treasury1", year: 2019, name: "Tax strategy", costMult: 0.95 },
   ],
   space: [
     { id: "space1", family: "space", year: 2017, name: "Open-plan offices", deskMult: 1.25 },
@@ -431,8 +380,6 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "farm_small", year: 2017, name: "Small data centers", unlock: "farm:small" },
     { id: "farm_medium", parent: "farm_small", year: 2019, name: "Medium data centers", unlock: "farm:medium" },
     { id: "farm_large", parent: "farm_medium", year: 2021, name: "Large data centers", unlock: "farm:large" },
-    { id: "farm_hyperscale", parent: "farm_large", year: 2024, name: "Hyperscale data centers", unlock: "farm:hyperscale" },
-    { id: "farm_gigawatt", parent: "farm_hyperscale", year: 2026, name: "Gigawatt data centers", unlock: "farm:gigawatt" },
   ],
   cooling: [
     { id: "racks1", requires: ["farm_small"], family: "racks", year: 2018, name: "Dense racks", rackBonus: 1 },
@@ -450,60 +397,191 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "law_office_t2", parent: "marketing_pod_t2", year: 2019, name: "Law Office II", unlock: "law_office:2" },
     { id: "law_office_t3", parent: "law_office_t2", year: 2022, name: "Law Office III", unlock: "law_office:3" },
   ],
-  counsel: [
-    { id: "counsel1", family: "counsel", year: 2017, name: "Outside counsel", legalDefense: 5 },
-    { id: "counsel2", parent: "counsel1", family: "counsel", year: 2020, name: "In-house legal team", legalDefense: 10 },
-    { id: "counsel3", parent: "counsel2", family: "counsel", year: 2024, name: "Litigation powerhouse", legalDefense: 20 },
+  fr_scale: [
+    { id: "fr_hyperbets", tier: 1, year: 2019, name: "Hyperscale bets", effect: "pretraining runs that take more than 60 days come out 8% stronger" },
+    { id: "fr_contracts", parent: "fr_hyperbets", tier: 2, year: 2021, name: "Compute contracts", effect: "Envy sets aside 2.5 times as many of each new chip for you" },
+    { id: "farm_hyperscale", parent: "farm_large", year: 2024, name: "Hyperscale data centers", unlock: "farm:hyperscale", tier: 2 },
+    { id: "moe2", parent: "moe", family: "moe", year: 2024, name: "Mixture of experts II", stage: "pre", scoreMult: 1.25, paramCap: 10, serveMult: 2, tier: 2 },
+    { id: "hybrid", parent: "longctx", requires: ["flash2"], year: 2025, name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, tier: 2 },
+    { id: "farm_gigawatt", parent: "farm_hyperscale", year: 2026, name: "Gigawatt data centers", unlock: "farm:gigawatt", tier: 3 },
+    { id: "optical", parent: "faulttol", year: 2027, name: "Optical interconnects", computeEff: 1.5, tier: 3 },
+    { id: "reversible", parent: "optical", year: 2030, name: "Reversible computing", computeEff: 3, tier: 3 },
   ],
-  compliance: [
-    { id: "compliance1", family: "compliance", year: 2018, name: "Compliance office", caseShield: 0.85 },
-    { id: "compliance2", parent: "compliance1", family: "compliance", year: 2021, name: "Lobbyists", caseShield: 0.7 },
-    { id: "compliance3", parent: "compliance2", family: "compliance", year: 2025, name: "Regulatory capture", caseShield: 0.5 },
+  fr_speed: [
+    { id: "fr_shipit", tier: 1, year: 2020, name: "Ship it", effect: "a release that reaches a new capability step brings a launch rush: 30% more users for 30 days" },
+    { id: "fr_parallel", parent: "fr_shipit", tier: 2, year: 2021, name: "Parallel experiments", effect: "training runs go 30% faster" },
+    { id: "fr_crunch", parent: "fr_shipit", tier: 2, year: 2022, name: "Crunch culture", effect: "ML researchers, technicians and data engineers work 30% harder; approval settles 3 lower and standing 5 lower" },
+    { id: "fr_demos", parent: "fr_parallel", tier: 3, year: 2023, name: "Capability demos", effect: "each release that reaches a new capability step adds 5 approval" },
   ],
-  lawfare: [
-    { id: "lawfare1", family: "lawfare", year: 2019, name: "Patent portfolio", lawsuitPower: 1 },
-    { id: "lawfare2", parent: "lawfare1", family: "lawfare", year: 2022, name: "Litigation team", lawsuitPower: 1.6 },
-    { id: "lawfare3", parent: "lawfare2", family: "lawfare", year: 2025, name: "Injunctions", lawsuitPower: 2.5 },
+  fr_capability: [
+    { id: "reasoning", requires: ["rlvr"], family: "reasoning", year: 2024, name: "Reasoning by reinforcement I", stage: "post", scoreMult: 1.5, riskMult: 1.15, tier: 1 },
+    { id: "reasoning2", parent: "reasoning", family: "reasoning", year: 2025, name: "Reasoning by reinforcement II", stage: "post", scoreMult: 1.4, riskMult: 1.15, tier: 2 },
+    { id: "latent", parent: "reasoning2", year: 2028, name: "Latent reasoning", stage: "post", scoreMult: 1.4, tier: 3 },
   ],
-  treasury: [
-    { id: "treasury1", family: "treasury", year: 2017, name: "Treasury management", cashYield: 0.02 },
-    { id: "treasury2", parent: "treasury1", family: "treasury", year: 2020, name: "Investment office", cashYield: 0.04 },
-    { id: "taxes", parent: "treasury1", year: 2019, name: "Tax strategy", costMult: 0.95 },
+  fr_synth: [
+    { id: "synthgen1", family: "synthgen", year: 2022, name: "Synthetic data pipeline I", dataMult: 1.5, tier: 2 },
+    { id: "synthgen2", parent: "synthgen1", family: "synthgen", year: 2024, name: "Synthetic data pipeline II", dataMult: 2.2, tier: 2 },
+    { id: "synthgen3", parent: "synthgen2", family: "synthgen", year: 2026, name: "Synthetic data pipeline III", dataMult: 3.3, tier: 3 },
+    { id: "synthetic", requires: ["scaling2"], family: "synthetic", year: 2023, name: "Training on synthetic data I", stage: "pre", scoreMult: 1.1, dataCap: 4, tier: 2 },
+    { id: "synthetic2", parent: "synthetic", family: "synthetic", year: 2025, name: "Training on synthetic data II", stage: "pre", scoreMult: 1.1, dataCap: 5, tier: 2 },
+    { id: "world", parent: "synthetic2", year: 2027, name: "Learning from the physical world", stage: "pre", scoreMult: 1.2, dataCap: 10, tier: 3 },
   ],
-  pitch: [
-    { id: "pitch1", family: "pitch", year: 2017, name: "Better pitch deck", valuationMult: 1.1 },
-    { id: "pitch2", parent: "pitch1", family: "pitch", year: 2020, name: "Financial models", valuationMult: 1.2 },
-    { id: "updates", parent: "pitch1", year: 2018, name: "Investor updates", valuationMult: 1.05 },
+  fr_research: [
+    { id: "researchagents", year: 2025, name: "AI research agents", researchMult: 3, tier: 3, researchField: "ml" },
+    { id: "continual", parent: "researchagents", year: 2026, name: "Continual learning", stage: "post", effect: "models post-trained with it grow 0.05% smarter each day they serve or research (about +20% a year)", tier: 3 },
+    { id: "rsi", parent: "continual", year: 2027, name: "Recursive self-improvement", effect: "models in recursive self-improvement grow 50% faster", tier: 3 },
+    { id: "autoresearch", parent: "researchagents", year: 2028, name: "Automated AI research", researchMult: 10, riskMult: 1.2, tier: 4, researchField: "ml" },
   ],
-  costs: [
-    { id: "costs1", family: "costs", year: 2018, name: "Procurement", costMult: 0.95 },
-    { id: "costs2", parent: "costs1", family: "costs", year: 2021, name: "Lean operations", costMult: 0.9 },
-    { id: "costs3", parent: "costs2", family: "costs", year: 2024, name: "Automated back office", costMult: 0.8 },
+  fr_beyond: [
+    { id: "selfplay", requires: ["researchagents", "search"], year: 2027, name: "Self-play", stage: "post", scoreMult: 1.5, riskMult: 1.3, tier: 3 },
+    { id: "openended", parent: "selfplay", year: 2029, name: "Open-ended learning", stage: "post", scoreMult: 1.6, riskMult: 1.3, tier: 4 },
+    { id: "selfdesign", parent: "selfplay", year: 2029, name: "Self-designed architectures", stage: "pre", scoreMult: 1.5, riskMult: 1.3, tier: 4 },
   ],
-  markets: [
-    { id: "pitch3", family: "pitch", year: 2023, name: "Investment bankers", valuationMult: 1.35 },
-    { id: "treasury3", parent: "pitch3", family: "treasury", year: 2024, name: "Sovereign-style fund", cashYield: 0.06 },
-    { id: "secondaries", parent: "pitch3", year: 2021, name: "Secondary sales", valuationMult: 1.1 },
+  tp_cert: [
+    { id: "tp_rsp", tier: 1, year: 2019, name: "Responsible scaling policy", approvalBase: 5, effect: "a public promise to test every model before release: standing rises each month you keep it; releasing an untested model breaks it (approval −15, standing −20)" },
+    { id: "tp_audits", parent: "tp_rsp", tier: 2, year: 2021, name: "Third-party audits", effect: "a model that passes an alignment test can be certified, which opens the enterprise market, and the government market once a law is on the books" },
+    { id: "tp_tracker", parent: "tp_rsp", tier: 2, year: 2022, name: "Incident tracker", effect: "you keep the record: every bill you propose gains 4 support a month while it's in Congress" },
   ],
-  recon: [
-    { id: "recon1", family: "recon", year: 2017, name: "Tradecraft I", recon: 0.1 },
-    { id: "recon2", parent: "recon1", family: "recon", year: 2020, name: "Tradecraft II", recon: 0.2 },
-    { id: "recon3", parent: "recon2", family: "recon", year: 2024, name: "Tradecraft III", recon: 0.3 },
+  tp_public: [
+    { id: "community", parent: "imagecamp", year: 2019, name: "Community programs", approvalBase: 3, tier: 1 },
+    { id: "transparency", parent: "community", year: 2023, name: "Transparency reports", approvalBase: 4, tier: 2 },
+    { id: "crisis1", family: "crisis", year: 2018, name: "Crisis playbook", approvalShield: 0.8, tier: 1 },
+    { id: "crisis2", parent: "crisis1", family: "crisis", year: 2022, name: "Rapid response team", approvalShield: 0.6, tier: 2 },
+    { id: "crisis3", parent: "crisis2", family: "crisis", year: 2025, name: "Narrative control", approvalShield: 0.4, tier: 3 },
   ],
-  poaching: [
-    { id: "poach1", family: "poach", year: 2018, name: "Headhunters", poachBonus: 0.05 },
-    { id: "poach2", parent: "poach1", family: "poach", year: 2021, name: "Exploding offers", poachBonus: 0.1 },
-    { id: "poach3", parent: "poach2", family: "poach", year: 2024, name: "Acqui-hires", poachBonus: 0.2 },
+  tp_gov: [
+    { id: "tp_policy", tier: 1, year: 2018, name: "Policy office", effect: "opens briefings for the government (Operations → Government); policy advisers earn standing" },
+    { id: "compliance1", family: "compliance", year: 2018, name: "Compliance office", caseShield: 0.85, tier: 1 },
+    { id: "compliance2", parent: "compliance1", family: "compliance", year: 2021, name: "Lobbyists", caseShield: 0.7, tier: 2 },
+    { id: "tp_lobby", parent: "tp_policy", tier: 2, year: 2020, name: "Lobbying for bills", effect: "propose bills to Congress and spend policy capital on them" },
+    { id: "tp_whistle", parent: "tp_policy", tier: 2, year: 2021, name: "Whistleblower hotline", effect: "people at reckless labs (low alignment, many incidents, crunch culture) may come to you with evidence" },
+    { id: "tp_contracts", parent: "tp_lobby", requires: ["tp_audits"], tier: 3, year: 2023, name: "Government contracts", effect: "certified models can serve the government market once a law has passed" },
+    { id: "tp_revolving", parent: "tp_whistle", tier: 3, year: 2024, name: "Revolving door", effect: "evidence you pass to the government counts double" },
+    { id: "tp_authority", parent: "tp_contracts", tier: 4, year: 2026, name: "Global AI authority", effect: "lets you propose the international treaty: every lab past the compute line needs your licence within 180 days or is seized (the Treaty victory)" },
   ],
-  bribery: [
-    { id: "bribe1", family: "bribe", year: 2018, name: "Discreet payments", bribeShield: 0.7 },
-    { id: "bribe2", parent: "bribe1", family: "bribe", year: 2022, name: "Offshore accounts", bribeShield: 0.4 },
-    { id: "shellcos", parent: "bribe1", year: 2020, name: "Shell companies", bribeShield: 0.85 },
+  tp_defence: [
+    { id: "counter2", parent: "counter1", family: "counter", year: 2021, name: "Counterintelligence II", counterintel: 0.2, tier: 1 },
+    { id: "counter3", parent: "counter2", family: "counter", year: 2025, name: "Counterintelligence III", counterintel: 0.35, tier: 2 },
+    { id: "weightsec", year: 2024, name: "Weight security", defense: 0.15, counterintel: 0.1, tier: 2 },
+    { id: "insider", parent: "weightsec", year: 2025, name: "Insider threat program", counterintel: 0.15, tier: 2 },
+    { id: "enclaves", parent: "weightsec", year: 2025, name: "Secure enclaves", defense: 0.1, tier: 2 },
+    { id: "tp_honeypot", parent: "weightsec", tier: 3, year: 2024, name: "Honeypot weights", effect: "a lab that steals your model gets a crippled copy, and leaves evidence behind" },
   ],
-  sabotage: [
-    { id: "sabotage1", family: "sabotage", year: 2020, name: "Dirty tricks", sabotagePower: 1 },
-    { id: "sabotage2", parent: "sabotage1", family: "sabotage", year: 2023, name: "Supply-chain attacks", sabotagePower: 1.8 },
-    { id: "disinfo", parent: "sabotage1", year: 2022, name: "Disinformation", sabotagePower: 0.5 },
+  tp_science: [
+    { id: "oversight", requires: ["debate"], year: 2022, name: "Scalable oversight", stage: "post", alignBonus: 38, riskMult: 0.22, detect: 0.38, tier: 1 },
+    { id: "weak2strong", parent: "oversight", year: 2023, name: "Weak-to-strong generalization", stage: "post", alignBonus: 22, riskMult: 0.41, tier: 2 },
+    { id: "aioversight", parent: "weak2strong", year: 2028, name: "Superhuman oversight", researchMult: 3, alignBonus: 38, riskMult: 0.1, stage: "post", tier: 3 },
+    { id: "organisms", year: 2024, name: "Model organisms of misalignment", riskMult: 0.52, detect: 0.38, tier: 2 },
+    { id: "honeypots", parent: "organisms", year: 2024, name: "Honeypot tests", detect: 0.55, tier: 2 },
+    { id: "elk", parent: "organisms", requires: ["debate"], year: 2027, name: "Eliciting latent knowledge", stage: "post", alignBonus: 55, riskMult: 0.05, detect: 0.95, tier: 3 },
+    { id: "corrigibility", parent: "elk", requires: ["features"], year: 2028, name: "Provable corrigibility", stage: "post", alignBonus: 75, riskMult: 0.05, tier: 4, effect: "with the international treaty in force, an aligned AGI may ascend (the safe ascension victory)" },
+  ],
+  tp_evals: [
+    { id: "evals", parent: "redteam", family: "evals", year: 2023, name: "Dangerous capability evals I", riskMult: 0.52, detect: 0.55, tier: 2 },
+    { id: "evals2", parent: "evals", requires: ["circuits"], family: "evals", year: 2025, name: "Dangerous capability evals II", riskMult: 0.41, detect: 0.75, tier: 3 },
+    { id: "features", requires: ["circuits0"], year: 2023, name: "Sparse feature dictionaries", stage: "post", alignBonus: 30, riskMult: 0.1, detect: 0.55, tier: 2 },
+    { id: "circuits", parent: "features", year: 2025, name: "Circuit tracing", stage: "post", alignBonus: 20, riskMult: 0.52, detect: 0.55, tier: 2 },
+    { id: "autointerp", parent: "features", year: 2023, name: "Automated interpretability", researchMult: 2, tier: 2 },
+  ],
+  mk_features: [
+    { id: "api", year: 2020, name: "Developer API", stage: "post", feature: true, demandMult: 1.05, revenueMult: 1.2, tier: 1 },
+    { id: "coding", parent: "api", year: 2021, name: "Coding assistants", researchMult: 2, tier: 1, researchField: "ml" },
+    { id: "chat", requires: ["api"], year: 2022, name: "Chat interface", stage: "post", feature: true, demandMult: 1.5, tier: 1 },
+    { id: "tools", parent: "api", year: 2023, name: "Tool use", stage: "post", feature: true, demandMult: 1.15, revenueMult: 1.2, tier: 2 },
+    { id: "vision", parent: "chat", year: 2023, name: "Multimodal vision", stage: "post", feature: true, demandMult: 1.2, tier: 2 },
+    { id: "memory", parent: "chat", year: 2024, name: "Long-term memory", stage: "post", feature: true, demandMult: 1.3, tier: 2 },
+    { id: "voice", parent: "memory", year: 2024, name: "Voice mode", stage: "post", feature: true, demandMult: 1.1, tier: 2 },
+    { id: "computeruse", parent: "tools", year: 2024, name: "Computer use", stage: "post", feature: true, demandMult: 1.3, revenueMult: 1.4, riskMult: 1.1, tier: 3 },
+    { id: "agents", parent: "computeruse", year: 2025, name: "Agentic AI", stage: "post", feature: true, demandMult: 1.5, revenueMult: 1.5, riskMult: 1.1, tier: 3, gate: { kind: "iq", iq: 80 } },
+  ],
+  mk_serving: [
+    { id: "int8", requires: ["mixed"], year: 2018, name: "Quantization", effect: "unlocks quantization: a copy serves 2× the users per GPU, about 3% less smart", tier: 1 },
+    { id: "distill", parent: "int8", year: 2019, name: "Distillation", effect: "unlocks distillation: a smaller student keeps 70–85% of its teacher's intelligence", tier: 1 },
+    { id: "specdec", parent: "distill", year: 2022, name: "Speculative decoding", serveMult: 1.5, tier: 2 },
+    { id: "budgets", parent: "specdec", year: 2025, name: "Thinking budgets", stage: "post", scoreMult: 1.2, serveMult: 1.3, tier: 2 },
+  ],
+  mk_gtm: [
+    { id: "mk_pricing", tier: 1, year: 2019, name: "Pricing", effect: "set your own price for each released model (cheaper models win more users in every market)" },
+    { id: "reach1", family: "reach", year: 2018, name: "Search ads", demandAll: 1.08, tier: 1 },
+    { id: "reach2", parent: "reach1", family: "reach", year: 2021, name: "Referral program", demandAll: 1.18, tier: 2 },
+    { id: "mk_freemium", parent: "mk_pricing", tier: 2, year: 2020, name: "Freemium", effect: "a free tier: consumers and developers flock to you (+40% pull there), and each user earns 15% less" },
+    { id: "mk_usage", parent: "mk_pricing", tier: 2, year: 2021, name: "Usage data", effect: "your users produce training data every month: more users, more data" },
+    { id: "reach3", parent: "reach2", family: "reach", year: 2024, name: "Distribution deals", demandAll: 1.35, tier: 3, effect: "you can pay a platform to make your model its default assistant" },
+    { id: "mk_enterprise", parent: "mk_freemium", tier: 3, year: 2022, name: "Enterprise sales", effect: "sells to companies without a safety certificate, at a lower trust score" },
+  ],
+  mk_money: [
+    { id: "costs1", family: "costs", year: 2018, name: "Procurement", costMult: 0.95, tier: 1 },
+    { id: "costs2", parent: "costs1", family: "costs", year: 2021, name: "Lean operations", costMult: 0.9, tier: 2 },
+    { id: "costs3", parent: "costs2", family: "costs", year: 2024, name: "Automated back office", costMult: 0.8, tier: 3 },
+    { id: "mk_assoc", parent: "costs1", tier: 2, year: 2020, name: "Industry association", effect: "spend money against bills in Congress" },
+    { id: "compliance3", parent: "mk_assoc", family: "compliance", year: 2025, name: "Regulatory capture", caseShield: 0.5, tier: 3 },
+    { id: "pitch3", family: "pitch", year: 2023, name: "Investment bankers", valuationMult: 1.35, tier: 2, requires: ["pitch1"] },
+    { id: "treasury3", parent: "pitch3", family: "treasury", year: 2024, name: "Sovereign-style fund", cashYield: 0.06, tier: 3 },
+    { id: "secondaries", parent: "pitch3", year: 2021, name: "Secondary sales", valuationMult: 1.1, tier: 2 },
+    { id: "mk_pricewar", parent: "mk_assoc", requires: ["mk_pricing"], tier: 3, year: 2023, name: "Price war", effect: "price a model below cost for 60 days: its pull jumps in every market, and the lab with less cash breaks first" },
+    { id: "mk_acquire", parent: "pitch3", tier: 3, year: 2023, name: "Acquisitions", effect: "buy a lab worth less than a fifth of you, at 1.5 times its value (less what you already own): it's out of the race" },
+    { id: "mk_takeover", parent: "mk_acquire", tier: 4, year: 2026, name: "Hostile takeover", effect: "buy another lab's stock on the market; owning half makes it yours (the Buyout victory)" },
+    { id: "mk_lockin", parent: "reach3", tier: 4, year: 2026, name: "Platform lock-in", effect: "your users stay: retention can't fall below 90%, and new AI users try your models first" },
+  ],
+  cv_intel: [
+    { id: "recon1", family: "recon", year: 2017, name: "Tradecraft I", recon: 0.1, tier: 1 },
+    { id: "recon2", parent: "recon1", family: "recon", year: 2020, name: "Tradecraft II", recon: 0.2, tier: 1 },
+    { id: "recon3", parent: "recon2", family: "recon", year: 2024, name: "Tradecraft III", recon: 0.3, tier: 2 },
+    { id: "cv_insider", parent: "recon1", tier: 2, year: 2019, name: "Plant an insider", effect: "lets you plant an agent inside another lab: its plans stay visible, and every other operation against it is likelier to work" },
+    { id: "cv_deepcover", parent: "cv_insider", tier: 4, year: 2026, name: "Deep cover", effect: "your operations are a third as likely to be traced" },
+  ],
+  cv_influence: [
+    { id: "smear1", year: 2018, name: "Smear campaigns", unlock: "op:smear", tier: 1 },
+    { id: "oppo", parent: "smear1", year: 2019, name: "Opposition research", smearPower: 0.4, tier: 1 },
+    { id: "astroturf", parent: "oppo", year: 2022, name: "Astroturfing", smearStealth: 0.1, smearPower: 0.3, tier: 3 },
+    { id: "disinfo", parent: "oppo", year: 2022, name: "Disinformation", tier: 3, smearPower: 0.3 },
+    { id: "cv_leak", parent: "oppo", tier: 3, year: 2021, name: "Leak to the government", effect: "evidence you pass to the government counts 50% more" },
+  ],
+  cv_cover: [
+    { id: "cutouts", parent: "smear1", year: 2020, name: "Cutout agencies", smearStealth: 0.1, tier: 1, effect: "every covert operation is 10 points less likely to be traced to you" },
+    { id: "shellcos", parent: "bribe1", year: 2020, name: "Shell companies", bribeShield: 0.85, tier: 2 },
+    { id: "bribe1", family: "bribe", year: 2018, name: "Discreet payments", bribeShield: 0.7, tier: 2 },
+    { id: "bribe2", parent: "bribe1", family: "bribe", year: 2022, name: "Offshore accounts", bribeShield: 0.4, tier: 3 },
+  ],
+  cv_theft: [
+    { id: "poach1", family: "poach", year: 2018, name: "Headhunters", poachBonus: 0.05, tier: 2 },
+    { id: "poach2", parent: "poach1", family: "poach", year: 2021, name: "Exploding offers", poachBonus: 0.1, tier: 2 },
+    { id: "poach3", parent: "poach2", family: "poach", year: 2024, name: "Acqui-hires", poachBonus: 0.2, tier: 3 },
+    { id: "cv_research", parent: "poach1", tier: 2, year: 2020, name: "Steal research", effect: "take a share of another lab's skill points in one field" },
+    { id: "cv_data", parent: "poach1", tier: 2, year: 2020, name: "Steal data", effect: "copy a share of another lab's training data" },
+    { id: "cv_weights", parent: "cv_research", tier: 3, year: 2023, name: "Weight theft", effect: "copy another lab's best model at 80 to 95% of its intelligence; much harder against Weight security" },
+  ],
+  cv_sabotage: [
+    { id: "sabotage1", family: "sabotage", year: 2020, name: "Dirty tricks", sabotagePower: 1, tier: 2 },
+    { id: "sabotage2", parent: "sabotage1", family: "sabotage", year: 2023, name: "Supply-chain attacks", sabotagePower: 1.8, tier: 3 },
+    { id: "cv_poison", parent: "sabotage1", tier: 3, year: 2023, name: "Poison a training run", effect: "the target's pretraining run comes out weaker, or quietly misaligned" },
+    { id: "cv_kompromat", parent: "cv_poison", requires: ["cv_leak"], tier: 4, year: 2026, name: "Kompromat", effect: "with 20 evidence on a lab, make it pay you off (2% of what it's worth) and hold kompromat on it; hold every lab at once for 90 days to win (Puppet master)" },
+  ],
+  cv_lawfare: [
+    { id: "lawfare1", family: "lawfare", year: 2019, name: "Patent portfolio", lawsuitPower: 1, tier: 2 },
+    { id: "lawfare2", parent: "lawfare1", family: "lawfare", year: 2022, name: "Litigation team", lawsuitPower: 1.6, tier: 2 },
+    { id: "lawfare3", parent: "lawfare2", family: "lawfare", year: 2025, name: "Injunctions", lawsuitPower: 2.5, tier: 3 },
+  ],
+  cm_release: [
+    { id: "cm_weights", tier: 1, year: 2019, name: "Open weights", effect: "release a model's weights for anyone: it sets a price floor (closed models no smarter than it earn only the low price), developers love it, and every lab can build on it" },
+    { id: "cm_datasets", parent: "cm_weights", tier: 2, year: 2021, name: "Open datasets", effect: "release your training data: approval and Commons points, and every other lab may take it" },
+    { id: "cm_standards", parent: "cm_datasets", tier: 3, year: 2023, name: "Open standards", effect: "features in your open models become standards: they count 50% more" },
+    { id: "cm_commons", parent: "cm_standards", tier: 4, year: 2026, name: "The commons", effect: "release an AGI's weights, even under the open weights ban: no lab anywhere can charge more than the low price (the Commons victory)" },
+  ],
+  cm_community: [
+    { id: "cm_hub", parent: "cm_weights", tier: 1, year: 2020, name: "Model hub", effect: "the community fine-tunes your open models: they grow 3% smarter every three months" },
+    { id: "cm_research", parent: "cm_hub", tier: 2, year: 2021, name: "Community research", effect: "people using your open models earn you Commons and Machine learning points" },
+    { id: "cm_fellows", parent: "cm_hub", tier: 2, year: 2021, name: "Fellowships", effect: "researchers want to work for you: recruiting finds talent 50% more often" },
+    { id: "cm_distributed", parent: "cm_research", tier: 3, year: 2024, name: "Distributed training", effect: "volunteers lend their GPUs to your training runs: faster the more people use your open models" },
+  ],
+  cm_transparency: [
+    { id: "cm_audits", tier: 2, year: 2020, name: "Public audits", approvalShield: 0.8, effect: "smears against you are a third as strong" },
+    { id: "cm_openresearch", parent: "cm_audits", tier: 3, year: 2023, name: "Open research", effect: "publish a paper every few months for Machine learning points: approval, standing and Commons points" },
+  ],
+  cm_funding: [
+    { id: "cm_foundation", tier: 1, year: 2019, name: "Foundation", effect: "donations every month, more with approval and with people using your open models" },
+    { id: "cm_hosting", parent: "cm_foundation", tier: 2, year: 2021, name: "Hosting", effect: "your open models earn the low price from people who use them through you" },
+    { id: "cm_grants", parent: "cm_hosting", tier: 3, year: 2023, name: "Grants", effect: "governments and charities fund you every month, as long as your main doctrine is Commons" },
   ],
 };
 

@@ -20,6 +20,8 @@ export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
   alignment: { intelligence: 0.4, morality: 0.6 },
   security: { intelligence: 0.4, loyalty: 0.6 },
   pr: { charisma: 0.7, creativity: 0.3 },
+  product: { charisma: 0.4, creativity: 0.3, intelligence: 0.3 },
+  policy: { charisma: 0.4, morality: 0.3, intelligence: 0.3 },
   fundraising: { charisma: 0.6, intelligence: 0.4 },
   recruiting: { charisma: 0.6, intelligence: 0.4 },
   law: { intelligence: 0.6, charisma: 0.4 },
@@ -28,9 +30,9 @@ export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
 
 /** The kinds of work each talent can do at all. Everything else, they can't help with. */
 export const ABILITIES: Record<string, TaskId[]> = {
-  you: ["ml", "training", "data", "fundraising", "recruiting", "pr"],
+  you: ["ml", "training", "data", "fundraising", "recruiting", "pr", "product"],
   wes: ["ml", "training", "data"],
-  daniel: ["fundraising", "recruiting", "pr"],
+  daniel: ["fundraising", "recruiting", "pr", "product"],
   ivan: ["ml", "training", "alignment"],
   noor: ["ml", "training", "data"],
   godfrey: ["ml", "alignment"],
@@ -44,18 +46,18 @@ export const ABILITIES: Record<string, TaskId[]> = {
   leo: ["training", "security", "data"],
   mara: ["alignment", "ml"],
   percival: ["alignment"],
-  curtis: ["alignment", "security"],
+  curtis: ["alignment", "security", "policy"],
   jurgen: ["alignment", "ml"],
-  eleazar: ["alignment", "pr"],
+  eleazar: ["alignment", "pr", "policy"],
   amara: ["security", "alignment", "recon"],
   duilio: ["alignment", "ml", "recruiting"],
-  sofia: ["pr", "recruiting"],
+  sofia: ["pr", "recruiting", "product"],
   hiro: ["recruiting", "recon", "fundraising"],
-  nadia: ["law", "pr", "recon"],
-  marta: ["fundraising", "recruiting", "law"],
-  reinhold: ["fundraising", "recruiting"],
-  jock: ["pr", "law"],
-  rex: ["pr", "recon", "fundraising", "security"],
+  nadia: ["law", "pr", "recon", "policy"],
+  marta: ["fundraising", "recruiting", "law", "policy"],
+  reinhold: ["fundraising", "recruiting", "product"],
+  jock: ["pr", "law", "policy"],
+  rex: ["pr", "recon", "fundraising", "security", "product"],
 };
 
 export function abilitiesOf(id: string): TaskId[] {

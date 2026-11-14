@@ -1,6 +1,8 @@
 // Every operation lives in a building. A Research Lab trains models, a Data Lab gets data, the
 // Marketing Center runs campaigns, and so on. Until you've built one, its work runs out of
 // headquarters, so nothing in the game is ever out of reach.
+import { GovernmentSection, LabsSection, MarketsSection } from "../../src/ui/screens/StrategySections";
+import { labTargets } from "../../src/engine/strategy";
 import type React from "react";
 import { useState, type ReactElement } from "react";
 import { BUILDINGS, isHq, type BuildingType } from "../../src/content/buildings";
@@ -19,6 +21,8 @@ import {
   CASE_DAYS,
   effort,
   fieldOpen,
+  spiesOpen,
+  marketingCenterOpen,
   hqBuilding,
   INVESTORS_ON,
   investigationActive,
@@ -104,7 +108,7 @@ export const OPS: OpDef[] = [
     id: "marketing",
     label: () => "Marketing",
     home: ["marketing_pod"],
-    show: (g) => fieldOpen(g, "marketing"),
+    show: (g) => marketingCenterOpen(g),
     badge: (g) => (g.campaigns.length ? { text: `${g.campaigns.length} ${g.campaigns.length === 1 ? "campaign" : "campaigns"}`, tone: "info" } : null),
     render: ({ game, update }) => <MarketingSection game={game} update={update} />,
   },
@@ -120,9 +124,31 @@ export const OPS: OpDef[] = [
     id: "spies",
     label: () => "Spies",
     home: ["recruiting_office"],
-    show: (g) => fieldOpen(g, "recon"),
+    show: (g) => spiesOpen(g),
     badge: (g) => (g.agents.length ? { text: `${g.agents.length} undercover`, tone: "info" } : null),
     render: (p) => <SpiesSection {...p} />,
+  },
+  {
+    id: "markets",
+    label: () => "Markets",
+    home: ["marketing_pod"],
+    show: (g) => g.models.some((m) => m.released),
+    render: ({ game, update }) => <MarketsSection game={game} update={update} />,
+  },
+  {
+    id: "government",
+    label: () => "Government",
+    home: ["law_office"],
+    show: () => true,
+    badge: (g) => (g.strat.bills.length ? { text: `${g.strat.bills.length} ${g.strat.bills.length === 1 ? "bill" : "bills"} in Congress`, tone: "info" } : null),
+    render: ({ game, update }) => <GovernmentSection game={game} update={update} />,
+  },
+  {
+    id: "labs",
+    label: () => "Other labs",
+    home: ["recruiting_office"],
+    show: (g) => labTargets(g).length > 0,
+    render: ({ game, update }) => <LabsSection game={game} update={update} />,
   },
   {
     id: "gov-case",
@@ -280,7 +306,7 @@ function SpiesSection({ game, update }: OpProps) {
       {ops && <RivalOpsWindow game={game} update={update} rivalId={ops} onClose={() => setOps(null)} />}
       <p className="muted small">
         Send spies after one thing at a time: a lab's plans, its research lab, its data centers or its talent. Each lab guards itself better as it grows. With Dirty tricks from
-        Reconnaissance, talent can sabotage them. An agent undercover may smuggle out research every month, until they're caught.
+        Covert, talent can sabotage them. An agent undercover may smuggle out research every month, until they're caught.
       </p>
       <p className="muted small">
         Rival labs come after you too, once you have a model out: your security stops {pctText(securityDefense(game))} of their sabotage, and catches each of their spies with a{" "}

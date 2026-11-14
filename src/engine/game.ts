@@ -86,7 +86,36 @@ import {
   type DifficultyId,
 } from "../content/difficulty";
 import { STARTS, type StartCondition } from "../content/starts";
+import { POLICY_WINDOW_DAYS, WINDOW_EVENTS } from "../content/laws";
 import { agiDay, emptyBio, rsiGpus, rsiRate, type AlignJob, type BioState, type Rogue, type RsiSlot, type War } from "./agi";
+import {
+  doctrineCostMult,
+  freshStrat,
+  harmSideEffects,
+  myPullInput,
+  releaseSideEffects,
+  rivalSegPulls,
+  SEGMENTS,
+  segmentShares,
+  segPrice,
+  segPull,
+  segTotals,
+  shareBySegment,
+  stratDay,
+  trainedScoreMult,
+  trainSpeedMult,
+  whyNotDoctrineSkill,
+  whyNotOpenRelease,
+  whyNotReleaseLaw,
+  unlicensed,
+  UNLICENSED_HARM,
+  communityPoints,
+  charterHas,
+  lawOn,
+  type Charter,
+  type Segment,
+  type StratState,
+} from "./strategy";
 import { TASK_BY_ID, TASKS, type TaskId } from "../content/tasks";
 
 export interface Building {
@@ -151,6 +180,9 @@ export interface Model {
   quantized: boolean; // stored in fewer bits: serves twice the users per GPU
   users: number; // people using it now; they trickle in towards its share of the market
   alignedAt?: number; // raw capability when an AGI was last aligned (agi.ts); its alignment holds a little past it
+  open?: boolean; // released as open weights (Commons): free, a price floor, and anyone can build on it
+  certified?: boolean; // passed an audit on top of an alignment test: sells to enterprise and the government
+  price?: number; // your price as a multiple of the market's (Pricing); 1 when unset
 }
 
 /** Post-training: the methods to use, and how much to lean towards capability (1) or safety (0). */
@@ -404,7 +436,7 @@ export function bestCovert(state: GameState): string | null {
   return [...state.elites].filter((id) => abilitiesOf(id).includes("recon")).sort((a, b) => covertSkill(b) - covertSkill(a))[0] ?? null;
 }
 
-/** Chance a covert job works, from your best person and what you've learned in Reconnaissance. */
+/** Chance a covert job works, from your best person and what you've learned in Covert. */
 export function covertChance(state: GameState, base: number): number {
   const id = bestCovert(state);
   return id ? Math.min(0.95, base + covertSkill(id) * 0.04 + algoSum(state, "recon")) : 0;
@@ -579,6 +611,7 @@ export function harm(state: GameState, amount: number, why?: string, what?: stri
   const gain = Math.round(n * approvalCheckMult(state) * 10) / 10;
   const scrutiny = Math.min(100, state.scrutiny + gain);
   return {
+    ...harmSideEffects(state, n),
     scrutiny,
     govCase: state.govCase ? { ...state.govCase, lastHarm: state.date } : state.govCase,
     scrutinyLog: logScrutiny(state, text, Math.round((scrutiny - state.scrutiny) * 10) / 10, state.govCase ? "case" : "scrutiny"),
@@ -586,10 +619,10 @@ export function harm(state: GameState, amount: number, why?: string, what?: stri
   };
 }
 
-/** A case that's resolved, by running out or by a bribe, wipes scrutiny to 0. */
+/** A case that's resolved, by running out or by a bribe, leaves scrutiny at half: repeat offenders build up. */
 function caseEnded(next: GameState, text: string): void {
-  const drop = next.scrutiny;
-  next.scrutiny = 0;
+  const drop = next.scrutiny - Math.min(CASE_SCRUTINY - 1, next.scrutiny / 2);
+  next.scrutiny -= drop;
   next.govCase = null;
   next.scrutinyLog = logScrutiny(next, text, -Math.round(drop * 10) / 10, "relief");
 }
@@ -619,7 +652,7 @@ function govDay(state: GameState, next: GameState, date: string): void {
       {
         kind: "event",
         title: "The government is investigating you",
-        text: `Special Agent ${agent} has opened a federal case against ${state.companyName}. It runs for ${CASE_DAYS} days. If your scrutiny reaches ${SEIZE_SCRUTINY} before then, the government seizes your lab and you lose; if it doesn't, the case is closed and your scrutiny goes back to 0. Scrutiny doesn't fade while the case is open, so anything harmful counts. Lawyers soften harm. You can look into the agent, or try a bribe, in Operations.`,
+        text: `Special Agent ${agent} has opened a federal case against ${state.companyName}. It runs for ${CASE_DAYS} days. If your scrutiny reaches ${SEIZE_SCRUTINY} before then, the government seizes your lab and you lose; if it doesn't, the case is closed and your scrutiny falls to half. Scrutiny doesn't fade while the case is open, so anything harmful counts. Lawyers soften harm. You can look into the agent, or try a bribe, in Operations.`,
       },
     ];
     twidEvent(next, "govCase");
@@ -632,8 +665,8 @@ function govDay(state: GameState, next: GameState, date: string): void {
     return;
   }
   if (date >= c.ends) {
-    caseEnded(next, `Special Agent ${c.agent}'s case ran its ${CASE_DAYS} days without enough to charge you. Scrutiny back to 0.`);
-    next.news = addNews(next, `Special Agent ${c.agent} has closed the case against ${state.companyName}. There wasn't enough. Scrutiny is back to 0.`);
+    caseEnded(next, `Special Agent ${c.agent}'s case ran its ${CASE_DAYS} days without enough to charge you. Scrutiny falls to half.`);
+    next.news = addNews(next, `Special Agent ${c.agent} has closed the case against ${state.companyName}. There wasn't enough. Scrutiny falls to half.`);
     return;
   }
   // warn at each scrutiny step passed; drop well below one, and you'll be warned again
@@ -687,6 +720,7 @@ export function agentIntel(c: GovCase): string {
 export function whyNotBribe(state: GameState, amount: number): string | null {
   if (!state.govCase) return "No agent is looking at you.";
   if (!(amount > 0)) return "Name an amount.";
+  if (state.strat?.charter && !charterHas(state, "covert")) return "Only a lab with Covert in its charter would try it.";
   if (state.cash < amount) return "Not enough cash.";
   return readyText(state, "bribe");
 }
@@ -768,7 +802,7 @@ export function dataSourceVisible(state: GameState, id: string): boolean {
 
 export function dataSourceCost(state: GameState, id: string): number {
   const years = Math.max(0, yearsBetween("2018-01-01", state.date));
-  return Math.round((DATA_SOURCE_BY_ID[id].cost * 1.25 ** years) / 1000) * 1000;
+  return Math.round((DATA_SOURCE_BY_ID[id].cost * 1.25 ** years * (lawOn(state, "data_privacy") ? 1.5 : 1)) / 1000) * 1000;
 }
 
 export function whyNotGetData(state: GameState, id: string): string | null {
@@ -827,7 +861,7 @@ export function scrapeFactors(state: GameState, plan: { lead: string; staff: num
   const team = 1 + Math.min(2, Math.max(0, plan.staff) * 0.1);
   const skills = algoProduct(state, "dataMult");
   const base = SCRAPE_TB_PER_DAY * 1.5 ** Math.max(0, yearsBetween("2018-01-01", state.date));
-  return { talent, team, skills, base, tbPerDay: base * talent * team * skills };
+  return { talent, team, skills, base, tbPerDay: base * talent * team * skills * (lawOn(state, "data_privacy") ? 0.7 : 1) };
 }
 
 export function whyNotScrape(state: GameState, plan: { lead: string; staff: number }): string | null {
@@ -922,6 +956,21 @@ export interface PeerLab {
   out: boolean; // bankrupt, seized or destroyed
   top?: number; // its smartest model, released or not (raw score)
   robots?: number; // its robot army, which defends it
+  // the strategy revamp (strategy.ts): what the markets, the government and covert work need to know
+  charter?: Charter | null; // hidden from others until scouted or shown
+  shown?: boolean; // it did something only its doctrine can (open weights, a bill), so its charter is public
+  pulls?: Record<Segment, number>; // its released models' pull in each market
+  openBest?: number; // intelligence of its best open-weights model
+  commonsFloor?: boolean; // it released an AGI's weights with The commons
+  openUsers?: number;
+  standing?: number;
+  scrutiny?: number;
+  security?: number; // share of operations its security stops
+  points?: number; // Machine learning points it holds
+  data?: number;
+  cash?: number;
+  training?: boolean; // a pretraining run is going
+  honeypot?: boolean; // its weights are a trap (Honeypot weights)
 }
 
 /** An equal-start game, from one lab's side: no scripted rivals, only the other labs. */
@@ -965,7 +1014,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 50;
+export const SAVE_VERSION = 51;
 
 export type AiField = Field;
 
@@ -1074,6 +1123,7 @@ export interface GameState {
   goo: { daysLeft: number } | null; // self-replicating assemblers loose
   matrix: { days: number; daysLeft: number } | null; // humanity being uploaded
   arenaHits?: { lab: string; text: string }[]; // in Vanilla: labs this lab knocked out today, for the world to put out
+  strat: StratState; // the strategy revamp: charter, standing, bills and laws, evidence, stakes (strategy.ts)
 }
 
 /** The AI race: when Moodol will reach superintelligence. */
@@ -1158,7 +1208,7 @@ export function companyStage(state: GameState): number {
 
 /** Where approval settles when nothing happens: 50, plus what Image upgrades add. */
 export function restingApproval(state: GameState): number {
-  return 50 + algoSum(state, "approvalBase");
+  return 50 + algoSum(state, "approvalBase") - (state.algorithms.includes("fr_crunch") ? 3 : 0);
 }
 
 /** Deterministic random number in [0, 1); returns the value and the next seed. */
@@ -1206,7 +1256,7 @@ function perkTotal(state: GameState, key: keyof Perk): number {
 }
 
 function emptyAssign(): Assignments {
-  return { ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0, law: 0, recon: 0 };
+  return { ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0, law: 0, recon: 0, product: 0, policy: 0 };
 }
 
 function mapTasks<T>(fn: (t: TaskId) => T): Record<TaskId, T> {
@@ -1385,7 +1435,7 @@ export function createGame(
     revenueToday: 0,
     data: start.data ?? 5,
     xp: mapTasks(() => 0),
-    points: { ml: 0, alignment: 0, data: 0, security: 0, marketing: 0, buildings: 0, law: 0, finance: 0, recon: 0, science: 0 },
+    points: emptyFieldPoints(),
     land,
     buildings,
     nextBuildingId: homes.nextBuildingId,
@@ -1465,6 +1515,7 @@ export function createGame(
     readyOn: {},
     bankruptDays: null,
     fieldsOpen: [],
+    strat: freshStrat(),
     branchesOpen: [],
   };
 }
@@ -1518,6 +1569,24 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     const inv = saved.investigation as (Investigation & { charged?: boolean }) | null | undefined;
     if (inv && inv.opens === undefined)
       game.investigation = { opens: game.date, progress: Math.min(99, inv.progress ?? 0), noted: 0, watching: null, trails: 0, trial: null, closed: inv.charged ? "acquitted" : null };
+    // version 51: Law, Finance and Reconnaissance became Trust and Policy, Market and Covert (skills moved with them)
+    if (fromVersion < 51) {
+      const old = { ...(saved.points ?? {}) } as Record<string, number>;
+      const pts = { ...fresh.points } as Record<string, number>;
+      for (const [k, v] of Object.entries(old)) {
+        const to = k === "law" ? "trust" : k === "finance" ? "market" : k === "recon" ? "covert" : k;
+        if (to in pts) pts[to] = (pts[to] ?? 0) + (v ?? 0);
+      }
+      game.points = pts as Record<Field, number>;
+      const split = { ...fresh.aiSplit } as Record<string, number>;
+      for (const [k, v] of Object.entries((saved.aiSplit ?? {}) as Record<string, number>)) {
+        const to = k === "law" ? "trust" : k === "finance" ? "market" : k === "recon" ? "covert" : k;
+        if (to in split) split[to] = (split[to] ?? 0) + (v ?? 0);
+      }
+      game.aiSplit = split as Record<AiField, number>;
+      game.strat = { ...freshStrat(), ...(saved.strat ?? {}) };
+    }
+    game.fieldsOpen = (game.fieldsOpen ?? []).filter((f) => FIELDS_ALL.includes(f));
     for (const id of fresh.algorithms) if (!game.algorithms.includes(id)) game.algorithms = [id, ...game.algorithms];
     // version 32: Marketing branches gained roots that open their operations; anyone with a later skill gets the root
     game.algorithms = game.algorithms.filter((id) => ALGORITHM_BY_ID[id]);
@@ -2117,6 +2186,10 @@ export function levelPerkText(state: GameState, task: TaskId): string {
       return `+${Math.round(lawDefense(state))} defense at trial, and government cases grow ${Math.round((1 - lawShield(state)) * 100)}% slower.`;
     case "recon":
       return `Your spies are ${Math.round(Math.min(0.15, effort(state).recon * 0.01) * 100)}% likelier to get in and out unseen.`;
+    case "product":
+      return "Earns Market points: features, serving, pricing and deals.";
+    case "policy":
+      return `Earns Trust and Policy points and raises your standing with the government.`;
   }
 }
 
@@ -2154,13 +2227,13 @@ export function aiSkill(m: Model): number {
 }
 
 /** The skills your own model can work on: all of them. */
-export const AI_FIELDS: AiField[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon", "science"];
+export const AI_FIELDS: AiField[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "frontier", "trust", "market", "covert", "commons", "science"];
 
 /** How good an AI is at each skill, next to ML research. It's best at things done on a computer. */
-export const AI_APTITUDE: Record<AiField, number> = { ml: 1, alignment: 0.6, data: 1.2, security: 0.9, marketing: 0.8, buildings: 0.3, law: 1, finance: 1.1, recon: 0.5, science: 1.2 };
+export const AI_APTITUDE: Record<AiField, number> = { ml: 1, alignment: 0.6, data: 1.2, security: 0.9, marketing: 0.9, buildings: 0.3, frontier: 1, trust: 0.6, market: 1, covert: 0.5, commons: 0.8, science: 1.2 };
 
 /** The work each skill also counts as, where there is some. */
-export const FIELD_TASK: Partial<Record<Field, TaskId>> = { ml: "ml", alignment: "alignment", data: "data", security: "security", marketing: "pr", finance: "fundraising", law: "law", recon: "recon" };
+export const FIELD_TASK: Partial<Record<Field, TaskId>> = { ml: "ml", alignment: "alignment", data: "data", security: "security", marketing: "pr", trust: "policy", market: "product", covert: "recon" };
 
 /** Where each skill's points come from: kinds of work, and how much each counts. */
 export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
@@ -2168,11 +2241,13 @@ export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
   alignment: { alignment: 1 },
   data: { data: 1 },
   security: { security: 1 },
-  marketing: { pr: 1 },
+  marketing: { pr: 1, fundraising: 0.6, law: 0.4, product: 0.2 }, // Business
   buildings: { training: 0.4, data: 0.2, security: 0.3 },
-  law: { law: 1, fundraising: 0.2, pr: 0.1 },
-  finance: { fundraising: 1 },
-  recon: { recon: 1, security: 0.2, recruiting: 0.3 },
+  frontier: { ml: 0.4, training: 0.6 },
+  trust: { policy: 1, law: 0.6, alignment: 0.5 },
+  market: { product: 1, fundraising: 0.5, pr: 0.3 },
+  covert: { recon: 1, security: 0.2, recruiting: 0.2 },
+  commons: { ml: 0.2, alignment: 0.2 }, // plus community points from people using your open models (communityPoints)
   science: {}, // only your AI and your frontier labs (labScience)
 };
 
@@ -2180,7 +2255,8 @@ export const FIELD_SOURCES: Record<Field, Partial<Record<TaskId, number>>> = {
 // Machine learning, data and company expansion are open from the start. The rest open
 // when you hire or build what they need, and stay open.
 
-export const STARTING_FIELDS: Field[] = ["ml", "data", "buildings"];
+/** The five doctrines are always visible: picking one is the first big choice. */
+export const STARTING_FIELDS: Field[] = ["ml", "data", "buildings", "frontier", "trust", "market", "covert", "commons"];
 
 function hasWorker(state: GameState, task: TaskId): boolean {
   return state.staff.some((p) => p.task === task) || state.elites.some((id) => state.eliteTask[id] === task);
@@ -2188,11 +2264,8 @@ function hasWorker(state: GameState, task: TaskId): boolean {
 
 export const FIELD_UNLOCK: Partial<Record<Field, { text: string; open: (s: GameState) => boolean }>> = {
   alignment: { text: "Hire an alignment researcher to open Alignment.", open: (s) => hasWorker(s, "alignment") },
-  marketing: { text: "Build a Marketing Center to open Marketing: campaigns, smears and events.", open: (s) => s.buildings.some((b) => b.type === "marketing_pod" && b.daysLeft === 0) },
+  marketing: { text: "Build a Sales and Marketing center, or hire a lawyer or financial manager, to open Business.", open: (s) => s.buildings.some((b) => b.type === "marketing_pod" && b.daysLeft === 0) || hasWorker(s, "law") || hasWorker(s, "fundraising") },
   security: { text: "Hire a security specialist to open Security.", open: (s) => hasWorker(s, "security") },
-  law: { text: "Hire a lawyer to open Law.", open: (s) => hasWorker(s, "law") },
-  finance: { text: "Hire a financial manager to open Finance.", open: (s) => hasWorker(s, "fundraising") },
-  recon: { text: "Hire a secret operator to open Reconnaissance and spying.", open: (s) => hasWorker(s, "recon") },
   science: { text: "Build a frontier lab (biology, physics, robotics or a chip foundry) to open Science.", open: (s) => s.buildings.some((b) => FRONTIER_LABS.includes(b.type) && b.daysLeft === 0) },
 };
 
@@ -2210,13 +2283,29 @@ export function fieldOpen(state: GameState, field: Field): boolean {
   return STARTING_FIELDS.includes(field) || (state.fieldsOpen ?? []).includes(field) || !!FIELD_UNLOCK[field]?.open(state);
 }
 
+/** Have you a finished Sales and Marketing center (it runs campaigns and events)? */
+export function marketingCenterOpen(state: GameState): boolean {
+  return state.buildings.some((b) => b.type === "marketing_pod" && b.daysLeft === 0);
+}
+
+/** Can you run spies: once you have a secret operator. */
+export function spiesOpen(state: GameState): boolean {
+  return hasWorker(state, "recon");
+}
+
+/** Zero points in every field. */
+export function emptyFieldPoints(): Record<Field, number> {
+  return Object.fromEntries(FIELDS_ALL.map((f) => [f, 0])) as Record<Field, number>;
+}
+export const FIELDS_ALL: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "frontier", "trust", "market", "covert", "commons", "science"];
+
 /** Can you hold recruiting events: once you have a Recruiting Office or a recruiter. */
 export function recruitingOpen(state: GameState): boolean {
   return hasWorker(state, "recruiting") || state.buildings.some((b) => b.type === "recruiting_office" && b.daysLeft === 0);
 }
 
 function emptySplit(): Record<AiField, number> {
-  return { ml: 0, alignment: 0, data: 0, security: 0, marketing: 0, buildings: 0, law: 0, finance: 0, recon: 0, science: 0 };
+  return emptyFieldPoints();
 }
 
 /** Copies of your AI researcher running, on one field or all of them. */
@@ -2340,6 +2429,8 @@ export function effort(state: GameState, withAi = true): Assignments {
     if (state.aiTask === t.id) e += rentalEffort(state);
     out[t.id] = e * buildingBonus(state, t.id);
   }
+  // Crunch culture (Frontier): the people who build models work harder
+  if (state.algorithms.includes("fr_crunch")) for (const t of ["ml", "training", "data"] as TaskId[]) out[t] *= 1.3;
   return out;
 }
 
@@ -2403,7 +2494,7 @@ export function rates(state: GameState) {
   const e = effort(state);
   return {
     xp: e, // experience per day on each task
-    recruit: Math.min(0.08, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state)), // chance per week of finding an executive
+    recruit: Math.min(0.08, (RECRUIT_BASE + e.recruiting * RECRUIT_PER_EFFORT) * levelPerks(state).recruit * recruitAppeal(state) * (state.algorithms.includes("cm_fellows") ? 1.5 : 1)), // chance per week of finding an executive
   };
 }
 
@@ -2715,13 +2806,20 @@ function startingAlgorithms(start: StartCondition): string[] {
   return out;
 }
 
-export function unlockCost(id: string): number {
-  return ALGORITHM_BY_ID[id]?.cost ?? 0;
+/** Points a skill costs: doctrines outside your charter cost more (OFF_CHARTER_COST). */
+export function unlockCost(id: string, state?: GameState): number {
+  return Math.round((ALGORITHM_BY_ID[id]?.cost ?? 0) * (state ? doctrineCostMult(state, id) : 1));
+}
+
+/** The field whose research a skill speeds up (researchMult): usually its own. */
+function speedsField(id: string): Field | undefined {
+  const a = ALGORITHM_BY_ID[id];
+  return a ? a.researchField ?? a.field : undefined;
 }
 
 /** Research points earned a day in each field: effort, times upgrades that speed research up. */
 export function pointsPerDay(state: GameState, e = effort(state, false)): Record<Field, number> {
-  const mult = (f: Field) => activeAlgorithms(state).reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.field === f ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
+  const mult = (f: Field) => activeAlgorithms(state).reduce((m, id) => m * (speedsField(id) === f ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
   const out = emptySplit();
   for (const f of AI_FIELDS) {
     const people = Object.entries(FIELD_SOURCES[f]).reduce((n, [t, w]) => n + e[t as TaskId] * (w ?? 0), 0);
@@ -2758,11 +2856,12 @@ export function outputBreakdown(state: GameState, key: Field | "compute" | "slot
   if (key === "slots") {
     return { parts: facilities(state).filter((f) => f.ready && f.racks > 0).map((f) => ({ label: `${f.name}: ${f.racks} ${f.racks === 1 ? "rack" : "racks"}`, value: f.racks * RACK_SLOTS })), note: `Each server rack holds ${RACK_SLOTS} GPUs.` };
   }
-  const mult = activeAlgorithms(state).reduce((m, id) => m * (ALGORITHM_BY_ID[id]?.field === key ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
+  const mult = activeAlgorithms(state).reduce((m, id) => m * (speedsField(id) === key ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
   const scale = POINTS_PER_EFFORT * mult;
   const parts = Object.entries(FIELD_SOURCES[key]).flatMap(([t, w]) => people(t as TaskId, scale * (w ?? 0)));
   const ai = aiEffort(state, key);
   if (ai > 0 && model) parts.push({ label: `${model.name} (your AI)`, value: ai * scale });
+  if (key === "commons" && communityPoints(state) > 0) parts.push({ label: "People using your open models", value: communityPoints(state) });
   return { parts, note: mult > 1.001 ? `Includes ×${mult.toFixed(2)} from upgrades.` : undefined };
 }
 
@@ -2782,7 +2881,9 @@ export function whyNotUnlock(state: GameState, id: string): string | null {
   if (!a.parent && branch.gate && !branchOpen(state, branch.id)) return `Sealed. Opens when: ${gateText(branch.gate)}`;
   const missing = prerequisites(id).filter((p) => !state.algorithms.includes(p));
   if (missing.length) return `Needs ${missing.map((p) => ALGORITHM_BY_ID[p].name).join(" and ")} first.`;
-  if (state.points[a.field] < unlockCost(id)) return `Needs ${unlockCost(id).toLocaleString("en-US")} points.`;
+  const charter = whyNotDoctrineSkill(state, id);
+  if (charter) return charter;
+  if (state.points[a.field] < unlockCost(id, state)) return `Needs ${unlockCost(id, state).toLocaleString("en-US")} points.`;
   return null;
 }
 
@@ -2792,7 +2893,7 @@ export function unlockAlgorithm(state: GameState, id: string): GameState {
   const a = ALGORITHM_BY_ID[id];
   return {
     ...state,
-    points: { ...state.points, [a.field]: state.points[a.field] - unlockCost(id) },
+    points: { ...state.points, [a.field]: state.points[a.field] - unlockCost(id, state) },
     algorithms: [...state.algorithms, id],
     news: addNews(state, `Researched ${a.name}: ${describeAlgorithm(a)}.`),
   };
@@ -2819,7 +2920,7 @@ export function describeAlgorithm(a: Algorithm): string {
   const parts: string[] = [];
   if (a.starting) parts.push("the foundation everything else builds on");
   if (a.effect) parts.push(a.effect);
-  if (a.researchMult) parts.push(a.researchMult >= 2 ? `${a.researchMult}× ${FIELD_NAMES[a.field]} points` : `+${Math.round((a.researchMult - 1) * 100)}% ${FIELD_NAMES[a.field]} points`);
+  if (a.researchMult) parts.push(a.researchMult >= 2 ? `${a.researchMult}× ${FIELD_NAMES[a.researchField ?? a.field]} points` : `+${Math.round((a.researchMult - 1) * 100)}% ${FIELD_NAMES[a.researchField ?? a.field]} points`);
   if (a.feature) parts.push("a product feature you add in post-training");
   if (a.scoreMult) parts.push(`models ${Math.round((a.scoreMult - 1) * 100)}% stronger`);
   if (a.smallMult) parts.push(`small and medium models ${Math.round((a.smallMult - 1) * 100)}% stronger`);
@@ -3002,8 +3103,10 @@ export function startTraining(state: GameState, plan: TrainingPlan): GameState {
   const prefix = state.companyName.split(/\s+/)[0] || "Model";
   const name = `${prefix}-${state.models.length + 1}`;
   const days = planDays(state, plan);
+  const licence = unlicensed(state) ? harm(state, UNLICENSED_HARM, `${state.companyName} started a training run without a licence.`) : {};
   return {
     ...state,
+    ...licence,
     cash: state.cash - planCost(state, plan),
     training: {
       name,
@@ -3263,7 +3366,7 @@ function testAlignmentNow(state: GameState, modelId: number): GameState {
   };
 }
 
-function readyText(state: GameState, key: string): string | null {
+export function readyText(state: GameState, key: string): string | null {
   const on = state.readyOn[key];
   return on && on > state.date ? `You can do this again on ${on}.` : null;
 }
@@ -3295,10 +3398,10 @@ export const OP_UNLOCK_TEXT: Record<string, string> = {
 
 /** Why the Marketing Center can't run this kind of operation yet, or null if it can. */
 export function whyNotMarketing(state: GameState, op: MarketingOp): string | null {
-  if (!fieldOpen(state, "marketing")) return "Build a Marketing Center first.";
+  if (!marketingCenterOpen(state)) return "Build a Sales and Marketing center first.";
   if (!hasUnlock(state, `op:${op}`)) {
     const skill = ALGORITHMS.find((a) => a.unlock === `op:${op}`);
-    return `Needs ${skill?.name ?? "a skill"} from the Marketing skill.`;
+    return `Needs ${skill?.name ?? "a skill"} from the ${skill ? FIELD_NAMES[skill.field] : "Business"} skill.`;
   }
   return null;
 }
@@ -3404,8 +3507,8 @@ export function imageMult(state: GameState): number {
 
 /** How much smear campaigns against you multiply your incidents: rival labs' in a normal game, other labs' in an equal-start one. */
 export function smearedMult(state: GameState): number {
-  if (state.arena) return state.arena.smear ?? 1;
-  return (state.rivalCampaigns ?? []).filter((rc) => rc.kind === "smear").reduce((n, rc) => n * (1 + CAMPAIGN_STRENGTH.smear * rc.power), 1);
+  const raw = state.arena ? state.arena.smear ?? 1 : (state.rivalCampaigns ?? []).filter((rc) => rc.kind === "smear").reduce((n, rc) => n * (1 + CAMPAIGN_STRENGTH.smear * rc.power), 1);
+  return state.algorithms.includes("cm_audits") ? 1 + (raw - 1) / 3 : raw; // Public audits: smears a third as strong
 }
 
 export interface CampaignPlan {
@@ -3481,7 +3584,7 @@ export function smearCaughtChance(state: GameState): number {
 }
 
 /** Someone caught you at something: they're out to get you for six months. */
-function grudge(state: GameState, rivalId: string): Record<string, string> {
+export function grudge(state: GameState, rivalId: string): Record<string, string> {
   return { ...state.rivalGrudge, [rivalId]: addDays(state.date, 180) };
 }
 
@@ -3757,7 +3860,7 @@ export function sendRecon(state: GameState, rivalId: string): GameState {
 }
 
 export function whyNotPlantAgent(state: GameState, rivalId: string): string | null {
-  if (!fieldOpen(state, "recon")) return "Hire a secret operator first.";
+  if (!spiesOpen(state)) return "Hire a secret operator first.";
   if (!visibleRivals(state).some((r) => r.id === rivalId)) return "That lab doesn't exist yet.";
   if (state.agents.some((a) => a.rival === rivalId)) return "You already have someone inside.";
   if (state.cash < AGENT_COST) return "Not enough cash.";
@@ -4324,20 +4427,13 @@ export function yourTaste(state: GameState, m: Model): number {
 
 /** A model's pull on users: intelligence^K × features × taste. Its share of the market is its pull over everyone's. */
 export function modelPull(state: GameState, m: Model): number {
-  return toIq(m.score) ** DEMAND_EXPONENT * modelFeatures(m) * yourTaste(state, m);
+  return segPull(state, myPullInput(state, m), "frontier");
 }
 
-/** Rival products gain features too as the race goes on. */
-function rivalPull(state: GameState, r: Rival): number {
-  const hit = (state.rivalHit?.[r.id] ?? "") > state.date ? 0.6 : 1;
-  const rep = rivalRep(state, r.id); // your smears drag them down; their own ads lift them
-  const smeared = Math.max(0.4, 1 + rep.approval / 60);
-  return toIq(rivalModel(state, r).score) ** DEMAND_EXPONENT * (1 + 1.5 * raceProgress(state)) * hit * smeared;
-}
-
-/** In an equal-start game: the other labs' released models' pull together. */
-function peerPull(state: GameState): number {
-  return (state.arena?.peers ?? []).reduce((n, p) => n + (p.out ? 0 : p.pull), 0);
+/** A model's pull in each market. */
+export function modelSegPulls(state: GameState, m: Model): Record<Segment, number> {
+  const x = myPullInput(state, m);
+  return Object.fromEntries(SEGMENTS.map((s) => [s, segPull(state, x, s)])) as Record<Segment, number>;
 }
 
 /** The other labs' best released models, in an equal-start game. */
@@ -4345,15 +4441,33 @@ export function peerModels(state: GameState): { id: string; name: string; owner:
   return (state.arena?.peers ?? []).filter((p) => p.best && !p.out).map((p) => ({ id: p.id, name: p.best!.name, owner: p.name, score: p.best!.score, color: p.color, pull: p.pull }));
 }
 
-/** Everyone's pull together: your releases and every rival's best model. */
-function marketPull(state: GameState, extra?: Model): number {
-  const live = state.models.filter((m) => m.released || m.id === extra?.id);
-  return live.reduce((n, m) => n + modelPull(state, m), 0) + visibleRivals(state).reduce((n, r) => n + rivalPull(state, r), 0) + peerPull(state);
+/** A scripted lab's pull in each of the five markets (strategy.ts), after your smears and sabotage. */
+function rivalSegs(state: GameState, id: string): Record<Segment, number> {
+  const r = RIVAL_BY_ID[id];
+  const hit = (state.rivalHit?.[id] ?? "") > state.date ? 0.6 : 1;
+  const smeared = Math.max(0.4, 1 + rivalRep(state, id).approval / 60);
+  return rivalSegPulls(state, id, rivalModel(state, r).score, hit * smeared);
 }
 
-/** A model's share of everyone using AI: its pull over the whole market's. */
+/** Every market's total pull: your releases, every rival's best model and the other labs'. */
+export function marketTotals(state: GameState, extra?: Model): Record<Segment, number> {
+  return segTotals(state, extra, rivalSegs);
+}
+
+/** A model's share of everyone using AI: in each market its pull over everyone's, weighted by the market's size. */
 export function modelShare(state: GameState, model: Model): number {
-  return modelPull(state, model) / Math.max(1e-9, marketPull(state, model));
+  return shareBySegment(state, model, marketTotals(state, model)).total;
+}
+
+/** Where a model's users come from, market by market (shares of all AI users). */
+export function modelSegments(state: GameState, model: Model): Record<Segment, number> {
+  return shareBySegment(state, model, marketTotals(state, model)).by;
+}
+
+/** Another lab's share of all AI users, from its pull in each market. */
+function othersShare(state: GameState, pulls: Partial<Record<Segment, number>>, totals: Record<Segment, number>): number {
+  const shares = segmentShares(state);
+  return SEGMENTS.reduce((n, s) => n + (totals[s] > 0 ? (shares[s] * (pulls[s] ?? 0)) / totals[s] : 0), 0);
 }
 
 /** Users this model is heading towards: its share of everyone using AI. Its users trickle in towards this. */
@@ -4375,8 +4489,9 @@ export function modelUserGoal(state: GameState, m: Model): number {
 export function nextUsers(state: GameState, m: Model): number {
   const goal = modelUserGoal(state, m);
   const now = m.users ?? 0;
-  if (now < goal) return now + (goal - now) * Math.min(1, ADOPT_RATE);
-  return now - (now - goal) * CHURN_RATE * (1 - retention(m));
+  const lockin = state.algorithms.includes("mk_lockin"); // Platform lock-in: users stay, and try you first
+  if (now < goal) return now + (goal - now) * Math.min(1, ADOPT_RATE * (lockin ? 1.5 : 1));
+  return now - (now - goal) * CHURN_RATE * (1 - (lockin ? Math.max(0.9, retention(m)) : retention(m)));
 }
 
 /** The best intelligence anyone has released: yours or a rival's. */
@@ -4403,15 +4518,18 @@ export interface MarketModel {
 }
 
 export function marketModels(state: GameState): MarketModel[] {
-  const total = Math.max(1e-9, marketPull(state));
+  const totals = marketTotals(state);
   const mine = state.models
     .filter((m) => m.released)
     .map((m) => ({ key: `me-${m.id}`, name: m.name, owner: state.companyName, score: m.score, users: modelServed(state, m), mine: true, color: "" }));
   const rivals = visibleRivals(state).filter((r) => rivalModel(state, r).score > 0).map((r) => {
     const m = rivalModel(state, r);
-    return { key: r.id, name: m.name, owner: r.name, score: m.score, users: (state.aiUsers * 1e6 * rivalPull(state, r)) / total, mine: false, color: r.color };
+    return { key: r.id, name: m.name, owner: r.name, score: m.score, users: state.aiUsers * 1e6 * othersShare(state, rivalSegs(state, r.id), totals), mine: false, color: r.color };
   });
-  const peers = peerModels(state).map((p) => ({ key: p.id, name: p.name, owner: p.owner, score: p.score, users: (state.aiUsers * 1e6 * p.pull) / total, mine: false, color: p.color }));
+  const peers = peerModels(state).map((p) => {
+    const lab = state.arena?.peers.find((x) => x.id === p.id);
+    return { key: p.id, name: p.name, owner: p.owner, score: p.score, users: state.aiUsers * 1e6 * othersShare(state, lab?.pulls ?? { frontier: p.pull }, totals), mine: false, color: p.color };
+  });
   return [...mine, ...rivals, ...peers].sort((a, b) => b.score - a.score);
 }
 
@@ -4459,8 +4577,9 @@ export function priceTier(m: Model): PriceTier {
 
 /** Money one user brings in a day: the model's price tier, times product features that make money. */
 export function revenuePerUser(state: GameState, m: Model): number {
-  void state;
-  return priceTier(m).price * featureMult(m, "revenueMult");
+  const { by, total } = shareBySegment(state, m, marketTotals(state, m));
+  const blend = total > 0 ? SEGMENTS.reduce((n, s) => n + (by[s] / total) * segPrice(state, m, s), 0) : segPrice(state, m, "consumer");
+  return blend * featureMult(m, "revenueMult");
 }
 
 /** Money a model brings in per day from users, before power. */
@@ -4478,25 +4597,30 @@ export function modelProfit(state: GameState, model: Model): number {
   return modelRevenue(state, model) - servingPower(state, model);
 }
 
-export function whyNotRelease(state: GameState, modelId: number, gpus: number): string | null {
+export function whyNotRelease(state: GameState, modelId: number, gpus: number, open = false): string | null {
   const m = state.models.find((x) => x.id === modelId);
   if (!m) return "No such model.";
   if (m.released) return "Already released.";
   if (gpus < 1) return "Set aside some compute to serve it.";
   if (gpus > freeGpus(state)) return "Not enough free compute.";
-  return null;
+  if (open) {
+    const why = whyNotOpenRelease(state, m);
+    if (why) return why;
+  }
+  return whyNotReleaseLaw(state, m);
 }
 
 /** Releasing a model: a new capability makes more people use AI. How it behaves in public afterwards depends on its alignment. */
-export function releaseModel(state: GameState, modelId: number, gpus: number): GameState {
-  if (whyNotRelease(state, modelId, gpus)) return state;
-  const m = state.models.find((x) => x.id === modelId)!;
-  const out: GameState = {
+export function releaseModel(state: GameState, modelId: number, gpus: number, open = false): GameState {
+  if (whyNotRelease(state, modelId, gpus, open)) return state;
+  const m = { ...state.models.find((x) => x.id === modelId)!, open };
+  const base: GameState = {
     ...state,
-    models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus, users: 0 } : x)),
-    news: addNews(state, `${state.companyName} released ${m.name} to the public.`),
+    models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus, users: 0, open } : x)),
+    news: addNews(state, `${state.companyName} released ${m.name} to the public${open ? ", weights and all, for anyone to use" : ""}.`),
     popups: [...state.popups, ...releasePaper(state, m)],
   };
+  const out: GameState = { ...base, ...releaseSideEffects(base, m) };
   const lead = m.score > bestRivalScore(state);
   twidEvent(out, lead ? "releaseLead" : "release", { model: m.name }, lead ? 2 : 1);
   grampaText(out, m.name, lead);
@@ -4806,6 +4930,7 @@ export function siOpVisible(state: GameState, op: SiOp): boolean {
   const m = siModel(state);
   if (!m) return false;
   const want = SI_OP_BY_ID[op].aligned;
+  if (want === false && charterHas(state, "covert")) return true; // a Shadow lab uses its AGI for dirty work, aligned or not
   return want === undefined || want === m.facade >= SI_ALIGNED;
 }
 
@@ -4849,7 +4974,7 @@ export function siOp(state: GameState, op: SiOp): GameState {
 }
 
 // ---------- Suing and sabotaging rival labs ----------
-// Law and Reconnaissance upgrades let you go after the lab closest to superintelligence before you have one.
+// Covert upgrades let you go after the lab closest to superintelligence before you have one.
 
 export function lawsuitCost(state: GameState): number {
   return 500_000 * (1 + companyStage(state));
@@ -4860,7 +4985,7 @@ export function lawsuitChance(state: GameState): number {
 }
 
 export function whyNotSue(state: GameState, rivalId: string): string | null {
-  if (algoSum(state, "lawsuitPower") <= 0) return "Needs Patent portfolio from the Law skill.";
+  if (algoSum(state, "lawsuitPower") <= 0) return "Needs Patent portfolio from the Covert skill.";
   if (rivalId !== state.race.lead) return `Only worth it against the lab closest to AGI: ${leadRival(state).name}.`;
   if (state.date >= state.race.siDate) return "They have AGI. Courts can't stop it now.";
   if (state.cash < lawsuitCost(state)) return "Not enough cash.";
@@ -4934,7 +5059,7 @@ export function rivalTalent(state: GameState, rivalId: string): string[] {
 }
 
 export function whyNotReconRival(state: GameState, rivalId: string, target: ReconTarget): string | null {
-  if (!fieldOpen(state, "recon")) return "Hire a secret operator first.";
+  if (!spiesOpen(state)) return "Hire a secret operator first.";
   if (!visibleRivals(state).some((r) => r.id === rivalId)) return "That lab doesn't exist yet.";
   if (state.cash < RECON_TARGETS[target].cost) return "Not enough cash.";
   return readyText(state, `recon:${rivalId}:${target}`);
@@ -5050,7 +5175,7 @@ export function tipGovernment(state: GameState, rivalId: string): GameState {
 }
 
 // ---------- Sabotage ----------
-// With Dirty tricks from Reconnaissance, you can go after rival labs. Their security can stop you;
+// With Dirty tricks from Covert, you can go after rival labs. Their security can stop you;
 // get caught and it's a scandal. Rival labs do the same to you, and your security is what stops them.
 
 export type SabotageOp = "hack" | "supply" | "weights";
@@ -5070,7 +5195,8 @@ export function sabotageChance(state: GameState, rivalId: string, op: SabotageOp
 }
 
 export function whyNotSabotage(state: GameState, rivalId: string, op: SabotageOp): string | null {
-  if (algoSum(state, "sabotagePower") <= 0) return "Needs Dirty tricks from the Reconnaissance skill.";
+  if (algoSum(state, "sabotagePower") <= 0) return "Needs Dirty tricks from the Covert skill.";
+  if (op === "weights" && !state.algorithms.includes("cv_weights")) return "Needs Weight theft from the Covert skill.";
   const rival = RIVAL_BY_ID[rivalId];
   if (!rival || !visibleRivals(state).includes(rival)) return "That lab doesn't exist yet.";
   if (SABOTAGE_OPS[op].leadOnly && rivalId !== state.race.lead) return `Only worth it against the lab closest to AGI: ${leadRival(state).name}.`;
@@ -5225,6 +5351,7 @@ function sabotage(state: GameState, roll: number): Partial<GameState> {
 function applyWorldEvent(state: GameState, ev: WorldEvent): Partial<GameState> {
   const e = ev.effect;
   const out: Partial<GameState> = { eventsFired: [...state.eventsFired, ev.id] };
+  if (WINDOW_EVENTS.includes(ev.id) && state.strat) out.strat = { ...state.strat, windowUntil: addDays(state.date, POLICY_WINDOW_DAYS) };
   out.cash = state.cash * (1 - (e.cashPct ?? 0)) - (e.cash ?? 0);
   out.data = state.data * (1 - (e.dataPct ?? 0));
   out.approval = moveApproval(state.approval, (e.approval ?? 0));
@@ -5484,7 +5611,7 @@ export function tick(state: GameState): GameState {
 
   // training runs only move forward while someone is on training
   if (state.training && e.training > 0) {
-    const step = levelPerks(state).training;
+    const step = levelPerks(state).training * (state.training.kind === "post" ? 1 : trainSpeedMult(state));
     const run = { ...state.training, daysLeft: Math.max(0, state.training.daysLeft - step), teamEffort: state.training.teamEffort + e.training * step };
     if (run.daysLeft > 0) next.training = run;
     else {
@@ -5519,7 +5646,7 @@ export function tick(state: GameState): GameState {
         model = {
           id: next.models.reduce((n, m) => Math.max(n, m.id), 0) + 1,
           name: run.name,
-          score: run.baseScore * teamBonus(run.teamEffort / run.days) * (1 - SCORE_SPREAD + 2 * SCORE_SPREAD * luck),
+          score: run.baseScore * teamBonus(run.teamEffort / run.days) * (1 - SCORE_SPREAD + 2 * SCORE_SPREAD * luck) * trainedScoreMult(state, run.days),
           alignment: misaligned ? hiddenAlignment(run.alignment, roll) : run.alignment,
           facade: run.alignment,
           risk: run.risk,
@@ -5540,6 +5667,11 @@ export function tick(state: GameState): GameState {
           users: 0,
         };
         next.models = [model, ...next.models];
+        if (next.strat?.poisoned) {
+          // someone tampered with the run: weaker (above), and sometimes quietly misaligned
+          if (!model.misaligned && roll < 0.5) next.models = next.models.map((m) => (m.id === model.id ? { ...m, misaligned: true, alignment: hiddenAlignment(m.alignment, 0) } : m));
+          next.strat = { ...next.strat, poisoned: false };
+        }
       }
       const what = old ? `Post-training finished: ${model.name} now has intelligence ${iqText(model.score)}.` : `Training finished: ${model.name} is a base model with intelligence ${iqText(model.score)}. Post-train it before you release it.`;
       next.news = addNews(
@@ -5556,6 +5688,10 @@ export function tick(state: GameState): GameState {
 
   // after AGI: self-improvement, alignment, escaped AIs, robots, biology, grey goo
   agiDay(state, next, date);
+  if (next.gameOver) return next;
+
+  // the strategy revamp: charter, standing, bills and laws, evidence, the commons, each strategy's victory
+  stratDay(state, next);
   if (next.gameOver) return next;
 
   // funding rounds close after due diligence; good fundraisers speed it up
@@ -5603,7 +5739,7 @@ export function tick(state: GameState): GameState {
     const c = CHIP_GENS[gen];
     const prev = CHIP_GENS[gen - 1];
     const text = `Envy has released the ${c.name}: ${c.tflops.toLocaleString("en-US")} teraflops a chip, ${c.power > prev.power * 1.05 ? `${Math.round((c.power / prev.power - 1) * 100)}% faster than` : "about as fast as, but cheaper to run than,"} the ${prev.name}. It sells for ${fmtMoney(c.price * state.chipShock)} a chip.`;
-    next.chipsLeft = marketShare(gen) * (state.chipShock > 1.5 ? 0.3 : 1);
+    next.chipsLeft = marketShare(gen) * (state.chipShock > 1.5 ? 0.3 : 1) * (state.algorithms.includes("fr_contracts") ? 2.5 : 1); // Compute contracts
     next.popups = [...next.popups, { title: `New chip: ${c.name}`, text: `${text} About ${Math.round(next.chipsLeft).toLocaleString("en-US")} are left on the open market for you.`, kind: "chip" }];
     next.news = addNews(next, `Envy released the ${c.name}.`);
   }

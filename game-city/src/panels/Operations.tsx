@@ -224,7 +224,7 @@ export function UniversityCase({ game, update }: Pick<Props, "game" | "update">)
           <div><dt>Chance of guilty</dt><dd className="bad">{Math.round(convictionChance(game) * 100)}%</dd></div>
         </dl>
         <h4 className="sub-head">Lawyers</h4>
-        <p className="muted small">{t.lawyer >= 0 ? `${LAWYERS[t.lawyer].name} is on your case.` : "You don't have a lawyer yet."} The Law skill and the lawyers in your Law Offices add to your defense.</p>
+        <p className="muted small">{t.lawyer >= 0 ? `${LAWYERS[t.lawyer].name} is on your case.` : "You don't have a lawyer yet."} Lawyers' skills and the lawyers in your Law Offices add to your defense.</p>
         <div className="op-row">
           {LAWYERS.map((l, i) =>
             i > t.lawyer ? (

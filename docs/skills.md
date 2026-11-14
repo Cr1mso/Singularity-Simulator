@@ -24,493 +24,607 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 
 ## Machine learning
 
-
 **Foundations**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Deep learning | start | every lab starts with it |  |
-| Transformer architecture | start | every lab starts with it; intelligence +19.3% when picked for a pretraining run; size limit ×10: bigger models keep paying off; data limit ×4: more data keeps paying off | smarter models |
-| Reinforcement learning | start | every lab starts with it; intelligence +1.8% when picked for post-training | smarter models |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Deep learning | start | the foundation everything else builds on |
+| Transformer architecture | start | the foundation everything else builds on, models 60% stronger, bigger models keep paying off (size limit ×10), more data keeps paying off (data limit ×4) |
+| Reinforcement learning | start | the foundation everything else builds on, models 5% stronger |
 
 **Pretraining**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Generative pretraining | 65 | intelligence +5.4% when picked for a pretraining run | smarter models |
-| Byte-pair tokenizer | 65 | intelligence +3.6% when picked for a pretraining run; data limit ×2: more data keeps paying off | smarter models |
-| Web-scale corpora | 170 | data limit ×3: more data keeps paying off | smarter models |
-| Rotary position encoding | 1,100 | intelligence +3.6% when picked for a pretraining run | smarter models |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Generative pretraining | 65 | models 15% stronger |
+| Byte-pair tokenizer | 65 | models 10% stronger, more data keeps paying off (data limit ×2) |
+| Web-scale corpora | 170 | more data keeps paying off (data limit ×3) |
+| Rotary position encoding | 1,100 | models 10% stronger |
 
 **Bigger models**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Model parallelism | 170 | size limit ×10: bigger models keep paying off | smarter models |
-| Mixture of experts I | 1,100 | intelligence +7.1% when picked for a pretraining run; size limit ×10: bigger models keep paying off; each GPU serves 1.5× the users | smarter models, money |
-| Mixture of experts II | 20,000 | intelligence +8.7% when picked for a pretraining run; size limit ×10: bigger models keep paying off; each GPU serves 2× the users | smarter models, money |
-| Long context | 7,700 | intelligence +3.6% when picked for a pretraining run; product feature: pull ×1.2, for models trained with it | smarter models, money |
-| Hybrid attention | 52,000 | intelligence +7.1% when picked for a pretraining run; size limit ×10: bigger models keep paying off | smarter models |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Model parallelism | 170 | bigger models keep paying off (size limit ×10) |
+| Mixture of experts I | 1,100 | models 20% stronger, each GPU serves 1.5× the users, bigger models keep paying off (size limit ×10) |
+| Long context | 7,700 | a product feature you add in post-training, models 10% stronger, 20% more demand for models that have it |
 
 **Scaling laws**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Scaling laws I | 440 | intelligence +5.4% when picked for a pretraining run | smarter models |
-| Scaling laws II | 3,000 | intelligence +8.7% when picked for a pretraining run; data limit ×3: more data keeps paying off | smarter models |
-| Data deduplication | 1,100 | intelligence +3.6% when picked for a pretraining run | smarter models |
-| Curriculum learning | 20,000 | intelligence +3.6% when picked for a pretraining run; data limit ×3: more data keeps paying off | smarter models |
-
-**Synthetic data**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Training on synthetic data I | 7,700 | intelligence +3.6% when picked for a pretraining run; data limit ×4: more data keeps paying off | smarter models |
-| Training on synthetic data II | 52,000 | intelligence +3.6% when picked for a pretraining run; data limit ×5: more data keeps paying off | smarter models |
-| Learning from the physical world | 350,000 | intelligence +7.1% when picked for a pretraining run; data limit ×10: more data keeps paying off | smarter models |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Scaling laws I | 440 | shows a range for each run's intelligence before it starts, models 15% stronger |
+| Scaling laws II | 3,000 | models 25% stronger, more data keeps paying off (data limit ×3), replaces the tier below |
+| Data deduplication | 1,100 | models 10% stronger |
+| Curriculum learning | 20,000 | models 10% stronger, more data keeps paying off (data limit ×3) |
 
 **Compute**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Deep learning frameworks | 10 | Machine learning points ×1.5 | faster research |
-| Mixed precision | 25 | training needs 17% less compute (shorter and cheaper runs) | cheaper training |
-| Distributed training | 65 | training needs 13% less compute (shorter and cheaper runs); Machine learning points ×1.15 | cheaper training, faster research |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Deep learning frameworks | 10 | +50% Machine learning points |
+| Mixed precision | 25 | training needs 17% less compute |
+| Distributed training | 65 | +15% Machine learning points, training needs 13% less compute |
 
 **Kernels**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Fused attention kernels I | 3,000 | training needs 29% less compute (shorter and cheaper runs) | cheaper training |
-| Fused attention kernels II | 7,700 | training needs 23% less compute (shorter and cheaper runs) | cheaper training |
-| Low-precision training | 7,700 | training needs 33% less compute (shorter and cheaper runs) | cheaper training |
-
-**Serving**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Quantization | 65 | Unlocks quantization in post-training: a copy of a model in fewer bits serves twice the users on each GPU, and is a little less smart. |  |
-| Distillation | 170 | Unlocks distillation in post-training: a big model teaches a smaller one, which keeps most of its intelligence and is far cheaper to run. |  |
-| Speculative decoding | 3,000 | each GPU serves 1.5× the users | money |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Fused attention kernels I | 3,000 | training needs 29% less compute |
+| Fused attention kernels II | 7,700 | training needs 23% less compute, replaces the tier below |
+| Low-precision training | 7,700 | training needs 33% less compute, replaces the tier below |
 
 **Clusters**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Stable training | 170 | intelligence +3.6% when picked for a pretraining run | smarter models |
-| Fault-tolerant clusters | 20,000 | training needs 23% less compute (shorter and cheaper runs) | cheaper training |
-| Optical interconnects | 350,000 | training needs 33% less compute (shorter and cheaper runs) | cheaper training |
-| Reversible computing | 6,200,000 | training needs 67% less compute (shorter and cheaper runs) | cheaper training |
-
-**Products** (sealed until: You can't sell features for a product that doesn't exist. The first AI API came weeks after the first model worth selling.)
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Developer API | 440 | product feature: pull ×1.05, money per user ×1.2, for models post-trained with it | money |
-| Coding assistants | 1,100 | Machine learning points ×2 | faster research |
-| Tool use | 7,700 | product feature: pull ×1.15, money per user ×1.2, for models post-trained with it | money |
-| Computer use | 20,000 | product feature: pull ×1.3, money per user ×1.4, for models post-trained with it; chance a model comes out misaligned ×1.1 (riskier) | money, risk |
-| Agentic AI | 52,000 | product feature: pull ×1.5, money per user ×1.5, for models post-trained with it; chance a model comes out misaligned ×1.1 (riskier) | money, risk |
-
-**Consumer**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Chat interface | 3,000 | product feature: pull ×1.5, for models post-trained with it | money |
-| Multimodal vision | 7,700 | product feature: pull ×1.2, for models post-trained with it | money |
-| Long-term memory | 20,000 | product feature: pull ×1.3, for models post-trained with it | money |
-| Voice mode | 20,000 | product feature: pull ×1.1, for models post-trained with it | money |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Stable training | 170 | models 10% stronger |
+| Fault-tolerant clusters | 20,000 | training needs 23% less compute |
 
 **Post-training**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Learning from human feedback | 170 | intelligence +5.4% when picked for post-training; +10 alignment in post-training | smarter models, alignment |
-| Instruction tuning | 1,100 | intelligence +7.1% when picked for post-training; +5 alignment in post-training | smarter models, alignment |
-| Iterated post-training | 3,000 | Unlocks more rounds of post-training for a model that's had its first. Each round adds less than the last: about +5% intelligence, then +2%, then +1%, then almost nothing. |  |
-| Direct preference optimization | 7,700 | intelligence +2.9% when picked for post-training; +4 alignment in post-training | smarter models, alignment |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Learning from human feedback | 170 | models 15% stronger, +10% alignment |
+| Instruction tuning | 1,100 | models 20% stronger, +5% alignment |
+| Iterated post-training | 3,000 | unlocks more rounds of post-training: about +5%, +2%, +1% intelligence |
+| Direct preference optimization | 7,700 | models 8% stronger, +4% alignment |
 
-**Reasoning** (sealed until: Chain of thought only starts working in models about as smart as GPT-3. Smaller ones have nothing to reason with.)
+**Reasoning**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Chain of thought | 3,000 | intelligence +16.4% when picked for post-training | smarter models |
-| Test-time search | 7,700 | intelligence +10.3% when picked for post-training | smarter models |
-| Verifiable rewards | 20,000 | intelligence +10.3% when picked for post-training | smarter models |
-
-**Reasoning models**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Reasoning by reinforcement I | 20,000 | intelligence +16.4% when picked for post-training; chance a model comes out misaligned ×1.15 (riskier) | smarter models, risk |
-| Reasoning by reinforcement II | 52,000 | intelligence +13.4% when picked for post-training; chance a model comes out misaligned ×1.15 (riskier) | smarter models, risk |
-| Thinking budgets | 52,000 | intelligence +7.1% when picked for post-training; each GPU serves 1.3× the users | smarter models, money |
-| Latent reasoning | 920,000 | intelligence +13.4% when picked for post-training | smarter models |
-
-**Self-improvement** (sealed until: AI started speeding up AI research in 2025, once models around this level were put to work on code.)
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| AI research agents | 52,000 | Machine learning points ×3 | faster research |
-| Continual learning | 140,000 | Post-train a model with it and it keeps learning on the job: a little smarter every day it serves users or does research. |  |
-| Recursive self-improvement | 350,000 | Models in recursive self-improvement (Operations, AGI) grow 50% faster. |  |
-| Automated AI research | 920,000 | Machine learning points ×10; chance a model comes out misaligned ×1.2 (riskier) | faster research, risk |
-
-**Beyond people**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Self-play | 350,000 | intelligence +16.4% when picked for post-training; chance a model comes out misaligned ×1.3 (riskier) | smarter models, risk |
-| Open-ended learning | 2,400,000 | intelligence +19.3% when picked for post-training; chance a model comes out misaligned ×1.3 (riskier) | smarter models, risk |
-| Self-designed architectures | 2,400,000 | intelligence +16.4% when picked for a pretraining run; chance a model comes out misaligned ×1.3 (riskier) | smarter models, risk |
-
-## Alignment
-
-
-**Preferences**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Learning human preferences | 25 | +10 alignment in post-training | alignment |
-| AI debate | 65 | +15 alignment in post-training; chance a model comes out misaligned ×0.67; alignment tests +20 points likelier to catch a misaligned model | alignment |
-| Reward model ensembles | 7,700 | +10 alignment in post-training; chance a model comes out misaligned ×0.67 | alignment |
-
-**Oversight**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Scalable oversight | 3,000 | +38 alignment in post-training; chance a model comes out misaligned ×0.22; alignment tests +38 points likelier to catch a misaligned model | alignment |
-| Weak-to-strong generalization | 7,700 | +22 alignment in post-training; chance a model comes out misaligned ×0.41 | alignment |
-| Superhuman oversight | 920,000 | Alignment points ×3; +38 alignment in post-training; chance a model comes out misaligned ×0.1 | faster research, alignment |
-
-**Evaluations** (sealed until: Testing for harm became a job when models got good enough to cause some. GPT-2 was the first model held back over misuse.)
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Harm benchmarks | 440 | alignment tests +20 points likelier to catch a misaligned model | alignment |
-| Red-teaming playbook | 3,000 | +15 alignment in post-training | alignment |
-| Dangerous capability evals I | 7,700 | chance a model comes out misaligned ×0.52; alignment tests +55 points likelier to catch a misaligned model | alignment |
-| Dangerous capability evals II | 52,000 | chance a model comes out misaligned ×0.41; alignment tests +75 points likelier to catch a misaligned model | alignment |
-
-**Values**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Value learning | 25 | +8 alignment in post-training | alignment |
-| Alignment post-training | 1,100 | Unlocks alignment post-training: a round of training on safety alone. It may raise a model's alignment, and costs a little intelligence. You can repeat it. |  |
-| Training on a written charter | 3,000 | +30 alignment in post-training; chance a model comes out misaligned ×0.41 | alignment |
-| Character training | 20,000 | +22 alignment in post-training; chance a model comes out misaligned ×0.52 | alignment |
-
-**Misalignment science** (sealed until: The field took deception seriously once it saw real models do it. Yours just did.)
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Model organisms of misalignment | 20,000 | chance a model comes out misaligned ×0.52; alignment tests +38 points likelier to catch a misaligned model | alignment |
-| Honeypot tests | 20,000 | alignment tests +55 points likelier to catch a misaligned model | alignment |
-| Eliciting latent knowledge | 350,000 | +55 alignment in post-training; chance a model comes out misaligned ×0.05; alignment tests +95 points likelier to catch a misaligned model | alignment |
-| Provable corrigibility | 920,000 | +75 alignment in post-training; chance a model comes out misaligned ×0.05 | alignment |
-
-**Interpretability**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Saliency maps | 25 | alignment tests +10 points likelier to catch a misaligned model | alignment |
-| Linear probes | 65 | alignment tests +20 points likelier to catch a misaligned model | alignment |
-| Activation steering | 7,700 | +20 alignment in post-training; chance a model comes out misaligned ×0.52; alignment tests +20 points likelier to catch a misaligned model | alignment |
-| Circuit analysis | 440 | +10 alignment in post-training; alignment tests +20 points likelier to catch a misaligned model | alignment |
-
-**Features**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Sparse feature dictionaries | 7,700 | +30 alignment in post-training; chance a model comes out misaligned ×0.1; alignment tests +55 points likelier to catch a misaligned model | alignment |
-| Circuit tracing | 52,000 | +20 alignment in post-training; chance a model comes out misaligned ×0.52; alignment tests +55 points likelier to catch a misaligned model | alignment |
-| Automated interpretability | 7,700 | Alignment points ×2 | faster research |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Chain of thought | 3,000 | models 50% stronger |
+| Test-time search | 7,700 | models 30% stronger |
+| Verifiable rewards | 20,000 | models 30% stronger |
 
 ## Data
 
-
 **Crawling**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Web crawler I | 25 | every data haul ×1.5 | data |
-| Web crawler II | 170 | every data haul ×1.9 | data |
-| Web crawler III | 3,000 | every data haul ×2.5 | data |
-| Code repositories | 1,100 | every data haul ×1.2 | data |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Web crawler I | 25 | data operations bring in ×1.5 |
+| Web crawler II | 170 | data operations bring in ×1.9, replaces the tier below |
+| Web crawler III | 3,000 | data operations bring in ×2.5, replaces the tier below |
+| Code repositories | 1,100 | data operations bring in ×1.2 |
 
 **Data quality**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Quality filters I | 65 | every data haul ×1.2 | data |
-| Quality filters II | 1,100 | every data haul ×1.5 | data |
-| Quality filters III | 20,000 | every data haul ×1.9 | data |
-| Data mixing | 7,700 | every data haul ×1.3 | data |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Quality filters I | 65 | data operations bring in ×1.2 |
+| Quality filters II | 1,100 | data operations bring in ×1.5, replaces the tier below |
+| Quality filters III | 20,000 | data operations bring in ×1.9, replaces the tier below |
+| Data mixing | 7,700 | data operations bring in ×1.3 |
 
 **Licensing**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Licensing deals I | 65 | every data haul ×1.3 | data |
-| Licensing deals II | 1,100 | every data haul ×1.6 | data |
-| Licensing deals III | 20,000 | every data haul ×2.1 | data |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Licensing deals I | 65 | data operations bring in ×1.3, unlocks “Buy a dataset” in Operations → Data |
+| Licensing deals II | 1,100 | data operations bring in ×1.6, unlocks “Data partnership” in Operations → Data, replaces the tier below |
+| Licensing deals III | 20,000 | data operations bring in ×2.1, replaces the tier below |
 
-**Synthetic data** (sealed until: Model-written data only helps when the writer is good. It took off with GPT-3.5-class models.)
+## Alignment
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Synthetic data pipeline I | 3,000 | every data haul ×1.5 | data |
-| Synthetic data pipeline II | 20,000 | every data haul ×2.2 | data |
-| Synthetic data pipeline III | 140,000 | every data haul ×3.3 | data |
+**Preferences**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Learning human preferences | 25 | +10% alignment |
+| AI debate | 65 | +15% alignment, misalignment risk down 33%, alignment tests 20% likelier to catch a hidden problem |
+| Reward model ensembles | 7,700 | +10% alignment, misalignment risk down 33% |
+
+**Values**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Value learning | 25 | +8% alignment |
+| Alignment post-training | 1,100 | unlocks alignment post-training: may raise alignment, costs about 4% intelligence |
+| Training on a written charter | 3,000 | +30% alignment, misalignment risk down 59% |
+| Character training | 20,000 | +22% alignment, misalignment risk down 48% |
+
+**Interpretability**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Saliency maps | 25 | alignment tests 10% likelier to catch a hidden problem |
+| Linear probes | 65 | alignment tests 20% likelier to catch a hidden problem |
+| Activation steering | 7,700 | +20% alignment, misalignment risk down 48%, alignment tests 20% likelier to catch a hidden problem |
+| Circuit analysis | 440 | +10% alignment, alignment tests 20% likelier to catch a hidden problem |
+
+**Evaluations**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Harm benchmarks | 440 | alignment tests 20% likelier to catch a hidden problem |
+| Red-teaming playbook | 3,000 | +15% alignment |
 
 ## Security
 
-
 **Cyber defense**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Network hardening I | 25 | blocks 15% more sabotage | security |
-| Network hardening II | 440 | blocks 30% more sabotage | security |
-| Network hardening III | 20,000 | blocks 50% more sabotage | security |
-| Bug bounty | 170 | blocks 5% more sabotage | security |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Network hardening I | 25 | blocks 15% more sabotage |
+| Network hardening II | 440 | blocks 30% more sabotage, replaces the tier below |
+| Network hardening III | 20,000 | blocks 50% more sabotage, replaces the tier below |
+| Bug bounty | 170 | blocks 5% more sabotage |
 
 **Counterintelligence**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Counterintelligence I | 65 | +10 points a month to catch a rival spy | security |
-| Counterintelligence II | 1,100 | +20 points a month to catch a rival spy | security |
-| Counterintelligence III | 52,000 | +35 points a month to catch a rival spy | security |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Counterintelligence I | 65 | +10% a month to catch rival spies |
 
-**Weight security** (sealed until: Nobody steals the second-best weights. Once yours are the best, they're a target.)
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Weight security | 20,000 | blocks 15% more sabotage; +10 points a month to catch a rival spy | security |
-| Insider threat program | 52,000 | +15 points a month to catch a rival spy | security |
-| Secure enclaves | 52,000 | blocks 10% more sabotage | security |
-
-## Marketing
-
-
-**Smear campaigns**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Smear campaigns | 65 | unlocks an operation in Marketing |  |
-| Opposition research | 170 | smear skills factor +0.4 | rivals |
-| Astroturfing | 3,000 | smear skills factor +0.3; smears 10 points less likely to be traced | rivals |
-| Cutout agencies | 440 | smears 10 points less likely to be traced | rivals |
+## Business
 
 **Image**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Image campaigns | 25 | unlocks an operation in Marketing |  |
-| Community programs | 170 | approval settles 3 points higher | approval |
-| Transparency reports | 7,700 | approval settles 4 points higher | approval |
-| Brand storytelling | 1,100 | every campaign's skills factor +0.25 | marketing |
-
-**Advertising**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Search ads | 65 | every model's pull ×1.08 | money |
-| Referral program | 1,100 | every model's pull ×1.18 | money |
-| Distribution deals | 20,000 | every model's pull ×1.35 | money |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Image campaigns | 25 | lets your Marketing Center run image campaigns |
+| Brand storytelling | 1,100 | every campaign's skills factor +0.25 |
 
 **Events**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Fundraising events | 25 | unlocks an operation in Marketing |  |
-| Recruiting events | 25 | unlocks an operation in Marketing |  |
-| Career fairs | 440 | recruiting events +15 points likelier to find talent | talent |
-| Demo days | 170 | fundraising events raise ×1.5 | money |
-
-**Crisis communications** (sealed until: Nobody builds a crisis team before their first crisis.)
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Crisis playbook | 65 | incidents cost ×0.8 approval | approval |
-| Rapid response team | 3,000 | incidents cost ×0.6 approval | approval |
-| Narrative control | 52,000 | incidents cost ×0.4 approval | approval |
-
-## Company expansion
-
-
-**Office space**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Open-plan offices | 25 | desks in buildings ×1.25 | campus |
-| Mezzanine floors | 440 | desks in buildings ×1.5 | campus |
-| Campus towers | 20,000 | desks in buildings ×2 | campus |
-| Headquarters II | 65 | unlocks a building tier |  |
-| Headquarters III | 3,000 | unlocks a building tier |  |
-
-**Research buildings**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Research Lab II | 65 | unlocks a building tier |  |
-| Research Lab III | 1,100 | unlocks a building tier |  |
-| Alignment Center II | 170 | unlocks a building tier |  |
-| Alignment Center III | 3,000 | unlocks a building tier |  |
-
-**Operations buildings**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Data Lab II | 65 | unlocks a building tier |  |
-| Data Lab III | 1,100 | unlocks a building tier |  |
-| Recruiting Office II | 65 | unlocks a building tier |  |
-| Recruiting Office III | 1,100 | unlocks a building tier |  |
-
-**Data centers**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Small data centers | 25 | unlocks a data center size |  |
-| Medium data centers | 170 | unlocks a data center size |  |
-| Large data centers | 1,100 | unlocks a data center size |  |
-| Hyperscale data centers | 20,000 | unlocks a data center size |  |
-| Gigawatt data centers | 140,000 | unlocks a data center size |  |
-
-**Cooling**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Dense racks | 65 | +1 server rack in buildings with two or more | compute |
-| Liquid cooling | 3,000 | +2 server rack in buildings with two or more | compute |
-| Immersion cooling | 52,000 | +4 server rack in buildings with two or more | compute |
-
-**Construction**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Prefab construction | 65 | building 1.5× faster | campus |
-| Efficient buildings | 1,100 | building upkeep ×0.75 | money |
-| Modular construction | 7,700 | building 2.5× faster | campus |
-
-**Front-office buildings**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Marketing Center II | 65 | unlocks a building tier |  |
-| Marketing Center III | 1,100 | unlocks a building tier |  |
-| Law Office II | 170 | unlocks a building tier |  |
-| Law Office III | 3,000 | unlocks a building tier |  |
-
-## Law
-
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Fundraising events | 25 | lets your Marketing Center run fundraising events |
+| Recruiting events | 25 | lets your Marketing Center run recruiting events |
+| Career fairs | 440 | recruiting events 15 points likelier to find talent |
+| Demo days | 170 | fundraising events raise 50% more |
 
 **Legal defense**
 
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Outside counsel | 25 | +5 defense at trial | law |
-| In-house legal team | 440 | +10 defense at trial | law |
-| Litigation powerhouse | 20,000 | +20 defense at trial | law |
-
-**Compliance**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Compliance office | 65 | harm adds ×0.85 scrutiny | law |
-| Lobbyists | 1,100 | harm adds ×0.7 scrutiny | law |
-| Regulatory capture | 52,000 | harm adds ×0.5 scrutiny | law |
-
-**Lawfare** (sealed until: Suing rivals takes a legal department, not a lawyer on retainer.)
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Patent portfolio | 170 | lawsuits against rivals ×1 (any lets you sue) | rivals |
-| Litigation team | 3,000 | lawsuits against rivals ×1.6 (any lets you sue) | rivals |
-| Injunctions | 52,000 | lawsuits against rivals ×2.5 (any lets you sue) | rivals |
-
-## Finance
-
-
-**Treasury**
-
-| Skill | Cost | What it does in the game | Helps with |
-|---|---|---|---|
-| Treasury management | 25 | 2% a year interest on cash | money |
-| Investment office | 440 | 4% a year interest on cash | money |
-| Tax strategy | 170 | monthly costs ×0.95 | money |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Outside counsel | 25 | +5 defense at trial |
+| In-house legal team | 440 | +10 defense at trial, replaces the tier below |
+| Litigation powerhouse | 20,000 | +20 defense at trial, replaces the tier below |
 
 **Pitching**
 
-| Skill | Cost | What it does in the game | Helps with |
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Better pitch deck | 25 | investor offers 10% higher |
+| Financial models | 440 | investor offers 20% higher, replaces the tier below |
+| Investor updates | 65 | investor offers 5% higher |
+
+**Treasury**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Treasury management | 25 | your cash earns 2% a year |
+| Investment office | 440 | your cash earns 4% a year, replaces the tier below |
+| Tax strategy | 170 | monthly costs 5% lower |
+
+## Company expansion
+
+**Office space**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Open-plan offices | 25 | campus buildings hold 25% more people |
+| Mezzanine floors | 440 | campus buildings hold 50% more people, replaces the tier below |
+| Campus towers | 20,000 | campus buildings hold 100% more people, replaces the tier below |
+| Headquarters II | 65 | lets you upgrade Headquarters to tier II |
+| Headquarters III | 3,000 | lets you upgrade Headquarters to tier III |
+
+**Research buildings**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Research Lab II | 65 | lets you upgrade Research Labs to tier II |
+| Research Lab III | 1,100 | lets you upgrade Research Labs to tier III |
+| Alignment Center II | 170 | lets you upgrade Alignment Centers to tier II |
+| Alignment Center III | 3,000 | lets you upgrade Alignment Centers to tier III |
+
+**Operations buildings**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Data Lab II | 65 | lets you upgrade Data Labs to tier II |
+| Data Lab III | 1,100 | lets you upgrade Data Labs to tier III |
+| Recruiting Office II | 65 | lets you upgrade Recruiting Offices to tier II |
+| Recruiting Office III | 1,100 | lets you upgrade Recruiting Offices to tier III |
+
+**Data centers**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Small data centers | 25 | lets you build Small data centers |
+| Medium data centers | 170 | lets you upgrade data centers to Medium data centers |
+| Large data centers | 1,100 | lets you upgrade data centers to Large data centers |
+
+**Cooling**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Dense racks | 65 | +1 server rack in every building that has room for two |
+| Liquid cooling | 3,000 | +2 server racks in every building that has room for two, replaces the tier below |
+| Immersion cooling | 52,000 | +4 server racks in every building that has room for two, replaces the tier below |
+
+**Construction**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Prefab construction | 65 | buildings go up 1.5× faster |
+| Efficient buildings | 1,100 | building upkeep 25% lower |
+| Modular construction | 7,700 | buildings go up 2.5× faster, replaces the tier below |
+
+**Front-office buildings**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Marketing Center II | 65 | lets you upgrade Sales and Marketings to tier II |
+| Marketing Center III | 1,100 | lets you upgrade Sales and Marketings to tier III |
+| Law Office II | 170 | lets you upgrade Law Offices to tier II |
+| Law Office III | 3,000 | lets you upgrade Law Offices to tier III |
+
+**Frontier labs**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Automated laboratories | 100,000 | opens the frontier labs (bio, physics, robotics, chip foundry), which open the Science skill |
+| Biology Laboratories | 150,000 | lets you build Biology Laboratories |
+| Physics Laboratories | 150,000 | lets you build Physics Laboratories |
+| Robotics Laboratories | 150,000 | lets you build Robotics Laboratories |
+| Chip Foundries | 150,000 | lets you build Chip Foundries |
+
+## Science
+
+**Physics**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Room-temperature superconductors | 9,200,000 | training needs 33% less compute |
+| Fusion power | 24,000,000 | monthly costs 15% lower |
+| Quantum computing | 62,000,000 | models in recursive self-improvement grow 30% faster |
+
+**Nanotechnology**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Molecular manufacturing | 161,000,000 | buildings go up 2× faster |
+| Nanotechnology | 1,090,000,000 | leads to self-replicating assemblers (grey goo) |
+| Self-replicating assemblers | 2,276,671,000,000 | unlocks releasing grey goo, in Operations |
+
+**Robotics**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Dexterous hands | 9,200,000 | leads to humanoid robots and the robot army |
+| General-purpose humanoids | 24,000,000 | monthly costs 10% lower |
+| Lights-out factories | 62,000,000 | buildings go up 1.5× faster |
+| Robot army | 161,000,000 | unlocks robot factories and robot wars, in Operations |
+
+**Chip design**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Custom AI accelerators | 9,200,000 | new GPUs you install are 2× as fast; self-improvement +25% |
+| 3D chip stacking | 24,000,000 | new GPUs you install are 3× as fast; self-improvement another +25% |
+| Photonic chips | 161,000,000 | new GPUs you install are 4× as fast; self-improvement another +25% |
+| Neuromorphic chips | 1,090,000,000 | new GPUs you install are 5× as fast; self-improvement another +25% |
+
+**Biology**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Protein design | 9,200,000 | approval settles 3 points higher |
+| Connectomics | 62,000,000 | leads to mind uploading |
+| Mind uploading | 419,000,000 | you survive losing your lab to a virus or a robot army (your campus is lost); leads to full-dive VR |
+| Full-dive virtual reality | 7,370,000,000 | unlocks uploading all of humanity into a world your AGI builds, in Operations |
+
+**Pathogens**
+
+| Skill | Cost | What it does in the game |
+|---|---|---|
+| Engineered pathogens | 24,000,000 | unlocks designing a virus and sending it to a rival lab, in Operations |
+| Rapid vaccines | 24,000,000 | unlocks a vaccine for your virus, in Operations |
+
+## Frontier
+
+The Race doctrine. Be first to every capability. Bigger runs, faster releases, and the frontier market that pays for the smartest model. Wins: Grey goo, or robots that take every other lab. Outside your charter its skills cost 2.5× and stop at tier 2.
+
+**Scale**
+
+| Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Better pitch deck | 25 | investor offers ×1.1 | money |
-| Financial models | 440 | investor offers ×1.2 | money |
-| Investor updates | 65 | investor offers ×1.05 | money |
+| Hyperscale bets | 1 | 170 | pretraining runs that take more than 60 days come out 8% stronger |
+| Compute contracts | 2 | 1,100 | Envy sets aside 2.5 times as many of each new chip for you |
+| Hyperscale data centers | 2 | 20,000 | lets you upgrade data centers to Hyperscale campuses |
+| Mixture of experts II | 2 | 20,000 | models 25% stronger, each GPU serves 2× the users, bigger models keep paying off (size limit ×10), replaces the tier below |
+| Hybrid attention | 2 | 52,000 | models 20% stronger, bigger models keep paying off (size limit ×10) |
+| Gigawatt data centers | 3 | 140,000 | lets you upgrade data centers to Gigawatt sites |
+| Optical interconnects | 3 | 350,000 | training needs 33% less compute |
+| Reversible computing | 3 | 6,200,000 | training needs 67% less compute |
 
-**Cost control**
+**Speed**
 
-| Skill | Cost | What it does in the game | Helps with |
+| Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Procurement | 65 | monthly costs ×0.95 | money |
-| Lean operations | 1,100 | monthly costs ×0.9 | money |
-| Automated back office | 20,000 | monthly costs ×0.8 | money |
+| Ship it | 1 | 440 | a release that reaches a new capability step brings a launch rush: 30% more users for 30 days |
+| Parallel experiments | 2 | 1,100 | training runs go 30% faster |
+| Crunch culture | 2 | 3,000 | ML researchers, technicians and data engineers work 30% harder; approval settles 3 lower and standing 5 lower |
+| Capability demos | 3 | 7,700 | each release that reaches a new capability step adds 5 approval |
 
-**Capital markets** (sealed until: Banks only deal with companies that have already proven they can raise.)
+**Capability**
 
-| Skill | Cost | What it does in the game | Helps with |
+| Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Investment bankers | 7,700 | investor offers ×1.35 | money |
-| Sovereign-style fund | 20,000 | 6% a year interest on cash | money |
-| Secondary sales | 1,100 | investor offers ×1.1 | money |
+| Reasoning by reinforcement I | 1 | 20,000 | models 50% stronger, misalignment risk up 15% |
+| Reasoning by reinforcement II | 2 | 52,000 | models 40% stronger, misalignment risk up 15%, replaces the tier below |
+| Latent reasoning | 3 | 920,000 | models 40% stronger |
 
-## Reconnaissance
+**Synthetic data**
 
-
-**Tradecraft**
-
-| Skill | Cost | What it does in the game | Helps with |
+| Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Tradecraft I | 25 | spies +10 points likelier to succeed | spying |
-| Tradecraft II | 440 | spies +20 points likelier to succeed | spying |
-| Tradecraft III | 20,000 | spies +30 points likelier to succeed | spying |
+| Synthetic data pipeline I | 2 | 3,000 | data operations bring in ×1.5, unlocks “Generate synthetic data” in Operations → Data |
+| Synthetic data pipeline II | 2 | 20,000 | data operations bring in ×2.2, replaces the tier below |
+| Synthetic data pipeline III | 3 | 140,000 | data operations bring in ×3.3, replaces the tier below |
+| Training on synthetic data I | 2 | 7,700 | models 10% stronger, more data keeps paying off (data limit ×4) |
+| Training on synthetic data II | 2 | 52,000 | models 10% stronger, more data keeps paying off (data limit ×5), replaces the tier below |
+| Learning from the physical world | 3 | 350,000 | models 20% stronger, more data keeps paying off (data limit ×10) |
 
-**Headhunting**
+**Self-improvement**
 
-| Skill | Cost | What it does in the game | Helps with |
+| Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Headhunters | 65 | poaching +5 points likelier | talent |
-| Exploding offers | 1,100 | poaching +10 points likelier | talent |
-| Acqui-hires | 20,000 | poaching +20 points likelier | talent |
+| AI research agents | 3 | 52,000 | 3× Machine learning points |
+| Continual learning | 3 | 140,000 | models post-trained with it grow 0.05% smarter each day they serve or research (about +20% a year) |
+| Recursive self-improvement | 3 | 350,000 | models in recursive self-improvement grow 50% faster |
+| Automated AI research | 4 | 920,000 | 10× Machine learning points, misalignment risk up 20% |
 
-**Bribery**
+**Beyond people**
 
-| Skill | Cost | What it does in the game | Helps with |
+| Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Discreet payments | 65 | a failed bribe costs ×0.7 | spying |
-| Offshore accounts | 3,000 | a failed bribe costs ×0.4 | spying |
-| Shell companies | 440 | a failed bribe costs ×0.85 | spying |
+| Self-play | 3 | 350,000 | models 50% stronger, misalignment risk up 30% |
+| Open-ended learning | 4 | 2,400,000 | models 60% stronger, misalignment risk up 30% |
+| Self-designed architectures | 4 | 2,400,000 | models 50% stronger, misalignment risk up 30% |
 
-**Sabotage** (sealed until: You can't sabotage what you can't reach. Once someone is inside, you can.)
+## Trust and Policy
 
-| Skill | Cost | What it does in the game | Helps with |
+The Safety doctrine. Turn alignment into standing with the government, certified models into enterprise and government contracts, and standing into laws that hurt reckless labs. Wins: The Treaty: every other lab licensed by you, merged or seized. Or an aligned AGI ascending under the treaty. Outside your charter its skills cost 2.5× and stop at tier 2.
+
+**Certification**
+
+| Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
-| Dirty tricks | 440 | sabotage ×1 (any lets you sabotage) | rivals |
-| Supply-chain attacks | 7,700 | sabotage ×1.8 (any lets you sabotage) | rivals |
-| Disinformation | 3,000 | sabotage ×0.5 (any lets you sabotage) | rivals |
+| Responsible scaling policy | 1 | 170 | a public promise to test every model before release: standing rises each month you keep it; releasing an untested model breaks it (approval −15, standing −20), approval settles 5 points higher |
+| Third-party audits | 2 | 1,100 | a model that passes an alignment test can be certified, which opens the enterprise market, and the government market once a law is on the books |
+| Incident tracker | 2 | 3,000 | you keep the record: every bill you propose gains 4 support a month while it's in Congress |
 
+**Public trust**
 
-## Frontier labs (Company expansion) and Science
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Community programs | 1 | 170 | approval settles 3 points higher |
+| Transparency reports | 2 | 7,700 | approval settles 4 points higher |
+| Crisis playbook | 1 | 65 | incidents cost 20% less approval |
+| Rapid response team | 2 | 3,000 | incidents cost 40% less approval, replaces the tier below |
+| Narrative control | 3 | 52,000 | incidents cost 60% less approval, replaces the tier below |
 
-The Frontier labs branch in Company expansion opens once you own a model at intelligence 150. Automated laboratories (100,000) leads to four skills (150,000 each) that let you build a Biology Laboratory, Physics Laboratory, Robotics Laboratory and Chip Foundry. Any finished lab opens the Science skill. Science points come only from your AI (aptitude 1.2) and from the labs (`LAB_SCIENCE` effort each, scaled by your smartest model's intelligence / 150). Science skills cost `SCIENCE_COST_MULT` (10) times a skill of the same year. Each tree opens with its building.
+**Government**
 
-| Tree | Skills (year) | What they do |
-| --- | --- | --- |
-| Physics | Room-temperature superconductors (2028), Fusion power (2029), Quantum computing (2030) | training needs a third less compute; costs ×0.85; self-improvement ×1.3 |
-| Nanotechnology | Molecular manufacturing (2031, needs superconductors), Nanotechnology (2033), Self-replicating assemblers (2041) | construction ×2 speed; assemblers open grey goo (ecophagy) |
-| Robotics | Dexterous hands (2028), General-purpose humanoids (2029), Lights-out factories (2030), Robot army (2031) | costs ×0.9; construction ×1.5; robot factories and robot wars |
-| Chip design | Custom AI accelerators (2028), 3D chip stacking (2029), Photonic chips (2031), Neuromorphic chips (2033) | each: new GPUs one Envy chip faster (`chipDesign`), self-improvement +25% |
-| Biology | Protein design (2028), Connectomics (2030), Mind uploading (2032), Full-dive virtual reality (2035) | approval settles 3 higher; uploading means losing your lab isn't the end; full-dive VR lets you upload humanity (a victory) |
-| Pathogens | Engineered pathogens (2029), Rapid vaccines (2029) | design a virus; a vaccine and vaccinating your people |
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Policy office | 1 | 65 | opens briefings for the government (Operations → Government); policy advisers earn standing |
+| Compliance office | 1 | 65 | harm adds 15% less scrutiny |
+| Lobbyists | 2 | 1,100 | harm adds 30% less scrutiny, replaces the tier below |
+| Lobbying for bills | 2 | 440 | propose bills to Congress and spend policy capital on them |
+| Whistleblower hotline | 2 | 1,100 | people at reckless labs (low alignment, many incidents, crunch culture) may come to you with evidence |
+| Government contracts | 3 | 7,700 | certified models can serve the government market once a law has passed |
+| Revolving door | 3 | 20,000 | evidence you pass to the government counts double |
+| Global AI authority | 4 | 140,000 | lets you propose the international treaty: every lab past the compute line needs your licence within 180 days or is seized (the Treaty victory) |
+
+**Defence**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Counterintelligence II | 1 | 1,100 | +20% a month to catch rival spies, replaces the tier below |
+| Counterintelligence III | 2 | 52,000 | +35% a month to catch rival spies, replaces the tier below |
+| Weight security | 2 | 20,000 | blocks 15% more sabotage, +10% a month to catch rival spies |
+| Insider threat program | 2 | 52,000 | +15% a month to catch rival spies |
+| Secure enclaves | 2 | 52,000 | blocks 10% more sabotage |
+| Honeypot weights | 3 | 20,000 | a lab that steals your model gets a crippled copy, and leaves evidence behind |
+
+**Alignment science**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Scalable oversight | 1 | 3,000 | +38% alignment, misalignment risk down 78%, alignment tests 38% likelier to catch a hidden problem |
+| Weak-to-strong generalization | 2 | 7,700 | +22% alignment, misalignment risk down 59% |
+| Superhuman oversight | 3 | 920,000 | 3× Trust and Policy points, +38% alignment, misalignment risk down 90% |
+| Model organisms of misalignment | 2 | 20,000 | misalignment risk down 48%, alignment tests 38% likelier to catch a hidden problem |
+| Honeypot tests | 2 | 20,000 | alignment tests 55% likelier to catch a hidden problem |
+| Eliciting latent knowledge | 3 | 350,000 | +55% alignment, misalignment risk down 95%, alignment tests 95% likelier to catch a hidden problem |
+| Provable corrigibility | 4 | 920,000 | with the international treaty in force, an aligned AGI may ascend (the safe ascension victory), +75% alignment, misalignment risk down 95% |
+
+**Evaluations**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Dangerous capability evals I | 2 | 7,700 | misalignment risk down 48%, alignment tests 55% likelier to catch a hidden problem |
+| Dangerous capability evals II | 3 | 52,000 | misalignment risk down 59%, alignment tests 75% likelier to catch a hidden problem, replaces the tier below |
+| Sparse feature dictionaries | 2 | 7,700 | +30% alignment, misalignment risk down 90%, alignment tests 55% likelier to catch a hidden problem |
+| Circuit tracing | 2 | 52,000 | +20% alignment, misalignment risk down 48%, alignment tests 55% likelier to catch a hidden problem |
+| Automated interpretability | 2 | 7,700 | 2× Trust and Policy points |
+
+## Market
+
+The Product doctrine. Good-enough models, cheap to serve and hard to leave. Then turn the cash into weapons: price wars, lobbying and buyouts. Wins: The Buyout: own half of every other lab. Outside your charter its skills cost 2.5× and stop at tier 2.
+
+**Features**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Developer API | 1 | 440 | a product feature you add in post-training, 5% more demand for models that have it, 20% more money per user |
+| Coding assistants | 1 | 1,100 | 2× Machine learning points |
+| Chat interface | 1 | 3,000 | a product feature you add in post-training, 50% more demand for models that have it |
+| Tool use | 2 | 7,700 | a product feature you add in post-training, 15% more demand for models that have it, 20% more money per user |
+| Multimodal vision | 2 | 7,700 | a product feature you add in post-training, 20% more demand for models that have it |
+| Long-term memory | 2 | 20,000 | a product feature you add in post-training, 30% more demand for models that have it |
+| Voice mode | 2 | 20,000 | a product feature you add in post-training, 10% more demand for models that have it |
+| Computer use | 3 | 20,000 | a product feature you add in post-training, 30% more demand for models that have it, 40% more money per user, misalignment risk up 10% |
+| Agentic AI | 3 | 52,000 | a product feature you add in post-training, 50% more demand for models that have it, 50% more money per user, misalignment risk up 10% |
+
+**Serving**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Quantization | 1 | 65 | unlocks quantization: a copy serves 2× the users per GPU, about 3% less smart |
+| Distillation | 1 | 170 | unlocks distillation: a smaller student keeps 70–85% of its teacher's intelligence |
+| Speculative decoding | 2 | 3,000 | each GPU serves 1.5× the users |
+| Thinking budgets | 2 | 52,000 | models 20% stronger, each GPU serves 1.3× the users |
+
+**Go-to-market**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Pricing | 1 | 170 | set your own price for each released model (cheaper models win more users in every market) |
+| Search ads | 1 | 65 | 8% more demand for every model |
+| Referral program | 2 | 1,100 | 18% more demand for every model, replaces the tier below |
+| Freemium | 2 | 440 | a free tier: consumers and developers flock to you (+40% pull there), and each user earns 15% less |
+| Usage data | 2 | 1,100 | your users produce training data every month: more users, more data |
+| Distribution deals | 3 | 20,000 | you can pay a platform to make your model its default assistant, 35% more demand for every model, replaces the tier below |
+| Enterprise sales | 3 | 3,000 | sells to companies without a safety certificate, at a lower trust score |
+
+**Money as a weapon**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Procurement | 1 | 65 | monthly costs 5% lower |
+| Lean operations | 2 | 1,100 | monthly costs 10% lower, replaces the tier below |
+| Automated back office | 3 | 20,000 | monthly costs 20% lower, replaces the tier below |
+| Industry association | 2 | 440 | spend money against bills in Congress |
+| Regulatory capture | 3 | 52,000 | harm adds 50% less scrutiny, replaces the tier below |
+| Investment bankers | 2 | 7,700 | investor offers 35% higher, replaces the tier below |
+| Sovereign-style fund | 3 | 20,000 | your cash earns 6% a year, replaces the tier below |
+| Secondary sales | 2 | 1,100 | investor offers 10% higher |
+| Price war | 3 | 7,700 | price a model below cost for 60 days: its pull jumps in every market, and the lab with less cash breaks first |
+| Acquisitions | 3 | 7,700 | buy a lab worth less than a fifth of you, at 1.5 times its value (less what you already own): it's out of the race |
+| Hostile takeover | 4 | 140,000 | buy another lab's stock on the market; owning half makes it yours (the Buyout victory) |
+| Platform lock-in | 4 | 140,000 | your users stay: retention can't fall below 90%, and new AI users try your models first |
+
+## Covert
+
+The Shadow doctrine. Take other labs' work without paying for it, and get them in trouble with the government. Wins: Puppet master: kompromat on every other lab at once, held for 90 days. Outside your charter its skills cost 2.5× and stop at tier 2.
+
+**Intelligence**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Tradecraft I | 1 | 25 | your spies and covert jobs 10% likelier to succeed |
+| Tradecraft II | 1 | 440 | your spies and covert jobs 20% likelier to succeed, replaces the tier below |
+| Tradecraft III | 2 | 20,000 | your spies and covert jobs 30% likelier to succeed, replaces the tier below |
+| Plant an insider | 2 | 170 | lets you plant an agent inside another lab: its plans stay visible, and every other operation against it is likelier to work |
+| Deep cover | 4 | 140,000 | your operations are a third as likely to be traced |
+
+**Influence**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Smear campaigns | 1 | 65 | lets your Marketing Center run smear campaigns against rival labs |
+| Opposition research | 1 | 170 | smear campaigns' skills factor +0.4 |
+| Astroturfing | 3 | 3,000 | smear campaigns' skills factor +0.3, smear campaigns 10 points less likely to be traced to you |
+| Disinformation | 3 | 3,000 | smear campaigns' skills factor +0.3 |
+| Leak to the government | 3 | 1,100 | evidence you pass to the government counts 50% more |
+
+**Cover**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Cutout agencies | 1 | 440 | every covert operation is 10 points less likely to be traced to you, smear campaigns 10 points less likely to be traced to you |
+| Shell companies | 2 | 440 | a refused bribe hurts 15% less |
+| Discreet payments | 2 | 65 | a refused bribe hurts 30% less |
+| Offshore accounts | 3 | 3,000 | a refused bribe hurts 60% less, replaces the tier below |
+
+**Theft**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Headhunters | 2 | 65 | +5% chance poaching lands someone |
+| Exploding offers | 2 | 1,100 | +10% chance poaching lands someone, replaces the tier below |
+| Acqui-hires | 3 | 20,000 | +20% chance poaching lands someone, replaces the tier below |
+| Steal research | 2 | 440 | take a share of another lab's skill points in one field |
+| Steal data | 2 | 440 | copy a share of another lab's training data |
+| Weight theft | 3 | 7,700 | copy another lab's best model at 80 to 95% of its intelligence; much harder against Weight security |
+
+**Sabotage**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Dirty tricks | 2 | 440 | you can sabotage rival labs |
+| Supply-chain attacks | 3 | 7,700 | sabotage 1.8× as strong, replaces the tier below |
+| Poison a training run | 3 | 7,700 | the target's pretraining run comes out weaker, or quietly misaligned |
+| Kompromat | 4 | 140,000 | with 20 evidence on a lab, make it pay you off (2% of what it's worth) and hold kompromat on it; hold every lab at once for 90 days to win (Puppet master) |
+
+**Lawfare**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Patent portfolio | 2 | 170 | you can sue rival labs |
+| Litigation team | 2 | 3,000 | lawsuits 1.6× as strong, replaces the tier below |
+| Injunctions | 3 | 52,000 | lawsuits 2.5× as strong, replaces the tier below |
+
+## Commons
+
+The Open doctrine. Give your models away and make the world build on them. Open weights set a price floor that starves closed labs. Wins: The Commons: open models serve 60% of AI users for 180 days. The upload is cheapest for you too. Outside your charter its skills cost 2.5× and stop at tier 2.
+
+**Release**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Open weights | 1 | 170 | release a model's weights for anyone: it sets a price floor (closed models no smarter than it earn only the low price), developers love it, and every lab can build on it |
+| Open datasets | 2 | 1,100 | release your training data: approval and Commons points, and every other lab may take it |
+| Open standards | 3 | 7,700 | features in your open models become standards: they count 50% more |
+| The commons | 4 | 140,000 | release an AGI's weights, even under the open weights ban: no lab anywhere can charge more than the low price (the Commons victory) |
+
+**Community**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Model hub | 1 | 440 | the community fine-tunes your open models: they grow 3% smarter every three months |
+| Community research | 2 | 1,100 | people using your open models earn you Commons and Machine learning points |
+| Fellowships | 2 | 1,100 | researchers want to work for you: recruiting finds talent 50% more often |
+| Distributed training | 3 | 20,000 | volunteers lend their GPUs to your training runs: faster the more people use your open models |
+
+**Transparency**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Public audits | 2 | 440 | smears against you are a third as strong, incidents cost 20% less approval |
+| Open research | 3 | 7,700 | publish a paper every few months for Machine learning points: approval, standing and Commons points |
+
+**Funding**
+
+| Skill | Tier | Cost | What it does in the game |
+|---|---|---|---|
+| Foundation | 1 | 170 | donations every month, more with approval and with people using your open models |
+| Hosting | 2 | 1,100 | your open models earn the low price from people who use them through you |
+| Grants | 3 | 7,700 | governments and charities fund you every month, as long as your main doctrine is Commons |

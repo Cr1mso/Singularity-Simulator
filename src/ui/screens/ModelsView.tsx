@@ -1,3 +1,4 @@
+import { certifyCost, certifyModel, setPrice, whyNotCertify } from "../../engine/strategy";
 import { useState } from "react";
 import { TalentSlot } from "../components/TalentSlot";
 import { FARM_BY_KIND, FARM_SITES, FARMS } from "../../content/farms";
@@ -522,7 +523,10 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
   const need = gpusToServe(game, m);
   const typed = pick === null ? Math.max(1, need) : Math.floor(Number(pick)) || 0;
   const releaseGpus = Math.min(free, typed);
-  const why = whyNotRelease(game, m.id, releaseGpus);
+  const [open, setOpen] = useState(false);
+  const canOpen = game.algorithms.includes("cm_weights");
+  const why = whyNotRelease(game, m.id, releaseGpus, open && canOpen);
+  const certWhy = whyNotCertify(game, m.id);
   const step = Math.max(1, Math.round(Math.max(m.serving, need) / 10));
   const profit = modelProfit(game, m);
   return (
@@ -533,6 +537,8 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
         <span className="muted small">{SIZE_NAME[m.size] ?? ""}</span>
         {m.stage === "base" && <span className="badge-base">Base model</span>}
         {m.flagged && <span className="badge-bad">Red flags</span>}
+        {m.open && <span className="badge-on">Open weights</span>}
+        {m.certified && <span className="badge-on">Certified</span>}
         {game.deployedModelId === m.id && <span className="badge-on">In research</span>}
         {m.features.length > 0 && (
           <span className="feature-chips">
@@ -555,6 +561,14 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
         <button className="link-btn small" id={`test-${m.id}`} disabled={!!testWhy} title={testWhy ?? "Run alignment tests. They show how aligned it looks, and sometimes catch a model hiding its goals."} onClick={() => update((g) => testAlignment(g, m.id))}>
           Test · {money(alignmentTestCost(m))}
         </button>
+        {game.algorithms.includes("tp_audits") && !m.certified && (
+          <>
+            <br />
+            <button className="link-btn small" id={`certify-${m.id}`} disabled={!!certWhy} title={certWhy ?? "An audit on top of a passed test: it can sell to enterprise, and to the government once a law passes."} onClick={() => update((g) => certifyModel(g, m.id))}>
+              Certify · {money(certifyCost(game))}
+            </button>
+          </>
+        )}
         {m.released && (
           <>
             <br />
@@ -578,8 +592,21 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
             </span>
             <br />
             <span className="muted" title={tier.detail}>
-              {tier.name} · {cents(revenuePerUser(game, m))}/user a day · keeps {Math.round(retention(m) * 100)}%
+              {m.open ? "Open weights" : tier.name} · {cents(revenuePerUser(game, m))}/user a day · keeps {Math.round(retention(m) * 100)}%
             </span>
+            {!m.open && game.algorithms.includes("mk_pricing") && (
+              <>
+                <br />
+                <label className="muted">
+                  Price{" "}
+                  <select aria-label={`Price of ${m.name}`} value={m.price ?? 1} onChange={(e) => update((g) => setPrice(g, m.id, Number(e.target.value)))}>
+                    {[0.5, 0.65, 0.8, 1, 1.25, 1.5, 2].map((x) => (
+                      <option key={x} value={x}>×{x}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
           </>
         ) : (
           <span className="muted">
@@ -600,7 +627,12 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
         ) : (
           <span className="release-box">
             <input type="range" min={1} max={Math.max(1, free)} value={releaseGpus} aria-label="Compute to serve it" onChange={(e) => setPick(e.target.value)} />
-            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus))}>
+            {canOpen && (
+              <label className="small muted" title="Open weights: anyone can use it for free. It earns little, sets a price floor for closed models, and wins developers.">
+                <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Open weights
+              </label>
+            )}
+            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus, open && canOpen))}>
               Release on {flops(releaseGpus)}
             </button>
           </span>

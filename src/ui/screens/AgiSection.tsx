@@ -16,7 +16,7 @@ import {
   iqDoublingDays,
   labsLeft,
   labName,
-  MATRIX_COST,
+  matrixCost,
   MATRIX_DAYS,
   startMatrix,
   whyNotMatrix,
@@ -371,7 +371,7 @@ function MatrixPart({ game, update }: Props) {
           <Meter value={m.days - m.daysLeft} max={m.days} />
         </div>
       ) : (
-        <Action id="matrix" why={whyNotMatrix(game)} onClick={() => update(startMatrix)} label={`Upload humanity · ${money(MATRIX_COST)}`}>
+        <Action id="matrix" why={whyNotMatrix(game)} onClick={() => update(startMatrix)} label={`Upload humanity · ${money(matrixCost(game))}`}>
           Everyone goes into a world your AGI builds. It takes {MATRIX_DAYS} days, and the other labs will try to stop it, harder if they have an AGI. If nobody does, you win.
         </Action>
       )}
