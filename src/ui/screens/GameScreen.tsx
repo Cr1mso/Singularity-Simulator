@@ -1,6 +1,6 @@
 import { BOT_STYLES } from "../../content/botStyles";
 import { MoveHistoryButton } from "../components/MoveHistory";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { TWID_RATES } from "../../content/twids";
 import { saveArena, saveGame } from "../save";
 import { labScore, updateLab, worldTick, YOU, type World } from "../../engine/arena";
@@ -15,6 +15,9 @@ import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficu
 import { TASKS } from "../../content/tasks";
 import { dismissPopup, logMoves, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { GlobeMap } from "../components/GlobeMap";
+
+/** The world map, kept mounted on other tabs: hidden, it skips re-rendering on each game tick. */
+const KeptMap = memo(GlobeMap, (prev, next) => !!prev.hidden && !!next.hidden);
 import { mapSites } from "../mapSites";
 import { SettingsModal } from "../components/SettingsModal";
 import { MoneyPanel } from "../components/MoneyPanel";
@@ -268,8 +271,10 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       )}
       <div className="view">
         {watching && viewed && <div className="watch-banner">Watching {viewed.name} ({viewed.seat} AI). You can look around but not change anything{human ? "; click your lab above to go back" : ""}.</div>}
-        {view.kind === "map" && (
-          <GlobeMap
+        {/* the map stays mounted when you switch tabs, so coming back to it is instant */}
+        {(
+          <KeptMap
+            hidden={view.kind !== "map"}
             seed={land.seed}
             slots={land.slots}
             sites={land.sites}

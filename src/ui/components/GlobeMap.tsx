@@ -42,6 +42,7 @@ interface Props {
   focus: string; // the slot to start on (your lab)
   fly?: { slot: string; n: number } | null; // fly to this slot whenever n changes
   panelOpen?: boolean; // the campus panel covers the right of the map
+  hidden?: boolean; // kept mounted on another tab: not shown, nothing moves
   onState?: (state: string, mine: MapSite | null, room: { count: number; capacity: number }) => void; // a click on a US state: your campus there, if any, and how full it is
   onPlaced?: (spots: Map<string, Placed>) => void; // where every slot landed, once the states load
 }
@@ -75,7 +76,7 @@ function pillDrop(cols: number, rows: number): number {
   return p(GW + RING, GH + RING)[1] - p(GW / 2, GH / 2)[1] + 8;
 }
 
-export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, onPlaced }: Props) {
+export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, onPlaced, hidden = false }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<SVGSVGElement>(null);
   const topRef = useRef<SVGSVGElement>(null);
@@ -296,7 +297,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     .slice(0, 4);
 
   return (
-    <div className={`map-wrap paper-map${panelOpen ? " has-panel" : ""}`} ref={wrapRef}>
+    <div className={`map-wrap paper-map${panelOpen ? " has-panel" : ""}`} ref={wrapRef} style={hidden ? { display: "none" } : undefined}>
       {/* the land: its own layer, drawn once per projection and slid about as a picture while the map moves,
           so walkers and trucks never make it repaint (a margin round it covers a drag until it's redrawn) */}
       <svg
@@ -380,7 +381,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                         seed={s.seed}
                         stub={STUB}
                         accent={s.color}
-                        animate={campusPx > 150 && inView}
+                        animate={campusPx > 150 && inView && !hidden}
                         gpuCount={s.gpuCount}
                         dropPlot={s.dropPlot ?? null}
                         selected={picking ? s.selected ?? null : null}
