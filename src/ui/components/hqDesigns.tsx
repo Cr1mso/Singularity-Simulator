@@ -1,8 +1,12 @@
-// Twelve looks for a lab's headquarters, from a garage to a glass spire. Each lab gets its own
-// (`labHqDesigns`), and the debug menu shows them all (`HqDesignBrowser`). Every design fills one
+// Looks for a lab's headquarters, each after a real one: every story rival has its own (`storyDesigns`),
+// the rest go to you; Vanilla labs share them all out (`labHqDesigns`). The debug menu shows them all
+// (`HqDesignBrowser`). Every design fills one
 // 3×3 plot whose north corner is (gx, gy) and puts the lab's name somewhere on the front.
 import { useEffect, useState, type ReactElement } from "react";
 import { Box, p, pts, quad, shade, TH, TW } from "./campusArt";
+import { RIVALS } from "../../content/rivals";
+
+const labName = (id: string) => RIVALS.find((r) => r.id === id)?.name ?? id;
 
 interface Args {
   gx: number;
@@ -13,8 +17,10 @@ interface Args {
 }
 
 export interface HqDesign {
+  id: string;
   name: string;
-  mood: "mellow" | "classic" | "modern" | "futuristic";
+  lab?: string; // the story rival whose headquarters this is
+  note: string; // what it's after
   draw: (a: Args) => ReactElement;
 }
 
@@ -96,200 +102,301 @@ function Bands({ x0, y0, x1, y1, z0, h, step = 14, glass = "rgba(255,255,255,0.6
 
 const shadow = (gx: number, gy: number, a = 0.1) => <polygon points={quad(gx + a, gy + a, gx + 3 - a, gy + 3 - a)} fill="rgba(120,95,60,0.18)" />;
 
+const lerp2 = (a: [number, number], b: [number, number], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+/** A rectangular tent roof over [x0,x1]×[y0,y1] from height z, peaking `h` higher in the middle. */
+function Tent({ x0, y0, x1, y1, z, h, color }: { x0: number; y0: number; x1: number; y1: number; z: number; h: number; color: string }) {
+  const W = p(x0, y1, z), S = p(x1, y1, z), E = p(x1, y0, z), A = p((x0 + x1) / 2, (y0 + y1) / 2, z + h);
+  const scales: ReactElement[] = [];
+  for (const t of [0.25, 0.5, 0.75]) {
+    for (const [a, b, k] of [[W, S, "f"], [S, E, "r"]] as const) {
+      const l = lerp2(a, A, t), r = lerp2(b, A, t);
+      scales.push(<line key={`${k}${t}`} x1={l[0]} y1={l[1]} x2={r[0]} y2={r[1]} />);
+    }
+  }
+  return (
+    <g>
+      <polygon points={pts([W, S, A])} fill={shade(color, 1.08)} />
+      <polygon points={pts([S, E, A])} fill={shade(color, 0.78)} />
+      <g stroke="rgba(255,255,255,0.45)" strokeWidth="0.8">{scales}</g>
+    </g>
+  );
+}
+
+/** A row of windows across the front-left face (y = y) between x0 and x1, from z to z + h. */
+function FrontWindows({ x0, x1, y, z, h, n, fill = "rgba(70,95,115,0.55)", arch = false }: { x0: number; x1: number; y: number; z: number; h: number; n: number; fill?: string; arch?: boolean }) {
+  const out: ReactElement[] = [];
+  const w = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = x0 + w * (i + 0.22), b = x0 + w * (i + 0.78);
+    out.push(<polygon key={i} points={pts([p(a, y, z), p(b, y, z), p(b, y, z + h), p(a, y, z + h)])} fill={fill} />);
+    if (arch) {
+      const [mx, my] = p((a + b) / 2, y, z + h);
+      const r = ((b - a) * Math.hypot(TW, TH)) / 2;
+      out.push(<ellipse key={`a${i}`} cx={mx} cy={my} rx={r} ry={r * 0.7} fill={fill} transform={`rotate(26.6 ${mx} ${my})`} />);
+    }
+  }
+  return <g>{out}</g>;
+}
+
+/** The same on the front-right face (x = x), between y0 and y1. */
+function SideWindows({ y0, y1, x, z, h, n, fill = "rgba(70,95,115,0.45)" }: { y0: number; y1: number; x: number; z: number; h: number; n: number; fill?: string }) {
+  const out: ReactElement[] = [];
+  const w = (y1 - y0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = y0 + w * (i + 0.22), b = y0 + w * (i + 0.78);
+    out.push(<polygon key={i} points={pts([p(x, a, z), p(x, b, z), p(x, b, z + h), p(x, a, z + h)])} fill={fill} />);
+  }
+  return <g>{out}</g>;
+}
+
+// Every design is after a real headquarters; `lab` is the rival that has it in the story.
 export const HQ_DESIGNS: HqDesign[] = [
   {
-    name: "Garage",
-    mood: "mellow",
+    id: "canopy",
+    name: "Canopy campus",
+    lab: "infini",
+    note: "Low glass halls under peaked tent roofs covered in solar scales, after a Mountain View campus.",
     draw: ({ gx, gy, accent, sign }) => {
-      const x0 = gx + 0.4, x1 = gx + 2.6, y0 = gy + 0.7, y1 = gy + 2.4, h = 30, hr = 22, ym = (y0 + y1) / 2;
-      const door = (a: number, b: number) => pts([p(a, y1, 0), p(b, y1, 0), p(b, y1, 20), p(a, y1, 20)]);
+      const x0 = gx + 0.15, x1 = gx + 2.85, y0 = gy + 0.55, y1 = gy + 2.35, h = 14;
+      const segs = [0, 1, 2].map((i) => [x0 + ((x1 - x0) * i) / 3, x0 + ((x1 - x0) * (i + 1)) / 3]);
       return (
         <g>
-          {shadow(gx, gy, 0.3)}
-          <polygon points={quad(gx + 0.6, y1, gx + 2.2, gy + 2.95)} fill="#cfc6b6" />
-          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color="#f4ead8" />
-          <polygon points={door(x0 + 0.35, x0 + 1.45)} fill="#e7dcc6" stroke="#bfb29b" strokeWidth="0.8" />
-          {[5, 10, 15].map((z) => (
-            <line key={z} x1={p(x0 + 0.35, y1, z)[0]} y1={p(x0 + 0.35, y1, z)[1]} x2={p(x0 + 1.45, y1, z)[0]} y2={p(x0 + 1.45, y1, z)[1]} stroke="#bfb29b" strokeWidth="0.8" />
+          {shadow(gx, gy)}
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color="#dfe9ee" />
+          <FrontWindows x0={x0} x1={x1} y={y1} z={2} h={10} n={9} fill="rgba(90,140,170,0.5)" />
+          {segs.map(([a, b], i) => (
+            <Tent key={i} x0={a} y0={y0 - 0.1} x1={b} y1={y1 + 0.1} z={h} h={30} color="#9fb4c4" />
           ))}
-          <polygon points={pts([p(x0 + 1.75, y1, 8), p(x0 + 2.05, y1, 8), p(x0 + 2.05, y1, 18), p(x0 + 1.75, y1, 18)])} fill="#9fc6e0" />
-          <polygon points={pts([p(x1, y1, h), p(x1, y0, h), p(x1, ym, h + hr)])} fill={shade("#f4ead8", 0.8)} />
-          <polygon points={pts([p(x0 - 0.1, y1 + 0.1, h - 2), p(x1 + 0.1, y1 + 0.1, h - 2), p(x1 + 0.1, ym, h + hr), p(x0 - 0.1, ym, h + hr)])} fill="#d9785a" />
-          <polygon points={pts([p(x0 + 0.3, y1, 22), p(x0 + 1.5, y1, 22), p(x0 + 1.5, y1, 28), p(x0 + 0.3, y1, 28)])} fill="#fffaf0" stroke={accent} strokeWidth="0.8" />
-          <FrontText x0={x0 + 0.35} x1={x0 + 1.45} y={y1} z={23.3} text={sign} color={ink(accent)} size={7} />
-          <Tree x={gx + 2.75} y={gy + 0.5} />
+          <GroundSign gx={gx} gy={gy + 0.15} text={sign} bg="#f6f7f4" fg={ink(accent)} />
         </g>
       );
     },
   },
   {
-    name: "Brick hall",
-    mood: "mellow",
+    id: "pioneer",
+    name: "Old trunk factory",
+    lab: "openintel",
+    note: "A three-storey brick factory from the 1920s in San Francisco's Mission, with tall arched windows.",
     draw: ({ gx, gy, accent, sign }) => {
-      const brick = "#c46f52", x0 = gx + 0.25, x1 = gx + 2.75, y0 = gy + 0.5, y1 = gy + 2.6, h = 40;
+      const x0 = gx + 0.2, x1 = gx + 2.8, y0 = gy + 0.35, y1 = gy + 2.6, h = 58, wall = "#e3d3bb";
       return (
         <g>
           {shadow(gx, gy)}
-          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color={brick} />
-          {Array.from({ length: 6 }, (_, i) => {
-            const a = x0 + 0.15 + i * 0.4;
-            return [8, 24].map((z) => <polygon key={`${i}${z}`} points={pts([p(a, y1, z), p(a + 0.2, y1, z), p(a + 0.2, y1, z + 10), p(a, y1, z + 10)])} fill="#f7efe2" />);
-          })}
-          <Box x0={x0 - 0.05} y0={y0 - 0.05} x1={x1 + 0.05} y1={y1 + 0.05} h={4} z0={h} color="#f2ece2" />
-          <Box x0={gx + 1.1} y0={gy + 0.9} x1={gx + 1.9} y1={gy + 1.7} h={42} z0={h + 4} color={brick} />
-          <circle cx={p(gx + 1.5, gy + 1.7, h + 30)[0]} cy={p(gx + 1.5, gy + 1.7, h + 30)[1]} r="6" fill="#fffaf0" stroke="#6b5a48" strokeWidth="1" />
-          {(() => {
-            const a = p(gx + 1.1, gy + 1.7, h + 46), b = p(gx + 1.9, gy + 1.7, h + 46), c = p(gx + 1.9, gy + 0.9, h + 46), t = p(gx + 1.5, gy + 1.3, h + 68);
-            return (
-              <g>
-                <polygon points={pts([a, b, t])} fill="#3f5f55" />
-                <polygon points={pts([b, c, t])} fill="#2f4a42" />
-              </g>
-            );
-          })()}
-          <polygon points={pts([p(x0, y1, h - 12), p(x1, y1, h - 12), p(x1, y1, h - 2), p(x0, y1, h - 2)])} fill="#f2ece2" />
-          <FrontText x0={x0 + 0.2} x1={x1 - 0.2} y={y1} z={h - 10.5} text={sign} color={ink(accent)} size={10} />
-        </g>
-      );
-    },
-  },
-  {
-    name: "Columns",
-    mood: "classic",
-    draw: ({ gx, gy, accent, sign }) => {
-      const stone = "#efe7d6", x0 = gx + 0.25, x1 = gx + 2.75, y0 = gy + 0.4, y1 = gy + 2.45, h = 48;
-      return (
-        <g>
-          {shadow(gx, gy)}
-          <Box x0={x0 - 0.1} y0={y0} x1={x1 + 0.1} y1={y1 + 0.35} h={6} color="#e2d8c4" />
-          <Box x0={x0} y0={y0} x1={x1} y1={y1 - 0.25} h={h} z0={6} color={shade(stone, 0.95)} />
-          {Array.from({ length: 7 }, (_, i) => (
-            <Cyl key={i} cx={x0 + 0.15 + i * 0.367} cy={y1 + 0.05} r={0.085} z0={6} h={h - 10} color={stone} />
-          ))}
-          <Box x0={x0 - 0.05} y0={y0} x1={x1 + 0.05} y1={y1 + 0.15} h={12} z0={h - 4} color={stone} />
-          <FrontText x0={x0 + 0.2} x1={x1 - 0.2} y={y1 + 0.15} z={h - 1} text={sign} color={ink(accent)} size={10} />
-          <polygon points={pts([p(x0 - 0.05, y1 + 0.15, h + 8), p(x1 + 0.05, y1 + 0.15, h + 8), p((x0 + x1) / 2, y1 + 0.15, h + 26)])} fill={shade(stone, 1.05)} stroke={shade(stone, 0.8)} strokeWidth="0.8" />
-          <polygon points={pts([p(x1 + 0.05, y1 + 0.15, h + 8), p(x1 + 0.05, y0, h + 8), p((x0 + x1) / 2, y0, h + 26), p((x0 + x1) / 2, y1 + 0.15, h + 26)])} fill={shade(stone, 0.78)} />
-        </g>
-      );
-    },
-  },
-  {
-    name: "Terraces",
-    mood: "mellow",
-    draw: ({ gx, gy, accent, sign }) => {
-      const wall = "#f1e9da", steps = [0, 1, 2];
-      return (
-        <g>
-          {shadow(gx, gy)}
-          {steps.map((i) => {
-            const d = 0.15 + i * 0.4, z = i * 22;
-            const x0 = gx + d, x1 = gx + 3 - d, y0 = gy + d, y1 = gy + 3 - d;
-            return (
-              <g key={i}>
-                <Box x0={x0} y0={y0} x1={x1} y1={y1} h={22} z0={z} color={wall} />
-                <Bands x0={x0} y0={y0} x1={x1} y1={y1} z0={z - 2} h={22} step={30} glass="rgba(140,180,200,0.55)" />
-                <polygon points={quad(x0, y0, x1, y1, z + 22)} fill="#a8cf8e" />
-                {i < 2 && [0.25, 0.5, 0.75].map((t) => <Tree key={t} x={x0 + (x1 - x0) * t} y={y1 - 0.15} z={z + 22} s={0.6} />)}
-              </g>
-            );
-          })}
-          <Tree x={gx + 1.5} y={gy + 1.5} z={66} s={0.9} />
-          <FrontText x0={gx + 0.4} x1={gx + 2.6} y={gy + 2.85} z={4} text={sign} color={ink(accent)} size={12} />
-        </g>
-      );
-    },
-  },
-  {
-    name: "Glass tower",
-    mood: "modern",
-    draw: ({ gx, gy, color, accent, sign }) => {
-      const x0 = gx + 0.7, x1 = gx + 2.3, y0 = gy + 0.5, y1 = gy + 2.0, h = 150;
-      return (
-        <g>
-          {shadow(gx, gy, 0.3)}
-          <polygon points={quad(gx + 0.25, gy + 0.25, gx + 2.75, gy + 2.75)} fill="#e9e1d2" />
-          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color={color} />
-          <Bands x0={x0} y0={y0} x1={x1} y1={y1} z0={0} h={h} step={9} />
-          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={4} z0={h} color={accent} />
-          <GroundSign gx={gx} gy={gy} text={sign} bg="#2f3438" fg="#f5f1e8" />
-        </g>
-      );
-    },
-  },
-  {
-    name: "Slab",
-    mood: "modern",
-    draw: ({ gx, gy, accent, sign }) => {
-      const x0 = gx + 0.15, x1 = gx + 2.85, y0 = gy + 0.9, y1 = gy + 2.1, z0 = 16, h = 46;
-      return (
-        <g>
-          {shadow(gx, gy)}
-          {[0.3, 1.0, 1.7, 2.4].map((t) => (
-            <Box key={t} x0={gx + t} y0={y1 - 0.25} x1={gx + t + 0.12} y1={y1 - 0.13} h={z0} color="#d8d4cc" />
-          ))}
-          <Box x0={gx + 1.2} y0={y0 + 0.2} x1={gx + 1.8} y1={y1 - 0.3} h={z0} color="#8fb3c7" />
-          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} z0={z0} color="#f7f5f0" />
-          {[z0 + 8, z0 + 22, z0 + 36].map((z) => (
-            <polygon key={z} points={pts([p(x0, y1, z), p(x1, y1, z), p(x1, y1, z + 6), p(x0, y1, z + 6)])} fill="#3d4a55" opacity="0.85" />
-          ))}
-          <RoofSign x0={gx + 0.6} x1={gx + 2.4} y={y1 - 0.4} z={z0 + h} h={16} text={sign} bg={accent} fg="#fffaf2" />
-        </g>
-      );
-    },
-  },
-  {
-    name: "Twin towers",
-    mood: "modern",
-    draw: ({ gx, gy, color, accent, sign }) => {
-      const A = { x0: gx + 0.3, x1: gx + 1.15, y0: gy + 0.5, y1: gy + 1.4 };
-      const B = { x0: gx + 1.85, x1: gx + 2.7, y0: gy + 0.5, y1: gy + 1.4 };
-      return (
-        <g>
-          {shadow(gx, gy)}
-          <Box x0={gx + 0.2} y0={gy + 0.4} x1={gx + 2.8} y1={gy + 2.6} h={20} color="#ece6da" />
-          <FrontText x0={gx + 0.4} x1={gx + 2.6} y={gy + 2.6} z={5} text={sign} color={ink(accent)} size={12} />
-          <Box {...A} h={118} z0={20} color={color} />
-          <Bands {...A} z0={20} h={118} step={10} />
-          <Box x0={gx + 1.15} y0={gy + 0.75} x1={gx + 1.85} y1={gy + 1.15} h={10} z0={92} color={accent} />
-          <Box {...B} h={118} z0={20} color={color} />
-          <Bands {...B} z0={20} h={118} step={10} />
-          {[A, B].map((t, i) => {
-            const [a, b] = p((t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2, 138);
-            return <line key={i} x1={a} y1={b} x2={a} y2={b - 22} stroke="#6b6157" strokeWidth="1.4" />;
-          })}
-        </g>
-      );
-    },
-  },
-  {
-    name: "Stack",
-    mood: "futuristic",
-    draw: ({ gx, gy, color, accent, sign }) => {
-      const blocks = [
-        { x0: 0.3, x1: 2.3, y0: 0.7, y1: 2.3 },
-        { x0: 0.9, x1: 2.85, y0: 0.4, y1: 1.6 },
-        { x0: 0.15, x1: 1.9, y0: 0.9, y1: 2.5 },
-        { x0: 0.8, x1: 2.6, y0: 0.6, y1: 1.9 },
-      ];
-      return (
-        <g>
-          {shadow(gx, gy)}
-          {blocks.map((b, i) => (
-            <g key={i}>
-              <Box x0={gx + b.x0} y0={gy + b.y0} x1={gx + b.x1} y1={gy + b.y1} h={26} z0={i * 26} color={i % 2 ? "#f4f6f8" : color} />
-              <Bands x0={gx + b.x0} y0={gy + b.y0} x1={gx + b.x1} y1={gy + b.y1} z0={i * 26 - 2} h={26} step={30} glass={i % 2 ? "rgba(60,80,100,0.5)" : "rgba(255,255,255,0.6)"} />
-              <polygon points={pts([p(gx + b.x0, gy + b.y1, i * 26 + 24), p(gx + b.x1, gy + b.y1, i * 26 + 24), p(gx + b.x1, gy + b.y1, i * 26 + 26), p(gx + b.x0, gy + b.y1, i * 26 + 26)])} fill={accent} />
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color={wall} />
+          {[4, 22, 40].map((z) => (
+            <g key={z}>
+              <FrontWindows x0={x0} x1={x1} y={y1} z={z} h={10} n={6} arch fill="rgba(60,80,95,0.6)" />
+              <SideWindows y0={y0} y1={y1} x={x1} z={z} h={12} n={5} fill="rgba(60,80,95,0.5)" />
             </g>
           ))}
-          <GroundSign gx={gx} gy={gy + 0.15} text={sign} bg="#f4f6f8" fg={ink(accent)} />
+          <Box x0={x0 - 0.06} y0={y0 - 0.06} x1={x1 + 0.06} y1={y1 + 0.06} h={5} z0={h} color={shade(wall, 0.9)} />
+          <polygon points={pts([p(x0, y1, h - 7), p(x1, y1, h - 7), p(x1, y1, h - 1), p(x0, y1, h - 1)])} fill={shade(wall, 1.1)} />
+          <FrontText x0={x0 + 0.4} x1={x1 - 0.4} y={y1} z={h - 6.2} text={sign} color="#3b3a36" size={6} />
+          <Cyl cx={gx + 0.9} cy={gy + 0.9} r={0.25} z0={h + 5} h={14} color="#9a7a58" top="#7d6247" />
         </g>
       );
     },
   },
   {
-    name: "Ring",
-    mood: "futuristic",
+    id: "greenroof",
+    name: "Park on the roof",
+    lab: "helix",
+    note: "One huge low hall with a park on its roof, trees and walking paths, after a Menlo Park building.",
+    draw: ({ gx, gy, accent, sign }) => {
+      const x0 = gx + 0.1, x1 = gx + 2.9, y0 = gy + 0.3, y1 = gy + 2.45, h = 24;
+      const path: [number, number][] = [[x0 + 0.3, y1 - 0.3], [x0 + 1.2, y0 + 0.9], [x1 - 0.8, y1 - 0.6], [x1 - 0.3, y0 + 0.4]];
+      return (
+        <g>
+          {shadow(gx, gy)}
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color="#d9dde0" />
+          <FrontWindows x0={x0} x1={x1} y={y1} z={4} h={14} n={10} fill="rgba(80,110,130,0.55)" />
+          <SideWindows y0={y0} y1={y1} x={x1} z={4} h={14} n={7} />
+          <polygon points={quad(x0, y0, x1, y1, h)} fill="#9cc98a" />
+          <polyline points={pts(path.map(([x, y]) => p(x, y, h)))} fill="none" stroke="#efe6cf" strokeWidth="3" />
+          {[[0.5, 0.6], [1.0, 1.7], [1.7, 0.7], [2.3, 1.6], [2.6, 0.6], [0.6, 1.9], [1.5, 1.2]].map(([a, b], i) => (
+            <Tree key={i} x={gx + a} y={gy + b} z={h} s={0.7 + (i % 3) * 0.1} />
+          ))}
+          <polygon points={pts([p(x1 - 0.1, y1, 0), p(x1 - 0.1, y1, h), p(x1 + 0.1, y1 - 0.5, h), p(x1 + 0.1, y1 - 0.5, 0)])} fill="#b9a27f" opacity="0.6" />
+          <FrontText x0={x0 + 0.5} x1={x1 - 0.9} y={y1} z={h - 5} text={sign} color={ink(accent)} size={7} />
+        </g>
+      );
+    },
+  },
+  {
+    id: "colossus",
+    name: "Supercomputer plant",
+    lab: "vantage",
+    note: "An old appliance factory in Memphis filled with GPUs in months, gas turbines lined up outside.",
+    draw: ({ gx, gy, accent, sign }) => {
+      const x0 = gx + 0.1, x1 = gx + 2.9, y0 = gy + 0.2, y1 = gy + 2.15, h = 28;
+      return (
+        <g>
+          {shadow(gx, gy)}
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color="#eef0f1" />
+          {[0.4, 0.9, 1.4].flatMap((yy) =>
+            [0.4, 0.9, 1.4, 1.9, 2.4].map((xx) => <Box key={`${xx}${yy}`} x0={gx + xx} y0={gy + yy} x1={gx + xx + 0.3} y1={gy + yy + 0.3} h={5} z0={h} color="#b9c0c6" />),
+          )}
+          <FrontText x0={x0 + 0.2} x1={x1 - 0.2} y={y1} z={8} text={sign} color="#1d2124" size={17} />
+          {[0.35, 0.8, 1.25, 1.7, 2.15, 2.6].map((xx) => (
+            <Cyl key={xx} cx={gx + xx} cy={gy + 2.6} r={0.17} z0={0} h={16} color="#cfd4d8" top="#9aa3aa" />
+          ))}
+        </g>
+      );
+    },
+  },
+  {
+    id: "townhouse",
+    name: "Paris townhouse",
+    lab: "meridian",
+    note: "A cream stone apartment block with iron balconies and a grey zinc mansard roof, in central Paris.",
+    draw: ({ gx, gy, accent, sign }) => {
+      const x0 = gx + 0.3, x1 = gx + 2.7, y0 = gy + 0.4, y1 = gy + 2.5, h = 56, stone = "#eadcc0", zinc = "#7f8c96";
+      const m = 0.3, H = 18;
+      return (
+        <g>
+          {shadow(gx, gy)}
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color={stone} />
+          {[3, 18, 32, 45].map((z, i) => (
+            <g key={z}>
+              <FrontWindows x0={x0} x1={x1} y={y1} z={z} h={i === 0 ? 11 : 9} n={6} fill="rgba(55,70,85,0.6)" />
+              <SideWindows y0={y0} y1={y1} x={x1} z={z} h={9} n={5} fill="rgba(55,70,85,0.5)" />
+              {i > 0 && <line x1={p(x0, y1, z - 1)[0]} y1={p(x0, y1, z - 1)[1]} x2={p(x1, y1, z - 1)[0]} y2={p(x1, y1, z - 1)[1]} stroke="#2e2a26" strokeWidth="1.6" />}
+            </g>
+          ))}
+          <polygon points={pts([p(x0, y1, h), p(x1, y1, h), p(x1 - m, y1 - m, h + H), p(x0 + m, y1 - m, h + H)])} fill={zinc} />
+          <polygon points={pts([p(x1, y1, h), p(x1, y0, h), p(x1 - m, y0 + m, h + H), p(x1 - m, y1 - m, h + H)])} fill={shade(zinc, 0.8)} />
+          <polygon points={quad(x0 + m, y0 + m, x1 - m, y1 - m, h + H)} fill={shade(zinc, 1.15)} />
+          {[0.25, 0.5, 0.75].map((t) => {
+            const xx = x0 + (x1 - x0) * t;
+            return <Box key={t} x0={xx - 0.12} y0={y1 - 0.25} x1={xx + 0.12} y1={y1 - 0.1} h={10} z0={h + 3} color="#f3ead6" />;
+          })}
+          <FrontText x0={x0 + 0.8} x1={x1 - 0.8} y={y1} z={1} text={sign} color="#6b5a3a" size={5} />
+          <Box x0={x0 - 0.02} y0={y1 - 0.02} x1={x1 + 0.02} y1={y1 + 0.02} h={1} z0={0} color={accent} />
+        </g>
+      );
+    },
+  },
+  {
+    id: "painted",
+    name: "Painted ladies",
+    lab: "zephyr",
+    note: "A row of three Victorian houses in pastel colours, shared by whoever is hacking that week.",
+    draw: ({ gx, gy, accent, sign }) => {
+      const y0 = gy + 0.5, y1 = gy + 2.4, h = 44, hr = 20;
+      const colors = ["#f3c9c2", "#c8dfe3", "#f1e2a7"];
+      return (
+        <g>
+          {shadow(gx, gy)}
+          {[0, 1, 2].map((i) => {
+            const a = gx + 0.2 + i * 0.87, b = a + 0.82, mid = (a + b) / 2, c = colors[i];
+            return (
+              <g key={i}>
+                <Box x0={a} y0={y0} x1={b} y1={y1} h={h} color={c} />
+                <FrontWindows x0={a} x1={b} y={y1} z={8} h={12} n={2} fill="rgba(60,80,95,0.55)" />
+                <FrontWindows x0={a} x1={b} y={y1} z={26} h={10} n={2} fill="rgba(60,80,95,0.55)" />
+                <polygon points={pts([p(a, y1, h), p(b, y1, h), p(mid, y1, h + hr)])} fill={shade(c, 1.08)} stroke="#fffaf2" strokeWidth="1" />
+                <polygon points={pts([p(mid, y1, h + hr), p(b, y1, h), p(b, y0, h), p(mid, y0, h + hr)])} fill="#8a6f73" />
+                <polygon points={pts([p(a, y1 + 0.02, h), p(mid, y1 + 0.02, h + hr), p(mid, y0, h + hr)])} fill="none" />
+              </g>
+            );
+          })}
+          <GroundSign gx={gx} gy={gy + 0.2} text={sign} bg="#fffaf2" fg={ink(accent)} />
+        </g>
+      );
+    },
+  },
+  {
+    id: "whitecity",
+    name: "White City block",
+    lab: "bastion",
+    note: "A white Bauhaus block on stilts with long ribbon balconies, after Tel Aviv's White City.",
+    draw: ({ gx, gy, accent, sign }) => {
+      const x0 = gx + 0.35, x1 = gx + 2.65, y0 = gy + 0.5, y1 = gy + 2.3, z0 = 12, h = 56, white = "#f7f6f2";
+      return (
+        <g>
+          {shadow(gx, gy)}
+          {[0.5, 1.3, 2.1].map((t) => (
+            <Box key={t} x0={gx + t} y0={y1 - 0.2} x1={gx + t + 0.1} y1={y1 - 0.1} h={z0} color="#d9d7d0" />
+          ))}
+          <Box x0={gx + 1.0} y0={y0 + 0.3} x1={gx + 2.0} y1={y1 - 0.4} h={z0} color="#9fb2bd" />
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} z0={z0} color={white} />
+          {[z0 + 4, z0 + 18, z0 + 32, z0 + 46].map((z) => (
+            <g key={z}>
+              <FrontWindows x0={x0} x1={x1} y={y1} z={z} h={8} n={5} fill="rgba(70,90,105,0.55)" />
+              <Box x0={x0 - 0.05} y0={y1} x1={x1 + 0.15} y1={y1 + 0.18} h={3} z0={z - 3} color={white} />
+            </g>
+          ))}
+          <SideWindows y0={y0} y1={y1} x={x1} z={z0 + 6} h={44} n={3} fill="rgba(70,90,105,0.35)" />
+          <FrontText x0={x0 + 0.2} x1={x1 - 0.2} y={y1 + 0.18} z={z0 + h - 9} text={sign} color={ink(accent)} size={8} />
+        </g>
+      );
+    },
+  },
+  {
+    id: "howard",
+    name: "Glass on Howard Street",
+    lab: "humane",
+    note: "A warm glass mid-rise in downtown San Francisco, its facade cut into slanted panes.",
+    draw: ({ gx, gy, color, accent, sign }) => {
+      const x0 = gx + 0.45, x1 = gx + 2.55, y0 = gy + 0.5, y1 = gy + 2.2, h = 120, glass = "#e7d7c6";
+      const fins: ReactElement[] = [];
+      for (let i = 1; i < 8; i++) {
+        const t = i / 8;
+        const a = p(x0 + (x1 - x0) * t, y1, 4), b = p(x0 + (x1 - x0) * (t - 0.06), y1, h - 4);
+        fins.push(<line key={`f${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
+      }
+      for (let i = 1; i < 6; i++) {
+        const t = i / 6;
+        const a = p(x1, y1 - (y1 - y0) * t, 4), b = p(x1, y1 - (y1 - y0) * (t - 0.08), h - 4);
+        fins.push(<line key={`s${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
+      }
+      return (
+        <g>
+          {shadow(gx, gy, 0.3)}
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color={glass} />
+          <Bands x0={x0} y0={y0} x1={x1} y1={y1} z0={0} h={h} step={12} glass="rgba(255,250,240,0.45)" />
+          <g stroke="rgba(120,90,60,0.35)" strokeWidth="1">{fins}</g>
+          <Box x0={x0 + 0.2} y0={y0 + 0.2} x1={x1 - 0.2} y1={y1 - 0.2} h={8} z0={h} color={shade(glass, 0.85)} />
+          <GroundSign gx={gx} gy={gy + 0.1} text={sign} bg="#efe4d4" fg={ink(accent)} />
+        </g>
+      );
+    },
+  },
+  {
+    id: "hangzhou",
+    name: "Hangzhou tower",
+    lab: "farseek",
+    note: "A slim blue-green office tower over a podium, in Hangzhou's business district.",
+    draw: ({ gx, gy, accent, sign }) => {
+      const x0 = gx + 0.8, x1 = gx + 2.2, y0 = gy + 0.6, y1 = gy + 1.9, h = 168, glass = "#a9cfd0";
+      return (
+        <g>
+          {shadow(gx, gy, 0.2)}
+          <Box x0={gx + 0.3} y0={gy + 0.35} x1={gx + 2.7} y1={gy + 2.4} h={18} color="#e4e1da" />
+          <FrontText x0={gx + 0.5} x1={gx + 2.5} y={gy + 2.4} z={5} text={sign} color={ink(accent)} size={11} />
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} z0={18} color={glass} />
+          <g stroke="rgba(255,255,255,0.5)" strokeWidth="1">
+            {[0.2, 0.4, 0.6, 0.8].map((t) => {
+              const a = p(x0 + (x1 - x0) * t, y1, 18), b = p(x0 + (x1 - x0) * t, y1, 18 + h);
+              const c = p(x1, y1 - (y1 - y0) * t, 18), d = p(x1, y1 - (y1 - y0) * t, 18 + h);
+              return (
+                <g key={t}>
+                  <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+                  <line x1={c[0]} y1={c[1]} x2={d[0]} y2={d[1]} />
+                </g>
+              );
+            })}
+          </g>
+          <Box x0={x0 + 0.15} y0={y0 + 0.15} x1={x1 - 0.15} y1={y1 - 0.15} h={14} z0={18 + h} color={shade(glass, 0.85)} />
+        </g>
+      );
+    },
+  },
+  {
+    id: "ring",
+    name: "The ring",
+    note: "A ring of glass around a wooded courtyard, after a Cupertino campus.",
     draw: ({ gx, gy, accent, sign }) => {
       const cx = gx + 1.5, cy = gy + 1.35;
       const [x, y] = p(cx, cy, 22);
@@ -311,95 +418,124 @@ export const HQ_DESIGNS: HqDesign[] = [
     },
   },
   {
-    name: "Dome",
-    mood: "futuristic",
+    id: "spheres",
+    name: "The spheres",
+    note: "Three glass domes full of plants at the foot of an office tower, after a Seattle campus.",
     draw: ({ gx, gy, accent, sign }) => {
-      const [x, y] = p(gx + 1.5, gy + 1.3);
-      const rx = 1.25 * TW * R2, ry = 1.25 * TH * R2, H = 70;
-      return (
-        <g>
-          {shadow(gx, gy)}
-          <path d={`M${x - rx} ${y} A${rx} ${H} 0 0 1 ${x + rx} ${y} A${rx} ${ry} 0 0 1 ${x - rx} ${y} Z`} fill="#f4f6f7" />
-          <path d={`M${x} ${y - H} A${rx} ${H} 0 0 1 ${x + rx} ${y} A${rx} ${ry} 0 0 1 ${x} ${y + ry} Z`} fill="#dfe5e9" />
-          <g fill="none" stroke="#b9c5cd" strokeWidth="0.9">
-            {[-0.66, -0.33, 0, 0.33, 0.66].map((k) => (
-              <path key={k} d={`M${x + k * rx} ${y + ry * Math.sqrt(1 - k * k)} Q${x + k * rx} ${y - H * 0.95} ${x} ${y - H}`} />
-            ))}
-            {[0.3, 0.6, 0.85].map((t) => {
-              const s = Math.sqrt(1 - t * t);
-              return <path key={t} d={`M${x - rx * s} ${y - H * t} A${rx * s} ${ry * s} 0 0 0 ${x + rx * s} ${y - H * t}`} />;
-            })}
-          </g>
-          <circle cx={x} cy={y - H + 4} r="4" fill={accent} />
-          <Box x0={gx + 0.5} y0={gy + 2.35} x1={gx + 2.5} y1={gy + 2.8} h={18} color="#eef1f3" />
-          <FrontText x0={gx + 0.62} x1={gx + 2.38} y={gy + 2.8} z={4} text={sign} color={ink(accent)} size={12} />
-        </g>
-      );
-    },
-  },
-  {
-    name: "Glass pyramid",
-    mood: "futuristic",
-    draw: ({ gx, gy, color, accent, sign }) => {
-      const x0 = gx + 0.3, x1 = gx + 2.7, y0 = gy + 0.3, y1 = gy + 2.5, z0 = 16, H = 92;
-      const W = p(x0, y1, z0), S = p(x1, y1, z0), E = p(x1, y0, z0), A = p((x0 + x1) / 2, (y0 + y1) / 2, z0 + H);
-      const lerp = (a: [number, number], b: [number, number], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      const lines: ReactElement[] = [];
-      for (const t of [0.2, 0.4, 0.6, 0.8]) {
-        for (const [a, b] of [[W, S], [S, E]] as const) {
-          const q = lerp(a, b, t);
-          lines.push(<line key={`v${t}${a[0]}`} x1={q[0]} y1={q[1]} x2={A[0]} y2={A[1]} />);
-          const l = lerp(a, A, t), r = lerp(b, A, t);
-          lines.push(<line key={`h${t}${a[0]}`} x1={l[0]} y1={l[1]} x2={r[0]} y2={r[1]} />);
-        }
-      }
-      return (
-        <g>
-          {shadow(gx, gy, 0.15)}
-          <Box x0={x0 - 0.1} y0={y0 - 0.1} x1={x1 + 0.1} y1={y1 + 0.1} h={z0} color="#e6e1d6" />
-          <polygon points={pts([W, S, A])} fill={shade(color, 1.1)} />
-          <polygon points={pts([S, E, A])} fill={shade(color, 0.82)} />
-          <g stroke="rgba(255,255,255,0.75)" strokeWidth="0.9">{lines}</g>
-          <circle cx={A[0]} cy={A[1] - 3} r="3" fill={accent} />
-          <FrontText x0={x0 + 0.2} x1={x1 - 0.2} y={y1 + 0.1} z={3} text={sign} color={ink(accent)} size={12} />
-        </g>
-      );
-    },
-  },
-  {
-    name: "Spire",
-    mood: "futuristic",
-    draw: ({ gx, gy, color, accent, sign }) => {
-      const cx = gx + 1.5, cy = gy + 1.4;
-      const tiers = [
-        { r: 1.0, h: 40 },
-        { r: 0.78, h: 40 },
-        { r: 0.58, h: 36 },
-        { r: 0.38, h: 30 },
+      const balls: { x: number; y: number; r: number }[] = [
+        { x: 1.0, y: 1.2, r: 30 },
+        { x: 2.0, y: 1.0, r: 36 },
+        { x: 1.6, y: 2.0, r: 26 },
       ];
-      let z = 0;
-      const [tx, ty] = p(cx, cy, 146);
       return (
         <g>
           {shadow(gx, gy)}
-          {tiers.map((t, i) => {
-            const el = (
+          <Box x0={gx + 0.2} y0={gy + 0.1} x1={gx + 1.0} y1={gy + 0.7} h={110} color="#c9d3d9" />
+          <Bands x0={gx + 0.2} y0={gy + 0.1} x1={gx + 1.0} y1={gy + 0.7} z0={0} h={110} step={10} />
+          {balls.map((s, i) => {
+            const [bx, by] = p(gx + s.x, gy + s.y, 0);
+            const cy = by - s.r * 0.85;
+            return (
               <g key={i}>
-                <Cyl cx={cx} cy={cy} r={t.r} z0={z} h={t.h} color={i % 2 ? "#eef3f7" : color} />
-                <Cyl cx={cx} cy={cy} r={t.r * 1.04} z0={z + t.h - 3} h={3} color={accent} />
+                <circle cx={bx} cy={cy} r={s.r} fill="#cfe3e6" stroke="#8fa9b0" strokeWidth="1.2" />
+                <circle cx={bx + 4} cy={cy + 8} r={s.r * 0.6} fill="#a8cf8e" opacity="0.6" />
+                <g fill="none" stroke="#8fa9b0" strokeWidth="0.8">
+                  {[0.35, 0.7].map((k) => (
+                    <ellipse key={k} cx={bx} cy={cy} rx={s.r * k} ry={s.r} />
+                  ))}
+                  {[-0.5, 0, 0.5].map((k) => (
+                    <ellipse key={`h${k}`} cx={bx} cy={cy + s.r * k} rx={s.r * Math.sqrt(1 - k * k)} ry={s.r * 0.25 * Math.sqrt(1 - k * k)} />
+                  ))}
+                </g>
+                <circle cx={bx - s.r * 0.35} cy={cy - s.r * 0.4} r={s.r * 0.18} fill="rgba(255,255,255,0.6)" />
               </g>
             );
-            z += t.h;
-            return el;
           })}
-          <line x1={tx} y1={ty} x2={tx} y2={ty - 46} stroke="#9aa6ae" strokeWidth="2" />
-          <circle cx={tx} cy={ty - 47} r="2.5" fill={accent} />
           <GroundSign gx={gx} gy={gy + 0.15} text={sign} bg="#2f3438" fg="#f5f1e8" />
         </g>
       );
     },
   },
+  {
+    id: "xwing",
+    name: "X-shaped halls",
+    note: "Low cross-shaped office buildings among fir trees, after a Redmond campus.",
+    draw: ({ gx, gy, accent, sign }) => {
+      const c = "#e9ecee", h = 34;
+      const parts = [
+        [1.1, 0.25, 1.9, 1.1],
+        [0.25, 1.1, 1.1, 1.9],
+        [1.1, 1.1, 1.9, 1.9],
+        [1.9, 1.1, 2.75, 1.9],
+        [1.1, 1.9, 1.9, 2.75],
+      ];
+      return (
+        <g>
+          {shadow(gx, gy)}
+          <Tree x={gx + 0.4} y={gy + 0.4} s={1.1} />
+          <Tree x={gx + 2.5} y={gy + 0.5} s={1.0} />
+          {parts.map(([a, b, cc, d], i) => (
+            <g key={i}>
+              <Box x0={gx + a} y0={gy + b} x1={gx + cc} y1={gy + d} h={h} color={c} />
+              {[6, 18].map((z) => (
+                <g key={z}>
+                  <FrontWindows x0={gx + a} x1={gx + cc} y={gy + d} z={z} h={7} n={3} fill="rgba(50,70,90,0.6)" />
+                  <SideWindows y0={gy + b} y1={gy + d} x={gx + cc} z={z} h={7} n={3} fill="rgba(50,70,90,0.5)" />
+                </g>
+              ))}
+            </g>
+          ))}
+          <Tree x={gx + 0.45} y={gy + 2.55} s={1.0} />
+          <Tree x={gx + 2.6} y={gy + 2.4} s={1.1} />
+          <FrontText x0={gx + 1.15} x1={gx + 1.85} y={gy + 2.75} z={27} text={sign} color={ink(accent)} size={6} />
+        </g>
+      );
+    },
+  },
+  {
+    id: "garage",
+    name: "The garage",
+    note: "A wooden one-car garage behind a house in Palo Alto, where two founders started out.",
+    draw: ({ gx, gy, accent, sign }) => {
+      const x0 = gx + 0.4, x1 = gx + 2.6, y0 = gy + 0.7, y1 = gy + 2.4, h = 30, hr = 22, ym = (y0 + y1) / 2;
+      const door = (a: number, b: number) => pts([p(a, y1, 0), p(b, y1, 0), p(b, y1, 20), p(a, y1, 20)]);
+      return (
+        <g>
+          {shadow(gx, gy, 0.3)}
+          <polygon points={quad(gx + 0.6, y1, gx + 2.2, gy + 2.95)} fill="#cfc6b6" />
+          <Box x0={x0} y0={y0} x1={x1} y1={y1} h={h} color="#e8d9bd" />
+          <polygon points={door(x0 + 0.35, x0 + 1.45)} fill="#d8c7a4" stroke="#a8946d" strokeWidth="0.8" />
+          {[5, 10, 15].map((z) => (
+            <line key={z} x1={p(x0 + 0.35, y1, z)[0]} y1={p(x0 + 0.35, y1, z)[1]} x2={p(x0 + 1.45, y1, z)[0]} y2={p(x0 + 1.45, y1, z)[1]} stroke="#a8946d" strokeWidth="0.8" />
+          ))}
+          <polygon points={pts([p(x0 + 1.75, y1, 8), p(x0 + 2.05, y1, 8), p(x0 + 2.05, y1, 18), p(x0 + 1.75, y1, 18)])} fill="#9fc6e0" />
+          <polygon points={pts([p(x1, y1, h), p(x1, y0, h), p(x1, ym, h + hr)])} fill={shade("#e8d9bd", 0.8)} />
+          <polygon points={pts([p(x0 - 0.1, y1 + 0.1, h - 2), p(x1 + 0.1, y1 + 0.1, h - 2), p(x1 + 0.1, ym, h + hr), p(x0 - 0.1, ym, h + hr)])} fill="#8c6a4f" />
+          <polygon points={pts([p(x0 + 0.3, y1, 22), p(x0 + 1.5, y1, 22), p(x0 + 1.5, y1, 28), p(x0 + 0.3, y1, 28)])} fill="#fffaf0" stroke={accent} strokeWidth="0.8" />
+          <FrontText x0={x0 + 0.35} x1={x0 + 1.45} y={y1} z={23.3} text={sign} color={ink(accent)} size={7} />
+          <Tree x={gx + 2.75} y={gy + 0.5} />
+        </g>
+      );
+    },
+  },
 ];
+
+const designIndex = (id: string) => HQ_DESIGNS.findIndex((d) => d.id === id);
+/** The designs no story rival has, for the player and anyone else. */
+export const SPARE_HQS = HQ_DESIGNS.flatMap((d, i) => (d.lab ? [] : [i]));
+
+/** Which HQ each lab of a story game has: rivals their own real one; you the garage if you started with
+ * nothing, otherwise one of the spares, picked by `seed`. */
+export function storyDesigns(seed: number, bootstrap: boolean, rivals: string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rivals) {
+    const i = HQ_DESIGNS.findIndex((d) => d.lab === r);
+    out[r] = i >= 0 ? i : SPARE_HQS[(seed >>> 3) % SPARE_HQS.length];
+  }
+  const spares = SPARE_HQS.filter((i) => i !== designIndex("garage"));
+  out.you = bootstrap ? designIndex("garage") : spares[seed % spares.length];
+  return out;
+}
 
 /** Hand the HQ designs out to labs, every lab a different one while they last; `seed` shuffles the order. */
 export function labHqDesigns(seed: number, ids: string[]): Record<string, number> {
@@ -437,10 +573,11 @@ export function HqDesignBrowser({ name, accent, mine, onClose }: { name: string;
         <header className="modal-head">
           <div>
             <p className="eyebrow">
-              HQ design {i + 1} of {n} · {d.mood}
+              HQ design {i + 1} of {n}{d.lab ? ` · ${labName(d.lab)}` : ""}
               {mine === i ? " · your lab's" : ""}
             </p>
             <h2 id="hq-browser-title">{d.name}</h2>
+            <p className="muted small">{d.note}</p>
           </div>
           <button id="hq-browser-close" className="link-btn" onClick={onClose}>Close</button>
         </header>

@@ -2,7 +2,7 @@
 import { BUILDINGS, isHq } from "../content/buildings";
 import { FARM_BY_KIND } from "../content/farms";
 import { RIVALS, type Rival } from "../content/rivals";
-import { labHqDesigns } from "./components/hqDesigns";
+import { storyDesigns } from "./components/hqDesigns";
 import { campusGrid, chipCount, facility, hqBuilding, landPrice, plotContents, type GameState } from "../engine/game";
 import type { ArtType } from "./components/BuildingArt";
 import type { PlotState } from "./components/CampusScene";
@@ -59,7 +59,7 @@ export function labSeed(game: GameState): number {
   return h >>> 0;
 }
 
-/** Which HQ design each lab of a story game has: you and every scripted rival, all different. */
+/** Which HQ design each lab of a story game has: every rival its own real one, you a spare. */
 export function storyHqDesigns(game: GameState): Record<string, number> {
-  return labHqDesigns(labSeed(game), ["you", ...RIVALS.map((r) => r.id)]);
+  return storyDesigns(labSeed(game), game.bootstrap, RIVALS.map((r) => r.id));
 }
