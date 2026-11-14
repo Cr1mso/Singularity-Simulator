@@ -4,7 +4,7 @@
 // name on a pill underneath. Click a campus to fly in; up close it's the full Campus drawing, people
 // walking and GPU trucks driving in. Labs off screen get a pill at the top right that flies you there.
 import type React from "react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { geoCentroid, geoDistance, geoNaturalEarth1, geoPath } from "d3-geo";
 import { select } from "d3-selection";
 import "d3-transition";
@@ -64,6 +64,7 @@ const NEIGHBOURS: { name: string; at: [number, number] }[] = [
 const USA = "840";
 const PANEL_W = 420; // the campus panel's width (styles.css, .map-side)
 const MILES = 3958.8;
+const SETTLE_MS = 300; // during a long drag, redraw the land and campuses at least this often
 
 /** Where the map was when you last left it. */
 let lastView: { focus: string; t: ZoomTransform } | null = null;
@@ -76,9 +77,11 @@ function pillDrop(cols: number, rows: number): number {
 
 export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, onPlaced }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
+  const baseRef = useRef<SVGSVGElement>(null);
+  const topRef = useRef<SVGSVGElement>(null);
   const worldRef = useRef<SVGGElement>(null);
-  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const zoomRef = useRef<ZoomBehavior<HTMLDivElement, unknown> | null>(null);
+  const liveRef = useRef<ZoomTransform>(zoomIdentity); // where the map is this instant (React's `view` catches up after a pause)
   const [size, setSize] = useState({ w: 1200, h: 700 });
   const [countries, setCountries] = useState<Countries | null>(null);
   const [states, setStates] = useState<Countries | null>(null);
@@ -154,7 +157,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
   }, [path, countries, usa, base]);
 
   const flyTo = (pt: [number, number], k: number) => {
-    const svg = svgRef.current;
+    const svg = wrapRef.current;
     if (!svg || !zoomRef.current) return;
     const kk = Math.min(MAX_K, k);
     const cxScreen = panelOpen ? (size.w - Math.min(PANEL_W, size.w * 0.92)) / 2 : size.w / 2; // the part of the map the panel doesn't cover
@@ -163,26 +166,62 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     (select(svg) as any).transition().duration(900).call(zoomRef.current.transform, t);
   };
 
+  // the land layer is drawn at `view`; while the map moves, slide and stretch that picture to where the map is now
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const slideBase = () => {
+    const t = liveRef.current, v = viewRef.current;
+    const r = t.k / v.k;
+    const same = Math.abs(r - 1) < 1e-6 && Math.abs(t.x - v.x) < 0.01 && Math.abs(t.y - v.y) < 0.01;
+    const css = same ? "" : `translate(${t.x - r * v.x}px, ${t.y - r * v.y}px) scale(${r})`;
+    if (baseRef.current) baseRef.current.style.transform = css;
+    if (topRef.current) topRef.current.style.transform = css;
+  };
+  useLayoutEffect(slideBase, [view]);
+
+  // the + and − buttons: zoom about the middle of the part of the map you can see
+  const zoomBy = (f: number) => {
+    const el = wrapRef.current;
+    if (!el || !zoomRef.current) return;
+    const cx = panelOpen ? (size.w - Math.min(PANEL_W, size.w * 0.92)) / 2 : size.w / 2;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (select(el) as any).transition().duration(300).call(zoomRef.current.scaleBy, f, [cx, size.h / 2]);
+  };
+
   useEffect(() => {
-    const svg = select(svgRef.current!);
+    const svg = select(wrapRef.current!);
     const ready = !!spots;
+    // Panning and zooming move the campus layer directly and slide the land layer as a picture
+    // (a composited layer, so no repainting); React catches up a moment after the map stops,
+    // and at least every SETTLE_MS during a long drag, when the land is redrawn sharp.
+    let settled = 0;
     const apply = (t: ZoomTransform) => {
-      worldRef.current?.setAttribute("transform", t.toString());
-      svgRef.current?.style.setProperty("--ik", String(1 / t.k));
+      liveRef.current = t;
+      wrapRef.current?.style.setProperty("--ik", String(1 / t.k));
+      slideBase();
       if (ready) lastView = { focus, t };
     };
     let timer = 0;
-    const z = zoom<SVGSVGElement, unknown>()
+    const z = zoom<HTMLDivElement, unknown>()
       .scaleExtent([1, MAX_K])
       .translateExtent([
         [Math.min(0, bounds[0][0]), Math.min(0, bounds[0][1])],
         [Math.max(size.w, bounds[1][0]), Math.max(size.h, bounds[1][1])],
       ])
       .clickDistance(4)
+      .filter((e: Event) => {
+        const me = e as MouseEvent;
+        if ((me.ctrlKey && e.type !== "wheel") || me.button) return false;
+        return !(e.target as Element | null)?.closest?.("button, .pm-away, .pm-zoom-btns"); // the guides and zoom buttons are buttons, not map
+      })
       .on("zoom", (e) => {
         apply(e.transform);
         window.clearTimeout(timer);
-        timer = window.setTimeout(() => setView(e.transform), 80);
+        const now = performance.now();
+        if (now - settled > SETTLE_MS) {
+          settled = now;
+          setView(e.transform);
+        } else timer = window.setTimeout(() => ((settled = performance.now()), setView(e.transform)), 80);
       });
     zoomRef.current = z;
     svg.call(z);
@@ -229,6 +268,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
   clickStateRef.current = clickState;
   const k = view.k;
   const campusPx = campusW * k;
+  const margin = Math.round(Math.max(size.w, size.h) * 0.6);
   const toScreen = (x: number, y: number): [number, number] => [x * k + view.x, y * k + view.y];
   const onScreen = (x: number, y: number, pad: number) => {
     const [sx, sy] = toScreen(x, y);
@@ -257,10 +297,31 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
 
   return (
     <div className={`map-wrap paper-map${panelOpen ? " has-panel" : ""}`} ref={wrapRef}>
-      <svg ref={svgRef} className="map" width={size.w} height={size.h} role="img" aria-label="World map">
-        <g ref={worldRef} transform={view.toString()}>
-          {/* the land: drawn once per projection, not on every pan or game tick */}
+      {/* the land: its own layer, drawn once per projection and slid about as a picture while the map moves,
+          so walkers and trucks never make it repaint (a margin round it covers a drag until it's redrawn) */}
+      <svg
+        ref={baseRef}
+        className="map pm-base"
+        width={size.w + 2 * margin}
+        height={size.h + 2 * margin}
+        style={{ left: -margin, top: -margin, transformOrigin: `${margin}px ${margin}px` }}
+        aria-hidden="true"
+      >
+        <g transform={`translate(${margin} ${margin}) ${view.toString()}`}>
           <PaperBase shapes={land} hovered={hovered} mapColors={mapColors} clickable={!!onState} onState={clickStateRef} onHover={setHovered} />
+        </g>
+      </svg>
+      {/* the campuses: a layer of their own too, so walkers only repaint the campuses */}
+      <svg
+        ref={topRef}
+        className="map pm-top"
+        width={size.w + 2 * margin}
+        height={size.h + 2 * margin}
+        style={{ left: -margin, top: -margin, transformOrigin: `${margin}px ${margin}px` }}
+        role="img"
+        aria-label="World map"
+      >
+        <g ref={worldRef} transform={`translate(${margin} ${margin}) ${view.toString()}`}>
 
           {/* names of seas and neighbours, the same size at any zoom */}
           {k > 1.6 &&
@@ -288,7 +349,9 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
 
           {/* the campuses */}
           {placed.map(({ s, pt }) => {
-            if (!onScreen(pt[0], pt[1], campusPx * 1.3 + 40)) return null;
+            // drawn a screen's width beyond the edge, as React's view lags a drag; only those really in view move
+            if (!onScreen(pt[0], pt[1], campusPx * 1.3 + 40 + margin)) return null;
+            const inView = onScreen(pt[0], pt[1], campusPx * 0.7);
             const small = campusPx < 18;
             const { GW, GH } = sceneGeometry(s.cols, s.rows);
             const [cx, cy] = p(GW / 2, GH / 2);
@@ -317,7 +380,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                         seed={s.seed}
                         stub={STUB}
                         accent={s.color}
-                        animate={campusPx > 150}
+                        animate={campusPx > 150 && inView}
                         gpuCount={s.gpuCount}
                         dropPlot={s.dropPlot ?? null}
                         selected={picking ? s.selected ?? null : null}
@@ -338,7 +401,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
           {labLabels && [...placed]
             .sort((a, b) => (a.s.kind === "player" ? 1 : 0) - (b.s.kind === "player" ? 1 : 0))
             .map(({ s, pt }) => {
-              if (!onScreen(pt[0], pt[1], 200)) return null;
+              if (!onScreen(pt[0], pt[1], 200 + margin)) return null;
               if ((s.kind === "place" || s.kind === "sale") && campusPx < 30) return null;
               if (campusPx < 18 && s.kind !== "player") return null; // far out, only yours is named
               const below = campusPx < 18 ? 9 / k : pillDrop(s.cols, s.rows) * scale;
@@ -355,6 +418,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                     aria-label={`${s.label}${sub ? `, ${sub}` : ""}`}
                     onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (s.kind === "player" ? flyTo(pt, Math.max(k, (CLOSE_PX * 1.6) / campusW)) : s.onClick?.())}
                   >
+                    <rect className="pm-pill-shadow" x={-w / 2} y={1.5} width={w} height={28} rx={14} />
                     <rect x={-w / 2} y={0} width={w} height={28} rx={14} />
                     <circle cx={-w / 2 + 16} cy={14} r={5} className="pm-pill-dot" />
                     <text x={-w / 2 + 29} y={18.5}>
@@ -386,6 +450,10 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
           ))}
         </div>
       )}
+      <div className="pm-zoom-btns">
+        <button aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1.5)}>+</button>
+        <button aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / 1.5)}>−</button>
+      </div>
       <div className="map-hover mono" aria-live="polite">{showNames ? hovered ?? "" : ""}</div>
       <div className="map-hint pm-hint">Drag to pan · click a campus to zoom in · click an empty state to buy land</div>
     </div>
