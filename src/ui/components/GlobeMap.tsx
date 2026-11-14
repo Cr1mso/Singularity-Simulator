@@ -4,7 +4,7 @@
 // name on a pill underneath. Click a campus to fly in; up close it's the full Campus drawing, people
 // walking and GPU trucks driving in. Labs off screen get a pill at the top right that flies you there.
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { geoCentroid, geoDistance, geoNaturalEarth1, geoPath } from "d3-geo";
 import { select } from "d3-selection";
 import "d3-transition";
@@ -142,6 +142,17 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     return { stateShapes };
   }, [projection, path, states]);
 
+  // every outline on the paper map as a path string, worked out once per window size
+  const land = useMemo<LandShapes>(() => {
+    const sphere = path({ type: "Sphere" }) ?? "";
+    const others = (countries?.features ?? [])
+      .filter((f) => String(f.id) !== USA)
+      .map((f, i) => ({ key: String(f.id ?? i), name: f.properties.name, d: path(f) ?? "", fill: TERRAIN[countryTerrain(f.properties.name, geoCentroid(f)[1])].fill }));
+    const us = base.stateShapes.map(({ f, d }, i) => ({ key: `s${i}`, name: f.properties.name, d, fill: TERRAIN[STATE_TERRAIN[f.properties.name] ?? "farmland"].fill }));
+    const coast = (usa?.features ?? []).map((f) => path(f) ?? "");
+    return { sphere, others, us, coast };
+  }, [path, countries, usa, base]);
+
   const flyTo = (pt: [number, number], k: number) => {
     const svg = svgRef.current;
     if (!svg || !zoomRef.current) return;
@@ -200,6 +211,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
   }, [fly?.n, !!spots]);
 
   // a click on a state: whose campus is there, if anyone's
+  const clickStateRef = useRef<(name: string) => void>(() => {});
   const clickState = (name: string) => {
     if (!onState || !spots || !states) return;
     const f = states.features.find((x) => x.properties.name === name);
@@ -214,6 +226,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     onState(name, mine, { count, capacity: f ? stateCapacity(f, FOOT) : 1 });
   };
 
+  clickStateRef.current = clickState;
   const k = view.k;
   const campusPx = campusW * k;
   const toScreen = (x: number, y: number): [number, number] => [x * k + view.x, y * k + view.y];
@@ -246,35 +259,8 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     <div className={`map-wrap paper-map${panelOpen ? " has-panel" : ""}`} ref={wrapRef}>
       <svg ref={svgRef} className="map" width={size.w} height={size.h} role="img" aria-label="World map">
         <g ref={worldRef} transform={view.toString()}>
-          <path className="pm-sea" d={path({ type: "Sphere" }) ?? undefined} />
-          {countries?.features
-            .filter((f) => String(f.id) !== USA)
-            .map((f, i) => (
-              <path
-                key={f.id ?? i}
-                className={`pm-land ${hovered === f.properties.name ? "is-hover" : ""}`}
-                style={mapColors ? { fill: TERRAIN[countryTerrain(f.properties.name, geoCentroid(f)[1])].fill } : undefined}
-                d={path(f) ?? undefined}
-                vectorEffect="non-scaling-stroke"
-                onPointerEnter={() => setHovered(f.properties.name)}
-                onPointerLeave={() => setHovered((h) => (h === f.properties.name ? null : h))}
-              />
-            ))}
-          {base.stateShapes.map(({ f, d }, i) => (
-            <path
-              key={`s${i}`}
-              className={`pm-state ${hovered === f.properties.name ? "is-hover" : ""} ${onState ? "is-clickable" : ""}`}
-              style={mapColors ? { fill: TERRAIN[STATE_TERRAIN[f.properties.name] ?? "farmland"].fill } : undefined}
-              d={d}
-              onClick={() => clickState(f.properties.name)}
-              vectorEffect="non-scaling-stroke"
-              onPointerEnter={() => setHovered(f.properties.name)}
-              onPointerLeave={() => setHovered((h) => (h === f.properties.name ? null : h))}
-            />
-          ))}
-          {usa?.features.map((f, i) => (
-            <path key={`us${i}`} className="pm-coast" d={path(f) ?? undefined} vectorEffect="non-scaling-stroke" />
-          ))}
+          {/* the land: drawn once per projection, not on every pan or game tick */}
+          <PaperBase shapes={land} hovered={hovered} mapColors={mapColors} clickable={!!onState} onState={clickStateRef} onHover={setHovered} />
 
           {/* names of seas and neighbours, the same size at any zoom */}
           {k > 1.6 &&
@@ -405,3 +391,46 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     </div>
   );
 }
+
+interface LandShape {
+  key: string;
+  name: string;
+  d: string;
+  fill: string;
+}
+interface LandShapes {
+  sphere: string;
+  others: LandShape[];
+  us: LandShape[];
+  coast: string[];
+}
+
+/** The sea, the countries, the US states and the US coast. Memoised: panning, zooming and the game's
+ * clock don't touch it, only a hover or a change of setting does. */
+const PaperBase = memo(function PaperBase({ shapes, hovered, mapColors, clickable, onState, onHover }: { shapes: LandShapes; hovered: string | null; mapColors: boolean; clickable: boolean; onState: { current: (name: string) => void }; onHover: (fn: (h: string | null) => string | null) => void }) {
+  const enter = (name: string) => () => onHover(() => name);
+  const leave = (name: string) => () => onHover((h) => (h === name ? null : h));
+  return (
+    <g>
+      <path className="pm-sea" d={shapes.sphere} />
+      {shapes.others.map((c) => (
+        <path key={c.key} className={`pm-land ${hovered === c.name ? "is-hover" : ""}`} style={mapColors ? { fill: c.fill } : undefined} d={c.d} vectorEffect="non-scaling-stroke" onPointerEnter={enter(c.name)} onPointerLeave={leave(c.name)} />
+      ))}
+      {shapes.us.map((c) => (
+        <path
+          key={c.key}
+          className={`pm-state ${hovered === c.name ? "is-hover" : ""} ${clickable ? "is-clickable" : ""}`}
+          style={mapColors ? { fill: c.fill } : undefined}
+          d={c.d}
+          onClick={() => onState.current(c.name)}
+          vectorEffect="non-scaling-stroke"
+          onPointerEnter={enter(c.name)}
+          onPointerLeave={leave(c.name)}
+        />
+      ))}
+      {shapes.coast.map((d, i) => (
+        <path key={`us${i}`} className="pm-coast" d={d} vectorEffect="non-scaling-stroke" />
+      ))}
+    </g>
+  );
+});
