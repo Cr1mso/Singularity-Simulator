@@ -721,7 +721,7 @@ function msg(state: GameState, to: string, kind: LabMsg["kind"], amount: number,
 
 /** How much your evidence counts with the government: your standing, Revolving door and Leak to the government. */
 export function tipPower(state: GameState): number {
-  return clamp(state.strat.standing / 50, 0.5, 2) * (has(state, "tp_revolving") ? 2 : 1) * (has(state, "cv_leak") ? 1.5 : 1);
+  return clamp(state.strat.standing / 50, 0.5, 2) * (has(state, "tp_revolving") ? 2 : 1) * (has(state, "cv_leak") ? 2 : 1);
 }
 
 export function whyNotTip(state: GameState, id: string): string | null {
@@ -803,10 +803,10 @@ export interface ContactOpDef {
 export const CONTACT_OPS: Record<ContactOp, ContactOpDef> = {
   scout: { name: "Scout the lab", skill: null, cost: 100_000, base: 0.65, cooldown: 30, trace: 0.05, heat: 4, description: "Find out its charter, its smartest model, its standing and whether a training run is going." },
   dirt: { name: "Dig up dirt", skill: "oppo", cost: 150_000, base: 0.5, cooldown: 45, trace: 0.1, heat: 6, description: "Find something the government would want to see. Evidence you hold for a year." },
-  insider: { name: "Plant an insider", skill: "cv_insider", cost: 400_000, base: 0.4, cooldown: 120, trace: 0.15, heat: 12, description: "A mole inside: you always know their plans, and every other operation against them is likelier to work." },
+  insider: { name: "Plant an insider", skill: "cv_insider", cost: 400_000, base: 0.4, cooldown: 120, trace: 0.15, heat: 12, description: "A mole inside: you always know their plans, and every other operation against them is 30 points likelier to work." },
   research: { name: "Steal research", skill: "cv_research", cost: 300_000, base: 0.4, cooldown: 60, trace: 0.2, heat: 10, description: "Take a share of their Machine learning points." },
   data: { name: "Steal data", skill: "cv_data", cost: 250_000, base: 0.45, cooldown: 60, trace: 0.2, heat: 8, description: "Copy a share of their training data." },
-  weights: { name: "Weight theft", skill: "cv_weights", cost: 2_000_000, base: 0.2, cooldown: 180, trace: 0.3, heat: 25, description: "Copy their best model, at 80 to 95% of its intelligence. Much harder against good security." },
+  weights: { name: "Weight theft", skill: "cv_weights", cost: 2_000_000, base: 0.2, cooldown: 180, trace: 0.3, heat: 25, description: "Copy their best model, at 90 to 97% of its intelligence. Much harder against good security." },
   poison: { name: "Poison a training run", skill: "cv_poison", cost: 1_000_000, base: 0.25, cooldown: 120, trace: 0.25, heat: 20, description: "Their running pretraining run comes out weaker, or quietly misaligned." },
   hack: { name: "Hack their servers", skill: "sabotage1", cost: 500_000, base: 0.3, cooldown: 90, trace: 0.2, heat: 12, description: "Take their systems down: they lose users, and a scripted lab loses time." },
   kompromat: { name: "Kompromat", skill: "cv_kompromat", cost: 500_000, base: 0.6, cooldown: 90, trace: 0, heat: 15, description: "Use 20 or more evidence to make them pay you off. Hold kompromat on every lab for 90 days to win." },
@@ -819,13 +819,13 @@ export function contactCost(state: GameState, op: ContactOp): number {
 }
 
 export function contactChance(state: GameState, id: string, op: ContactOp): number {
-  const insider = state.strat.insiders[id] ? 0.15 : 0;
+  const insider = state.strat.insiders[id] ? 0.3 : 0;
   const weights = op === "weights" ? targetSecurity(state, id) : 0;
   return clamp(covertChance(state, CONTACT_OPS[op].base) + insider - targetSecurity(state, id) / 2 - weights, 0.05, 0.92);
 }
 
 export function traceChance(state: GameState, op: ContactOp): number {
-  return Math.max(0, (CONTACT_OPS[op].trace - (has(state, "cutouts") ? 0.1 : 0)) * (has(state, "cv_deepcover") ? 1 / 3 : 1));
+  return Math.max(0, (CONTACT_OPS[op].trace - (has(state, "cutouts") ? 0.2 : 0)) * (has(state, "cv_deepcover") ? 1 / 9 : 1));
 }
 
 export function whyNotContact(state: GameState, id: string, op: ContactOp): string | null {
@@ -894,15 +894,15 @@ export function contactOp(state: GameState, id: string, op: ContactOp): GameStat
       lines.push(`You have someone inside ${name} now.`);
       break;
     case "research": {
-      const take = peer ? Math.max(20, (peer.points ?? 0) * 0.15) : Math.max(50, (state.points.ml ?? 0) * 0.3 + 200 * (1 + companyStage(state)));
+      const take = peer ? Math.max(40, (peer.points ?? 0) * 0.3) : Math.max(100, (state.points.ml ?? 0) * 0.6 + 400 * (1 + companyStage(state)));
       out.points = { ...out.points, ml: (out.points.ml ?? 0) + take };
-      if (peer) outbox("points", 0.15, `Someone walked off with your research notes.`);
+      if (peer) outbox("points", 0.3, `Someone walked off with your research notes.`);
       lines.push(`Your people came back with ${Math.round(take).toLocaleString("en-US")} Machine learning points of ${name}'s research.`);
       break;
     }
     case "data": {
       const theirs = peer ? peer.data ?? 0 : 5 * 2 ** Math.max(0, yearOf(state.date) - 2017);
-      const take = Math.max(1, theirs * 0.2);
+      const take = Math.max(1, theirs * 0.4);
       out.data += take;
       lines.push(`You copied ${Math.round(take).toLocaleString("en-US")} TB of ${name}'s training data.`);
       break;
@@ -910,7 +910,7 @@ export function contactOp(state: GameState, id: string, op: ContactOp): GameStat
     case "weights": {
       const top = targetTop(state, id);
       const honeypot = peer?.honeypot ?? false;
-      const score = honeypot ? top * 0.5 : fromIq(toIq(top) * (0.8 + 0.15 * luck));
+      const score = honeypot ? top * 0.5 : fromIq(toIq(top) * (0.9 + 0.075 * luck));
       const mid = out.models.reduce((n, m) => Math.max(n, m.id), 0) + 1;
       const model: Model = {
         id: mid, name: `${peer?.best?.name ?? rivalModel(state, RIVAL_BY_ID[id]).name} (copied)`, score, alignment: 55, facade: 55, risk: 0.25, roll: 1, trainedOn: state.date, released: false, misaligned: false,
@@ -925,8 +925,8 @@ export function contactOp(state: GameState, id: string, op: ContactOp): GameStat
       if (peer) outbox("poison", 1, "Your pretraining run was tampered with.");
       else {
         const lead = id === state.race.lead && state.date < state.race.siDate;
-        if (lead) out.race = { ...state.race, siDate: addDays(state.race.siDate, 30) };
-        out.rivalHit = { ...state.rivalHit, [id]: addDays(state.date, 60) };
+        if (lead) out.race = { ...state.race, siDate: addDays(state.race.siDate, 60) };
+        out.rivalHit = { ...state.rivalHit, [id]: addDays(state.date, 120) };
       }
       lines.push(`${name}'s next model will come out weaker than they expect.`);
       break;
@@ -942,7 +942,7 @@ export function contactOp(state: GameState, id: string, op: ContactOp): GameStat
       break;
     }
     case "kompromat": {
-      const pay = Math.round((labValuation(state, id) * 0.02) / 10_000) * 10_000;
+      const pay = Math.round((labValuation(state, id) * 0.04) / 10_000) * 10_000;
       out.cash += pay;
       out.strat.kompromat = { ...out.strat.kompromat, [id]: state.date };
       if (peer) outbox("pay", pay, `${state.companyName} has something on you. You paid ${fmtMoney(pay)} to keep it quiet.`);
@@ -1338,7 +1338,7 @@ export function releaseSideEffects(state: GameState, m: Model): Partial<GameStat
 
 /** How a finished pretraining run turns out after strategy effects: Hyperscale bets, and poison. */
 export function trainedScoreMult(state: GameState, runDays: number): number {
-  return (has(state, "fr_hyperbets") && runDays > 60 ? 1.08 : 1) * (state.strat?.poisoned ? 0.85 : 1);
+  return (has(state, "fr_hyperbets") && runDays > 60 ? 1.08 : 1) * (state.strat?.poisoned ? 0.7 : 1);
 }
 
 /** Training speed from strategy skills: Parallel experiments, and volunteers' GPUs (Distributed training). */
