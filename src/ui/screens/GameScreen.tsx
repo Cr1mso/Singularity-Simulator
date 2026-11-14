@@ -251,7 +251,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             .map((l) => {
               const b = bestModel(l.state, true);
               return (
-                <button key={l.id} id={`lab-${l.id}`} className={`arena-lab ${l.id === viewLab ? "is-on" : ""} ${l.state.gameOver && !l.state.gameOver.won ? "is-out" : ""}`} onClick={() => setViewLab(l.id)} title={l.seat === "human" ? "Your lab" : `AI lab (${l.seat}${l.brain?.style ? `, ${BOT_STYLES[l.brain.style].name}: ${BOT_STYLES[l.brain.style].description}` : ""}). Click to see it from their side.`}>
+                <button key={l.id} id={`lab-${l.id}`} className={`arena-lab ${l.id === viewLab ? "is-on" : ""} ${l.state.gameOver && !l.state.gameOver.won ? "is-out" : ""}`} onClick={() => (setViewLab(l.id), view.kind === "map" && flyTo(`lab:${l.id}`))} title={l.seat === "human" ? "Your lab" : `AI lab (${l.seat}${l.brain?.style ? `, ${BOT_STYLES[l.brain.style].name}: ${BOT_STYLES[l.brain.style].description}` : ""}). Click to see it from their side.`}>
                   <span className="arena-dot" style={{ background: l.color }} aria-hidden="true" />
                   <span className="arena-name">
                     {l.name}

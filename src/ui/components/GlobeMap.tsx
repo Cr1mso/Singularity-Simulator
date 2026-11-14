@@ -12,7 +12,7 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zo
 import { loadCountries, loadNation, loadStates, type Countries } from "../mapData";
 import { useSettings } from "../settings";
 import { placeSlots, stateCapacity, type Placed, type SlotReq } from "../globePlaces";
-import { countryTerrain, STATE_TERRAIN, TERRAIN, US_CITIES } from "../../content/usMap";
+import { countryTerrain, STATE_TERRAIN, TERRAIN } from "../../content/usMap";
 import { CampusScene, RING, sceneGeometry, type PlotState } from "./CampusScene";
 import { p } from "./campusArt";
 
@@ -133,14 +133,13 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     return ll ? (projection(ll) as [number, number] | null) : null;
   };
 
-  // the paper map: states and towns (everything that doesn't move)
+  // the paper map: the states (everything that doesn't move)
   const base = useMemo(() => {
-    const cities = US_CITIES.map((c) => ({ ...c, xy: projection([c.lon, c.lat]) as [number, number] }));
     const stateShapes = (states?.features ?? []).map((f) => {
       const [[x0, y0], [x1, y1]] = path.bounds(f);
       return { f, d: path(f) ?? "", w: Math.min(x1 - x0, (y1 - y0) * 1.6) };
     });
-    return { cities, stateShapes };
+    return { stateShapes };
   }, [projection, path, states]);
 
   const flyTo = (pt: [number, number], k: number) => {
@@ -232,7 +231,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
   // labs you can't see right now: pills at the top right that fly you to them
   const centre = projection.invert?.([(size.w / 2 - view.x) / k, (size.h / 2 - view.y) / k]) ?? null;
   const away = placed
-    .filter(({ s, pt }) => (s.kind === "rival" || s.kind === "player") && !onScreen(pt[0], pt[1], -30))
+    .filter(({ s, pt }) => (s.slot.startsWith("lab:") || s.slot.startsWith("rival:")) && !onScreen(pt[0], pt[1], -30)) // main campuses (with the HQ) only
     .map(({ s, pt }) => {
       const ll = spots?.get(s.slot);
       const miles = centre && ll ? geoDistance(centre, ll.at) * MILES : 0;
@@ -300,15 +299,6 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                 ) : null;
               }),
             )}
-          {base.cities.map((c) =>
-            k > (c.big ? 3.4 : 7) ? (
-              <g key={c.name} transform={`translate(${c.xy[0]} ${c.xy[1]})`}>
-                <g className="pm-city">
-                  <circle r={3.6} />
-                </g>
-              </g>
-            ) : null,
-          )}
 
           {/* the campuses */}
           {placed.map(({ s, pt }) => {
@@ -398,7 +388,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
       {labGuides && away.length > 0 && (
         <div className="pm-away">
           {away.map(({ s, pt, miles, angle, state }) => (
-            <button key={s.slot} className="pm-away-pill" onClick={() => flyTo(pt, Math.max(k, 210 / campusW))} title={`Fly to ${s.label}`}>
+            <button key={s.slot} className="pm-away-pill" onClick={() => flyTo(pt, Math.max(k, (CLOSE_PX * 1.6) / campusW))} title={`Fly to ${s.label}'s headquarters`}>
               <span className="pm-away-dot" style={{ background: s.color }} aria-hidden="true" />
               <strong>{s.label}</strong>
               {state && <span className="pm-away-muted">{state}</span>}
