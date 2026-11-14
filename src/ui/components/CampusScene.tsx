@@ -5,7 +5,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { ArtType } from "./BuildingArt";
 import { BuildingArt, Flag, ForSaleSign, House, LAND, PASTEL, Palm, Person, quad, rng, Tree, Truck, p } from "./campusArt";
-import { HQ_DESIGNS } from "./hqDesigns";
+import { HQ_DESIGNS, LANDMARKS } from "./hqDesigns";
 
 export type PlotState =
   | { kind: "building"; type: ArtType; label: string; progress: number; color?: string; sign?: string; design?: number } // a headquarters: its name and which of `HQ_DESIGNS` it is // progress < 1 = under construction
@@ -40,6 +40,8 @@ interface Props {
   stub?: number; // road out past the houses, in cells
   accent?: string; // the lab's colour, on its flag and trucks
   people?: number;
+  landmark?: string; // one big building (`LANDMARKS`) fills the whole campus instead of plots
+  sign?: string; // the landmark's name
 }
 
 type Sprite = { key: string; depth: number; el: ReactElement };
@@ -73,7 +75,7 @@ function along(path: [number, number][], s: number): { x: number; y: number; dx:
 }
 
 export const CampusScene = memo(function CampusScene(props: Props) {
-  const { cols, rows, plots, seed, selected = null, onSelect, animate = true, labels = false, gpuCount = 0, dropPlot = null, approach, stub = STUB, accent = "#3f7cc4", people } = props;
+  const { cols, rows, plots, seed, selected = null, onSelect, animate = true, labels = false, gpuCount = 0, dropPlot = null, approach, stub = STUB, accent = "#3f7cc4", people, landmark, sign } = props;
   const { GW, GH, ay } = sceneGeometry(cols, rows);
   const clickable = !!onSelect;
   const selectRef = useRef(onSelect);
@@ -91,12 +93,14 @@ export const CampusScene = memo(function CampusScene(props: Props) {
     const roads: ReactElement[] = [];
     const dashes: ReactElement[] = [];
     for (let i = 0; i <= cols; i++) {
+      if (landmark && i > 0 && i < cols) continue; // a landmark covers the inner roads
       const x = i * CELLS;
       roads.push(<polygon key={`v${i}`} points={quad(x, 0, x + 1, GH)} />);
       const a = p(x + 0.5, 0.5), b = p(x + 0.5, GH - 0.5);
       dashes.push(<line key={`dv${i}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
     }
     for (let j = 0; j <= rows; j++) {
+      if (landmark && j > 0 && j < rows) continue;
       const y = j * CELLS;
       roads.push(<polygon key={`h${j}`} points={quad(0, y, GW, y + 1)} />);
       const a = p(0.5, y + 0.5), b = p(GW - 0.5, y + 0.5);
@@ -138,8 +142,12 @@ export const CampusScene = memo(function CampusScene(props: Props) {
     }
     sprites.push({ key: "flag", depth: GW + 0.6 + ay - 0.7, el: <Flag x={GW + 0.6} y={ay - 0.7} color={accent} /> });
 
+    if (landmark && LANDMARKS[landmark]) {
+      ground.push(<polygon key="lm-ground" points={quad(1, 1, GW - 1, GH - 1)} fill="#d9d2bf" />);
+      sprites.push({ key: "landmark", depth: (GW + GH) / 2, el: LANDMARKS[landmark]({ x0: 1, y0: 1, x1: GW - 1, y1: GH - 1, accent, sign: sign ?? "" }) });
+    }
     // the plots
-    plots.forEach((plot, i) => {
+    if (!landmark) plots.forEach((plot, i) => {
       const gx = (i % cols) * CELLS + 1;
       const gy = Math.floor(i / cols) * CELLS + 1;
       const isSel = selected === i;
@@ -190,7 +198,7 @@ export const CampusScene = memo(function CampusScene(props: Props) {
     sprites.sort((a, b) => a.depth - b.depth);
     return { ground, sprites };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plotKey, cols, rows, seed, selected, clickable, stub, accent, GW, GH, ay]);
+  }, [plotKey, cols, rows, seed, selected, clickable, stub, accent, GW, GH, ay, landmark, sign]);
 
   /* ---------- people ---------- */
   const built = plots.filter((pl) => pl.kind === "building").length;
@@ -198,14 +206,15 @@ export const CampusScene = memo(function CampusScene(props: Props) {
     const r = rng(seed ^ 0x9e3779b9);
     const n = people ?? Math.min(14, 3 + built * 2);
     return Array.from({ length: n }, () => {
-      const i0 = Math.floor(r() * cols), j0 = Math.floor(r() * rows);
-      const i1 = Math.min(cols, i0 + 1 + Math.floor(r() * 2)), j1 = Math.min(rows, j0 + 1 + Math.floor(r() * 2));
+      // round a landmark, people keep to the road around the outside
+      const i0 = landmark ? 0 : Math.floor(r() * cols), j0 = landmark ? 0 : Math.floor(r() * rows);
+      const i1 = landmark ? cols : Math.min(cols, i0 + 1 + Math.floor(r() * 2)), j1 = landmark ? rows : Math.min(rows, j0 + 1 + Math.floor(r() * 2));
       const o = r() < 0.5 ? 0.2 : 0.8;
       const X0 = i0 * CELLS + o, X1 = i1 * CELLS + o, Y0 = j0 * CELLS + o, Y1 = j1 * CELLS + o;
       const loop: [number, number][] = r() < 0.5 ? [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1], [X0, Y0]] : [[X0, Y0], [X0, Y1], [X1, Y1], [X1, Y0], [X0, Y0]];
       return { loop, len: pathLength(loop), phase: r() * 100, speed: SPEED * (0.75 + r() * 0.5), shirt: SHIRTS[Math.floor(r() * SHIRTS.length)], skin: SKINS[Math.floor(r() * SKINS.length)] };
     });
-  }, [seed, cols, rows, built, people]);
+  }, [seed, cols, rows, built, people, landmark]);
 
   /* ---------- trucks ---------- */
   const trucks = useRef<TruckRun[]>([]);

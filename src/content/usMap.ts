@@ -63,19 +63,6 @@ export const US_CITIES: MapCity[] = [
   { name: "Portland, ME", lon: -70.26, lat: 43.66 },
 ];
 
-/** Interstates, as pairs of city names. */
-export const US_HIGHWAYS: [string, string][] = [
-  ["Seattle", "Portland"], ["Portland", "Sacramento"], ["Sacramento", "San Francisco"], ["San Francisco", "Los Angeles"], ["Los Angeles", "San Diego"],
-  ["Sacramento", "Reno"], ["Reno", "Salt Lake City"], ["Seattle", "Boise"], ["Boise", "Salt Lake City"], ["Los Angeles", "Las Vegas"], ["Las Vegas", "Salt Lake City"],
-  ["Los Angeles", "Phoenix"], ["Phoenix", "Tucson"], ["Tucson", "El Paso"], ["Phoenix", "Albuquerque"], ["El Paso", "San Antonio"], ["San Antonio", "Austin"], ["Austin", "Dallas"],
-  ["San Antonio", "Houston"], ["Houston", "New Orleans"], ["Dallas", "Oklahoma City"], ["Albuquerque", "Oklahoma City"], ["Oklahoma City", "Wichita"], ["Wichita", "Kansas City"],
-  ["Salt Lake City", "Cheyenne"], ["Cheyenne", "Denver"], ["Denver", "Albuquerque"], ["Denver", "Kansas City"], ["Cheyenne", "Omaha"], ["Helena", "Bismarck"], ["Seattle", "Helena"],
-  ["Bismarck", "Minneapolis"], ["Rapid City", "Omaha"], ["Helena", "Rapid City"], ["Omaha", "Des Moines"], ["Des Moines", "Chicago"], ["Kansas City", "St. Louis"], ["St. Louis", "Indianapolis"],
-  ["Minneapolis", "Milwaukee"], ["Milwaukee", "Chicago"], ["Chicago", "Detroit"], ["Chicago", "Indianapolis"], ["Indianapolis", "Columbus"], ["Columbus", "Pittsburgh"], ["Pittsburgh", "Philadelphia"],
-  ["Detroit", "Columbus"], ["St. Louis", "Memphis"], ["Memphis", "Nashville"], ["Dallas", "Memphis"], ["Memphis", "New Orleans"], ["Nashville", "Atlanta"], ["Birmingham", "Atlanta"], ["New Orleans", "Birmingham"],
-  ["Indianapolis", "Nashville"], ["Atlanta", "Charlotte"], ["Charlotte", "Raleigh"], ["Raleigh", "Washington"], ["Washington", "Philadelphia"], ["Philadelphia", "New York"], ["New York", "Boston"],
-  ["New York", "Albany"], ["Albany", "Boston"], ["Boston", "Portland, ME"], ["Atlanta", "Jacksonville"], ["Jacksonville", "Orlando"], ["Orlando", "Miami"], ["Houston", "Dallas"],
-];
 
 /** States a lab can stand in: the lower 48. */
 export const LAB_STATES_EXCLUDED = ["Alaska", "Hawaii", "District of Columbia", "Puerto Rico", "American Samoa", "Guam", "Commonwealth of the Northern Mariana Islands", "United States Virgin Islands"];

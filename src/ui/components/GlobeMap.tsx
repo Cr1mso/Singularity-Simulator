@@ -12,7 +12,7 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zo
 import { loadCountries, loadNation, loadStates, type Countries } from "../mapData";
 import { useSettings } from "../settings";
 import { placeSlots, stateCapacity, type Placed, type SlotReq } from "../globePlaces";
-import { US_CITIES, US_HIGHWAYS } from "../../content/usMap";
+import { US_CITIES } from "../../content/usMap";
 import { CampusScene, RING, sceneGeometry, type PlotState } from "./CampusScene";
 import { p } from "./campusArt";
 
@@ -32,6 +32,7 @@ export interface MapSite {
   campus?: number; // one of your campuses: its id
   onPlot?: (plot: number) => void; // click a building or plot up close
   selected?: number | null;
+  landmark?: string; // a landmark drawn as one big building (`LANDMARKS`)
 }
 
 interface Props {
@@ -132,19 +133,14 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     return ll ? (projection(ll) as [number, number] | null) : null;
   };
 
-  // the paper map: states, roads and towns (everything that doesn't move)
+  // the paper map: states and towns (everything that doesn't move)
   const base = useMemo(() => {
     const cities = US_CITIES.map((c) => ({ ...c, xy: projection([c.lon, c.lat]) as [number, number] }));
-    const byName = new Map(cities.map((c) => [c.name, c]));
-    const roads = US_HIGHWAYS.flatMap(([a, b]) => {
-      const A = byName.get(a), B = byName.get(b);
-      return A && B ? [[A.xy, B.xy] as [[number, number], [number, number]]] : [];
-    });
     const stateShapes = (states?.features ?? []).map((f) => {
       const [[x0, y0], [x1, y1]] = path.bounds(f);
       return { f, d: path(f) ?? "", w: Math.min(x1 - x0, (y1 - y0) * 1.6) };
     });
-    return { cities, roads, stateShapes };
+    return { cities, stateShapes };
   }, [projection, path, states]);
 
   const flyTo = (pt: [number, number], k: number) => {
@@ -247,21 +243,6 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     .sort((a, b) => (a.s.kind === "player" ? -1 : b.s.kind === "player" ? 1 : a.miles - b.miles))
     .slice(0, 4);
 
-  // the road from a campus to the nearest town
-  const roadOut = (s: MapSite, pt: [number, number]): [number, number][] | null => {
-    const { GW, GH, ay } = sceneGeometry(s.cols, s.rows);
-    const [cx, cy] = p(GW / 2, GH / 2);
-    const [ex, ey] = p(GW + RING + STUB, ay + 0.5);
-    const end: [number, number] = [pt[0] + (ex - cx) * scale, pt[1] + (ey - cy) * scale];
-    let best: [number, number] | null = null;
-    let d = Infinity;
-    for (const c of base.cities) {
-      const dd = Math.hypot(c.xy[0] - end[0], c.xy[1] - end[1]);
-      if (dd < d) (d = dd), (best = c.xy);
-    }
-    return best && d < campusW * 14 ? [end, best] : null;
-  };
-
   return (
     <div className={`map-wrap paper-map${panelOpen ? " has-panel" : ""}`} ref={wrapRef}>
       <svg ref={svgRef} className="map" width={size.w} height={size.h} role="img" aria-label="World map">
@@ -293,18 +274,6 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
           {usa?.features.map((f, i) => (
             <path key={`us${i}`} className="pm-coast" d={path(f) ?? undefined} vectorEffect="non-scaling-stroke" />
           ))}
-          {k > 2.2 && (
-            <g className="pm-roads">
-              {base.roads.map(([a, b], i) => (
-                <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} vectorEffect="non-scaling-stroke" />
-              ))}
-              {placed.map(({ s, pt }) => {
-                if (s.kind === "place" || s.kind === "sale") return null;
-                const r = roadOut(s, pt);
-                return r ? <line key={`r-${s.slot}`} x1={r[0][0]} y1={r[0][1]} x2={r[1][0]} y2={r[1][1]} vectorEffect="non-scaling-stroke" /> : null;
-              })}
-            </g>
-          )}
 
           {/* names of seas and neighbours, the same size at any zoom */}
           {k > 1.6 &&
@@ -376,6 +345,8 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                         selected={picking ? s.selected ?? null : null}
                         onSelect={picking ? s.onPlot : undefined}
                         labels={picking && campusPx > 520}
+                        landmark={s.landmark}
+                        sign={s.label}
                       />
                     </g>
                   </g>

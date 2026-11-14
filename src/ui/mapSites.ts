@@ -25,12 +25,13 @@ interface Handlers {
   openPlace: (id: PlaceId) => void;
 }
 
-const PLACES: { id: PlaceId; label: string; sub: string; color: string; plots: PlotState[] }[] = [
+const PLACES: { id: PlaceId; label: string; sub: string; color: string; plots: PlotState[]; landmark?: string }[] = [
   {
     id: "envy",
     label: "Envy Solutions",
     sub: "Chip maker",
     color: "#5aa86a",
+    landmark: "envy",
     plots: [
       { kind: "building", type: "chip_foundry", label: "Envy Solutions", progress: 1, color: "#a8deb0" },
       { kind: "building", type: "office", label: "Envy offices", progress: 1, color: "#cfe8d2" },
@@ -55,6 +56,7 @@ const PLACES: { id: PlaceId; label: string; sub: string; color: string; plots: P
     label: "The Pentagon",
     sub: "US government",
     color: "#3b5b99",
+    landmark: "pentagon",
     plots: [
       { kind: "building", type: "law_office", label: "The Pentagon", progress: 1, color: "#d5d9de" },
       { kind: "building", type: "law_office", label: "The Pentagon", progress: 1, color: "#d5d9de" },
@@ -139,7 +141,7 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
       sites.push({ slot: `rival:${r.id}`, kind: "rival", label: r.name, sub: rivalModel(game, r).score > 0 ? `Best model ${iqText(rivalModel(game, r).score)}` : "Nothing released yet", color: r.color, ...rivalPlots(r, hqs[r.id]), seed: hashText(r.id), onClick: () => on.openRival(r.id) });
     }
 
-  for (const pl of PLACES) sites.push({ slot: `place:${pl.id}`, kind: "place", label: pl.label, sub: pl.sub, color: pl.color, cols: 2, rows: 2, plots: pl.plots, seed: hashText(pl.id), onClick: () => on.openPlace(pl.id) });
+  for (const pl of PLACES) sites.push({ slot: `place:${pl.id}`, kind: "place", label: pl.label, sub: pl.sub, color: pl.color, cols: 2, rows: 2, plots: pl.plots, landmark: pl.landmark, seed: hashText(pl.id), onClick: () => on.openPlace(pl.id) });
 
   return { seed, slots, sites, focus: `lab:${mine}` };
 }

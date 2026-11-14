@@ -458,3 +458,141 @@ export function HqDesignBrowser({ name, accent, mine, onClose }: { name: string;
     </div>
   );
 }
+
+/* ---------- landmarks: one big building filling a whole 2×2 campus ---------- */
+
+type Pt = [number, number];
+
+/** The walls of a convex footprint (cells) that face the viewer, lit by which way they face. */
+function walls(poly: Pt[], z0: number, h: number, color: string, inward = false): ReactElement[] {
+  const cx = poly.reduce((s, q) => s + q[0], 0) / poly.length, cy = poly.reduce((s, q) => s + q[1], 0) / poly.length;
+  const out: { el: ReactElement; d: number }[] = [];
+  poly.forEach((a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    let nx = b[1] - a[1], ny = -(b[0] - a[0]);
+    const mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy;
+    if (nx * mx + ny * my < 0) (nx = -nx), (ny = -ny);
+    if (inward) (nx = -nx), (ny = -ny);
+    if (nx + ny <= 0) return; // faces away
+    const len = Math.hypot(nx, ny);
+    const light = 0.78 + 0.22 * (ny / len); // faces along +y are the bright ones
+    out.push({
+      d: (a[0] + b[0] + a[1] + b[1]) / 2,
+      el: <polygon key={`${i}${inward}`} points={pts([p(a[0], a[1], z0), p(b[0], b[1], z0), p(b[0], b[1], z0 + h), p(a[0], a[1], z0 + h)])} fill={shade(color, light)} />,
+    });
+  });
+  return out.sort((x, y) => x.d - y.d).map((x) => x.el);
+}
+const top = (poly: Pt[], z: number) => pts(poly.map(([x, y]) => p(x, y, z)));
+const ngon = (cx: number, cy: number, r: number, n: number, turn = 0): Pt[] => Array.from({ length: n }, (_, k) => [cx + r * Math.cos(turn + (k * 2 * Math.PI) / n), cy + r * Math.sin(turn + (k * 2 * Math.PI) / n)]);
+
+interface LandmarkArgs {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number; // the ground it fills, in cells
+  accent: string;
+  sign: string;
+}
+
+export const LANDMARKS: Record<string, (a: LandmarkArgs) => ReactElement> = {
+  // five sides, five rings, a courtyard with a little pavilion in the middle
+  pentagon: ({ x0, y0, x1, y1, sign }) => {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, R = Math.min(x1 - x0, y1 - y0) / 2 - 0.15, h = 20;
+    const turn = Math.PI / 4 - Math.PI / 2; // a point toward the back, a flat side to the viewer
+    const outer = ngon(cx, cy, R, 5, turn), inner = ngon(cx, cy, R * 0.42, 5, turn);
+    const wall = "#d7d1c3", roof = "#bdb7aa";
+    return (
+      <g>
+        <polygon points={top(ngon(cx, cy, R + 0.35, 5, turn), 0)} fill="rgba(120,95,60,0.18)" />
+        {walls(outer, 0, h, wall)}
+        {outer.flatMap((a, i) => {
+          const b = outer[(i + 1) % 5];
+          return [0.2, 0.4, 0.6, 0.8].map((t) => {
+            const q = p(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0);
+            return <line key={`${i}${t}`} x1={q[0]} y1={q[1] - 4} x2={q[0]} y2={q[1] - h + 4} stroke="rgba(90,85,75,0.25)" strokeWidth="1" />;
+          });
+        })}
+        <path d={`M${top(outer, h).replace(/ /g, " L")} Z M${top(inner, h).replace(/ /g, " L")} Z`} fill={roof} fillRule="evenodd" />
+        {[0.58, 0.72, 0.86].map((t) => (
+          <polygon key={t} points={top(ngon(cx, cy, R * t, 5, turn), h)} fill="none" stroke={shade(roof, 0.86)} strokeWidth="1.2" />
+        ))}
+        {outer.map((a, i) => {
+          const b = inner[i];
+          const A = p(a[0], a[1], h), B = p(b[0], b[1], h);
+          return <line key={`s${i}`} x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} stroke={shade(roof, 0.86)} strokeWidth="1.2" />;
+        })}
+        {/* the courtyard, seen over the near roof */}
+        <polygon points={top(inner, h - 0.01)} fill="none" />
+        <g>
+          <clipPath id={`pc-${sign.length}`}>
+            <polygon points={top(inner, h)} />
+          </clipPath>
+          <g clipPath={`url(#pc-${sign.length})`}>
+            <polygon points={top(inner, h)} fill="#9fc98c" />
+            {walls(inner, 0, h, wall, true)}
+            <polygon points={top(inner, 0)} fill="#9fc98c" />
+            {walls(ngon(cx, cy, 0.35, 8), 0, 8, "#efe9dc")}
+            <polygon points={top(ngon(cx, cy, 0.35, 8), 8)} fill="#7d8f9a" />
+          </g>
+        </g>
+      </g>
+    );
+  },
+  // two triangles with dark roofs of little triangles and green skylights
+  envy: ({ x0, y0, x1, y1, sign }) => {
+    const glass = "#c9d6dc", roof = "#33383d", green = "#76b900";
+    // a big triangle pointing to the back, a smaller one in the front corner
+    const big: Pt[] = [[x0 + 0.4, y0 + 0.4], [x1 - 0.4, y0 + 2.0], [x0 + 2.0, y1 - 0.6]];
+    const small: Pt[] = [[x1 - 0.4, y0 + 4.3], [x1 - 0.4, y1 - 0.4], [x0 + 4.3, y1 - 0.4]];
+    const roofOf = (tri: Pt[], h: number, k: string) => {
+      const lines: ReactElement[] = [];
+      const [A, B, C] = tri;
+      const lerp = (u: Pt, v: Pt, t: number): Pt => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+      const n = 6;
+      for (let i = 1; i < n; i++) {
+        const t = i / n;
+        for (const [u, v, w] of [[A, B, C], [B, C, A], [C, A, B]] as const) {
+          const a = p(...lerp(u, v, t), h), b = p(...lerp(u, w, t), h);
+          lines.push(<line key={`${k}${i}${u[0]}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
+        }
+      }
+      const sky = [0.3, 0.5, 0.7].map((t, i) => {
+        const c = lerp(lerp(A, B, t), C, 0.33);
+        const q = p(c[0], c[1], h);
+        return <polygon key={`${k}s${i}`} points={`${q[0]},${q[1] - 4} ${q[0] + 6},${q[1] + 2} ${q[0] - 6},${q[1] + 2}`} fill={green} opacity="0.85" />;
+      });
+      return (
+        <g>
+          <polygon points={top(tri, h)} fill={roof} />
+          <g stroke="#4a5157" strokeWidth="0.9">{lines}</g>
+          <polygon points={top(tri, h)} fill="none" stroke={green} strokeWidth="1.6" />
+          {sky}
+        </g>
+      );
+    };
+    const glassBands = (tri: Pt[], h: number) => (
+      <g stroke="rgba(255,255,255,0.55)" strokeWidth="1">
+        {[0.35, 0.65].map((t) => {
+          const lifted = tri.map(([x, y]) => p(x, y, h * t));
+          return <polygon key={t} points={pts(lifted)} fill="none" />;
+        })}
+      </g>
+    );
+    return (
+      <g>
+        <polygon points={quad(x0, y0, x1, y1)} fill="rgba(120,95,60,0.12)" />
+        {walls(big, 0, 34, glass)}
+        {glassBands(big, 34)}
+        {roofOf(big, 34, "b")}
+        {walls(small, 0, 26, glass)}
+        {glassBands(small, 26)}
+        {roofOf(small, 26, "s")}
+        {/* the sign out front */}
+        <Box x0={x0 + 0.15} y0={y1 - 0.45} x1={x0 + 2.3} y1={y1 - 0.2} h={16} color="#2b2f33" />
+        <polygon points={pts([p(x0 + 0.15, y1 - 0.2, 0), p(x0 + 0.42, y1 - 0.2, 0), p(x0 + 0.42, y1 - 0.2, 16), p(x0 + 0.15, y1 - 0.2, 16)])} fill={green} />
+        <FrontText x0={x0 + 0.5} x1={x0 + 2.22} y={y1 - 0.2} z={4.5} text={sign} color="#f2f5ef" size={10} />
+      </g>
+    );
+  },
+};
