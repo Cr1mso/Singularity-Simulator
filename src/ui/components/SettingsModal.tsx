@@ -8,6 +8,7 @@ const TABS = ["General", "Audio", "Visual", "Controls", "Mods", "Credits", "Debu
 const CREDITS: [string, string][] = [
   ["Founder", "Philip Crichton"],
   ["Cofounder", "Mo Rakah"],
+  ["Codesigner", "Mirlet"],
   ["Programming", "Claude Opus 5.5 High"],
   ["Design", "Claude Opus 5.5 High"],
   ["Music", "Claude Opus 5.5 High"],
