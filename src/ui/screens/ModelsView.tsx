@@ -182,7 +182,6 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
               </div>
               <p className="muted small">
                 {Math.ceil(run.daysLeft)} days left. You'll find out how smart it is when it's done.
-                {effort(game).training <= 0 && <span className="why"> Paused: nobody is on model training.</span>}
               </p>
             </>
           ) : (

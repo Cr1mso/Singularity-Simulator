@@ -3257,7 +3257,6 @@ export function estimateScore(state: GameState, plan: TrainingPlan): number {
 export function whyNotTrain(state: GameState, plan: TrainingPlan): string | null {
   const size = sizeOf(plan.size);
   if (state.training) return "A training run is already in progress.";
-  if (effort(state).training <= 0) return "Put someone on model training first.";
   if (plan.gpus < 1 || plan.gpus > freeGpus(state)) return "You don't have that much free compute. Some may be serving released models.";
   if (plan.gpus < size.minCompute) return `A ${size.name.toLowerCase()} model needs at least ${flopsText(size.minCompute)} of compute.`;
   if (plan.data <= 0 || plan.data > state.data + 1e-9) return "You don't have that much data.";
@@ -3343,7 +3342,6 @@ export function whyNotPostTrain(state: GameState, modelId: number, plan: PostPla
   if (m.stage === "post" && plan.methods.length === 0) return "Pick at least one method it hasn't been trained with.";
   if (plan.methods.some((id) => m.post.includes(id))) return "It has already been trained with one of those methods.";
   if (state.training) return "Wait for the current training run to finish.";
-  if (effort(state).training <= 0) return "Put someone on model training first.";
   if (plan.gpus < 1 || plan.gpus > freeGpus(state)) return "Not enough free compute.";
   if (plan.methods.some((id) => !postMethods(state).includes(id))) return "You haven't discovered one of those methods.";
   if (state.cash < postCost(state, m, plan)) return "Not enough cash for the power bill.";
@@ -3424,7 +3422,6 @@ export function whyNotProtocol(state: GameState, modelId: number, p: Protocol, g
   const skill = ALGORITHM_BY_ID[PROTOCOLS[p].skill];
   if (!state.algorithms.includes(skill.id)) return `Needs ${skill.name} from ${FIELD_NAMES[skill.field]} in Skills.`;
   if (state.training) return "Wait for the current training run to finish.";
-  if (effort(state).training <= 0) return "Put someone on model training first.";
   if (m.stage === "base") return "Post-train it first.";
   if (p === "quant" && m.quantized) return "It's already quantized.";
   if (p === "distill" && (!size || !distillSizes(m).includes(size))) return distillSizes(m).length ? "Pick a smaller size for the student." : "It's already as small as models get.";
@@ -5959,8 +5956,9 @@ export function tick(today: GameState): GameState {
   });
   if (promoted) next.news = addNews(next, `${promoted === 1 ? "One of your researchers was" : `${promoted} researchers were`} promoted.`);
 
-  // training runs only move forward while someone is on training
-  if (state.training && e.training > 0) {
+  // training runs move forward every day
+  if (state.training) {
+    // runs go on with nobody assigned; talent on model training only adds the team bonus
     const step = levelPerks(state).training * (state.training.kind === "post" ? 1 : trainSpeedMult(state));
     const run = { ...state.training, daysLeft: Math.max(0, state.training.daysLeft - step), teamEffort: state.training.teamEffort + e.training * step };
     if (run.daysLeft > 0) next.training = run;
