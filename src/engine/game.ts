@@ -2818,7 +2818,8 @@ function speedsField(id: string): Field | undefined {
   return a ? a.researchField ?? a.field : undefined;
 }
 
-/** Research points earned a day in each field: effort, times upgrades that speed research up. */
+/** Research points earned a day in each field: effort, times upgrades that speed research up.
+ * The daily tick passes effort with your AI in it (as it does for every task); fieldBreakdown matches that. */
 export function pointsPerDay(state: GameState, e = effort(state, false)): Record<Field, number> {
   const mult = (f: Field) => activeAlgorithms(state).reduce((m, id) => m * (speedsField(id) === f ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
   const out = emptySplit();
@@ -2827,6 +2828,68 @@ export function pointsPerDay(state: GameState, e = effort(state, false)): Record
     out[f] = (people + aiEffort(state, f) + (f === "science" ? labScience(state) : 0)) * POINTS_PER_EFFORT * mult(f);
   }
   return out;
+}
+
+/** Everything a skill earns in a day, as the Skills page shows it: the tick's points plus community points. */
+export function pointsPerDayShown(state: GameState): Record<Field, number> {
+  const out = emptySplit();
+  for (const f of AI_FIELDS) out[f] = fieldBreakdown(state, f).total;
+  return out;
+}
+
+/** Where a skill's points a day come from: sources (before upgrades), the upgrades that multiply them,
+ * and extras added after (community points). total is what the field earns a day. */
+export interface FieldBreakdown {
+  sources: OutputPart[];
+  mults: OutputPart[];
+  extras: OutputPart[];
+  total: number;
+  note?: string;
+}
+
+export function fieldBreakdown(state: GameState, f: Field): FieldBreakdown {
+  const sources: OutputPart[] = [];
+  const model = state.models.find((x) => x.id === state.deployedModelId);
+  const crunch = state.algorithms.includes("fr_crunch");
+  const crunched = new Set<TaskId>(["ml", "training", "data"]);
+  let ai = 0;
+  let usedCrunch = false;
+  for (const [tk, w] of Object.entries(FIELD_SOURCES[f])) {
+    const t = tk as TaskId;
+    if (!w) continue;
+    const c = crunch && crunched.has(t) ? 1.3 : 1;
+    const k = POINTS_PER_EFFORT * w * buildingBonus(state, t) * c;
+    const before = sources.length;
+    const staff = state.staff.filter((p) => p.task === t);
+    if (staff.length) sources.push({ label: `${staff.length} ${staff.length === 1 ? "employee" : "employees"} on ${taskLower(t)}`, value: staff.reduce((n, p) => n + p.level, 0) * k });
+    for (const id of state.elites) {
+      const v = eliteContribution(state, id, t);
+      if (v > 0) sources.push({ label: `${eliteName(state, id)} (${taskLower(t)})`, value: v * k });
+    }
+    const aiField = AI_FIELDS.find((x) => FIELD_TASK[x] === t);
+    if (aiField) ai += aiEffort(state, aiField) * k;
+    if (state.aiTask === t && state.rental) {
+      const r = RIVAL_BY_ID[state.rental.rivalId];
+      const v = rentalEffort(state) * k;
+      if (v > 0 && r) sources.push({ label: `Rented ${rivalModel(state, r).name} (${taskLower(t)})`, value: v });
+    }
+    if (c > 1 && (sources.length > before || (aiField && aiEffort(state, aiField) > 0))) usedCrunch = true;
+  }
+  ai += aiEffort(state, f) * POINTS_PER_EFFORT;
+  if (ai > 0) sources.push({ label: `${model?.name ?? "Your AI"} (your AI)`, value: ai });
+  if (f === "science") {
+    const labs = state.buildings.filter((b) => FRONTIER_LABS.includes(b.type) && b.daysLeft === 0).length;
+    if (labs) sources.push({ label: `${labs} frontier ${labs === 1 ? "lab" : "labs"}`, value: labScience(state) * POINTS_PER_EFFORT });
+  }
+  const mults: OutputPart[] = activeAlgorithms(state)
+    .filter((id) => speedsField(id) === f && (ALGORITHM_BY_ID[id]?.researchMult ?? 1) !== 1)
+    .map((id) => ({ label: ALGORITHM_BY_ID[id].name, value: ALGORITHM_BY_ID[id].researchMult! }));
+  const extras: OutputPart[] = [];
+  const community = communityPoints(state);
+  if (community > 0 && f === "commons") extras.push({ label: "People using your open models", value: community });
+  if (community > 0 && f === "ml" && state.algorithms.includes("cm_research")) extras.push({ label: "Community research (open models)", value: community * 0.5 });
+  const total = sources.reduce((n, p) => n + p.value, 0) * mults.reduce((m, p) => m * p.value, 1) + extras.reduce((n, p) => n + p.value, 0);
+  return { sources, mults, extras, total, note: usedCrunch ? "Includes ×1.3 from Crunch culture." : undefined };
 }
 
 const taskLower = (t: TaskId) => { const n = TASK_BY_ID[t].name; return /^[A-Z][A-Z]/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1); };
@@ -2857,13 +2920,9 @@ export function outputBreakdown(state: GameState, key: Field | "compute" | "slot
   if (key === "slots") {
     return { parts: facilities(state).filter((f) => f.ready && f.racks > 0).map((f) => ({ label: `${f.name}: ${f.racks} ${f.racks === 1 ? "rack" : "racks"}`, value: f.racks * RACK_SLOTS })), note: `Each server rack holds ${RACK_SLOTS} GPUs.` };
   }
-  const mult = activeAlgorithms(state).reduce((m, id) => m * (speedsField(id) === key ? ALGORITHM_BY_ID[id]?.researchMult ?? 1 : 1), 1);
-  const scale = POINTS_PER_EFFORT * mult;
-  const parts = Object.entries(FIELD_SOURCES[key]).flatMap(([t, w]) => people(t as TaskId, scale * (w ?? 0)));
-  const ai = aiEffort(state, key);
-  if (ai > 0 && model) parts.push({ label: `${model.name} (your AI)`, value: ai * scale });
-  if (key === "commons" && communityPoints(state) > 0) parts.push({ label: "People using your open models", value: communityPoints(state) });
-  return { parts, note: mult > 1.001 ? `Includes ×${mult.toFixed(2)} from upgrades.` : undefined };
+  const fb = fieldBreakdown(state, key);
+  const mult = fb.mults.reduce((m, p) => m * p.value, 1);
+  return { parts: [...fb.sources.map((p) => ({ ...p, value: p.value * mult })), ...fb.extras], note: mult > 1.001 ? `Includes ×${mult.toFixed(2)} from upgrades.` : fb.note };
 }
 
 /** What an upgrade needs first: its parent in its tree, plus any it names from other trees. */

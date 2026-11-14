@@ -1108,6 +1108,14 @@ html[data-skin="contrast"] {
 .tree-lane:last-child { border-bottom: 1px solid var(--edge); }
 .tree-lane .tree { flex: none; }
 
+/* Skills: hover a skill's points a day to see what adds up to it */
+.field-rate { cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; outline: none; }
+.field-rate:focus-visible { outline: 1px solid var(--brass-dim); }
+.field-tip { position: fixed; z-index: 50; width: 290px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--brass-dim); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); color: var(--text); pointer-events: none; }
+.field-tip-head { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.field-tip .output-parts { margin: 0; }
+.field-tip-total { border-top: 1px solid var(--edge); padding-top: 3px; font-weight: 600; }
+
 /* Money window: hover a model's earnings to see users × days of use × price */
 .money-earned { position: relative; cursor: help; outline: none; }
 .money-tip { display: none; position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 2; width: max-content; max-width: min(26rem, 80vw); padding: 6px 10px; background: var(--panel); border: 1px solid var(--brass-dim); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); font-size: 13px; color: var(--text); white-space: normal; pointer-events: none; }

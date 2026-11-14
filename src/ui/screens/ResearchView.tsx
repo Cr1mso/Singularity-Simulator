@@ -11,7 +11,8 @@ import {
   describeAlgorithm,
   fieldOpen,
   gateText,
-  pointsPerDay,
+  fieldBreakdown,
+  pointsPerDayShown,
   prerequisites,
   unlockAlgorithm,
   unlockCost,
@@ -76,12 +77,60 @@ function layoutBranch(branch: Branch): { nodes: Placed[]; width: number; height:
   return { nodes, width: (depthMax + 1) * (NODE_W + GAP_X) - GAP_X, height: at - GAP_Y };
 }
 
+const fmtPts = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
+
+/** Hovering a skill's points a day: everything that adds up to it. */
+function FieldRateTip({ game, field, x, y }: { game: GameState; field: Field; x: number; y: number }) {
+  const b = fieldBreakdown(game, field);
+  const left = Math.min(x, window.innerWidth - 300);
+  const top = Math.max(8, Math.min(y, window.innerHeight - 40 - 22 * (b.sources.length + b.mults.length + b.extras.length + 3)));
+  return (
+    <div className="field-tip" role="tooltip" style={{ left, top }}>
+      <div className="field-tip-head">{FIELD_NAMES[field]}: where the points come from</div>
+      <ul className="output-parts">
+        {b.sources.length ? (
+          b.sources.map((p, i) => (
+            <li key={`s${i}`}>
+              <span>{p.label}</span>
+              <span className="mono">+{fmtPts(p.value)}</span>
+            </li>
+          ))
+        ) : (
+          <li className="muted">Nobody is working on anything that earns these points.</li>
+        )}
+        {b.mults.map((p, i) => (
+          <li key={`m${i}`}>
+            <span>{p.label} (upgrade)</span>
+            <span className="mono">×{p.value.toFixed(2).replace(/\.?0+$/, "")}</span>
+          </li>
+        ))}
+        {b.extras.map((p, i) => (
+          <li key={`e${i}`}>
+            <span>{p.label}</span>
+            <span className="mono">+{fmtPts(p.value)}</span>
+          </li>
+        ))}
+        <li className="field-tip-total">
+          <span>Total</span>
+          <span className="mono">{fmtPts(b.total)} pts/day</span>
+        </li>
+        {b.note && <li className="muted small">{b.note}</li>}
+      </ul>
+    </div>
+  );
+}
+
 export function ResearchView({ game, update }: Props) {
   const [pick, setField] = useState<Field>("ml");
   const field: Field = fieldOpen(game, pick) ? pick : "ml";
   const shown = FIELDS.filter((f) => fieldOpen(game, f.id));
   const [picked, setPicked] = useState<string | null>(null);
-  const perDay = pointsPerDay(game);
+  const perDay = pointsPerDayShown(game);
+  const [tip, setTip] = useState<{ field: Field; x: number; y: number } | null>(null);
+  const showTip = (f: Field, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setTip({ field: f, x: r.right + 8, y: r.top });
+  };
   const branches = branchesOf(field);
   const lanes = [...new Set(branches.map((b) => b.row))].sort((x, y) => x - y).map((row) => branches.filter((b) => b.row === row));
   const active = activeAlgorithms(game);
@@ -160,10 +209,22 @@ export function ResearchView({ game, update }: Props) {
               {isDoctrine(f.id) && game.strat.charter?.ally === f.id && <span className="charter-dot" title="Your ally doctrine"> ☆</span>}
             </span>
             <span className="mono field-points">{Math.floor(game.points[f.id]).toLocaleString("en-US")} pts</span>
-            <span className="small muted">+{perDay[f.id] < 10 ? perDay[f.id].toFixed(2) : Math.round(perDay[f.id]).toLocaleString("en-US")} a day</span>
+            <span
+              className="small muted field-rate"
+              tabIndex={0}
+              aria-label={`What adds up to ${f.name}'s points a day`}
+              onMouseEnter={(ev) => showTip(f.id, ev.currentTarget)}
+              onMouseLeave={() => setTip(null)}
+              onFocus={(ev) => showTip(f.id, ev.currentTarget)}
+              onBlur={() => setTip(null)}
+            >
+              +{fmtPts(perDay[f.id])} a day
+            </span>
           </button>
         ))}
       </aside>
+
+      {tip && <FieldRateTip game={game} field={tip.field} x={tip.x} y={tip.y} />}
 
       <section className="research-main">
         <header className="research-head">
