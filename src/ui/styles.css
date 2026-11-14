@@ -507,6 +507,11 @@ kbd {
 /* The world map, drawn like a paper road map */
 .paper-map { background: #cbdde3; }
 .paper-map .map { cursor: grab; }
+/* two layers: the land below (composited, slid as a picture while you pan) and the campuses above */
+.paper-map .pm-base { position: absolute; will-change: transform; }
+.paper-map .pm-top { position: absolute; will-change: transform; pointer-events: none; }
+.paper-map .pm-top .land-site, .paper-map .pm-top .pm-dot, .paper-map .pm-top .pm-pill { pointer-events: auto; }
+.paper-map { cursor: grab; overflow: hidden; }
 .pm-sea { fill: #cbdde3; }
 .pm-coast { fill: none; stroke: #a9c6cf; stroke-width: 1.6; pointer-events: none; }
 .pm-land { fill: #e8dcc0; stroke: #b3c9cf; stroke-width: 1; }
@@ -525,7 +530,8 @@ kbd {
 .pm-dot { cursor: zoom-in; }
 .pm-dot rect { fill: var(--tag); stroke: #fff; stroke-width: 1.5; }
 .pm-pill { transform: scale(var(--ik, 1)); outline: none; }
-.pm-pill rect { fill: #fff; filter: drop-shadow(0 1px 2px rgba(60, 45, 25, 0.18)); }
+.pm-pill rect { fill: #fff; }
+.pm-pill rect.pm-pill-shadow { fill: rgba(60, 45, 25, 0.16); } /* no filter: filters repaint slowly on every frame */
 .pm-pill-dot { fill: var(--tag); }
 .pm-pill-name { font: 600 13px var(--f-body, var(--f-display)); fill: #2a2118; }
 .pm-pill-sub { font: 400 12px var(--f-body, var(--f-display)); fill: #7a6e5c; }
@@ -536,6 +542,11 @@ kbd {
 .pm-away { position: absolute; top: 16px; z-index: 2; right: var(--gutter-r, 16px); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .has-panel .pm-away { right: calc(min(420px, 92vw) + 16px); }
 .has-panel .pm-hint { display: none; }
+/* + and − at the bottom right of the map */
+.pm-zoom-btns { position: absolute; right: var(--gutter-r, 16px); bottom: 40px; z-index: 2; display: flex; flex-direction: column; gap: 6px; }
+.has-panel .pm-zoom-btns { right: calc(min(420px, 92vw) + 16px); }
+.pm-zoom-btns button { width: 36px; height: 36px; border: none; border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgba(60, 45, 25, 0.25); font: 600 20px/1 var(--f-body, var(--f-display)); color: #2a2118; cursor: pointer; }
+.pm-zoom-btns button:hover { background: #f6efe0; }
 .pm-state.is-clickable { cursor: pointer; }
 .map-side { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: min(420px, 92vw); overflow-y: auto; padding: 16px; background: var(--ink); border-left: 1px solid var(--edge); box-shadow: -6px 0 18px rgba(60, 45, 25, 0.12); }
 .map-side-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
