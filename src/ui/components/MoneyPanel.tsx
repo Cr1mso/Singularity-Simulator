@@ -174,7 +174,7 @@ export function MoneyPanel({ game, update, goTo, onOpenModels, onClose }: Props)
           <span>Net per month</span>
           <span className={`mono ${net < 0 ? "bad" : "good"}`}>{net < 0 ? "−" : "+"}{money(Math.abs(net))}</span>
         </div>
-        <p className="muted small">Models earn every day. Salaries, upkeep and overhead are paid on the 1st of each month. Training runs are paid for when they start.</p>
+        <p className="muted small">Models earn every day, and every cost is paid a little each day too: salaries, upkeep, overhead, research compute, rentals and campaign budgets come out at a thirtieth of the monthly amount daily. Training runs are paid for when they start.</p>
         <button id="money-close" className="primary-btn" autoFocus onClick={onClose}>Close</button>
       </section>
     </div>

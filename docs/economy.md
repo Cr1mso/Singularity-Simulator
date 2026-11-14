@@ -172,7 +172,8 @@ It's 2024 and the best released model is at 52, so 350 million people use AI. Yo
 ### What else earns money
 
 - **Fundraising events** (Marketing): sell 3% of the company at its valuation. Valuation is the bigger of `$2.5M × (intelligence/6)^1.6` for your best released model and 12 years of today's revenue, at least $2M, times approval `(0.5 + approval/100)` and Finance upgrades. Chance it works: 4 × (25% + 1 point per fundraising effort + (approval − 50)/250), between 20% and 95%.
-- Interest on cash, once Finance upgrades with a yield are learned (paid monthly).
+- Interest on cash, once Finance upgrades with a yield are learned (paid a little every day, the yearly rate ÷ 365).
+- Every running cost (salaries, upkeep, overhead, research compute, rentals, campaign budgets) is paid a day at a time: a thirtieth of the monthly amount daily (`dailyCosts`), not in a lump on the 1st.
 - An AGI's science work (patents).
 - **Funding rounds** (Investors in Operations): just two for now. Someone has to be on fundraising to sign.
   - **Seed round** sells 15%. It needs a released model with intelligence 6, or, while nothing out there is that smart, one smarter than every public model. It pays about $600K.

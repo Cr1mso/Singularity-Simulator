@@ -2518,6 +2518,12 @@ export function monthlyCosts(state: GameState): CostBreakdown {
   return { overhead: state.overhead, salaries, elites, upkeep, buildings, farms, research, rental, marketing, discount, total: gross - discount + marketing };
 }
 
+/** What you pay every day: a thirtieth of every monthly cost except campaign budgets, which campaigns pay themselves. */
+export function dailyCosts(state: GameState): number {
+  const c = monthlyCosts(state);
+  return (c.total - c.marketing) / 30;
+}
+
 /** Profit per month at today's rate: what your models earn (after serving power) minus every monthly cost. */
 export function monthlyNet(state: GameState): number {
   return state.revenueToday * 30 - monthlyCosts(state).total;
@@ -6211,9 +6217,9 @@ export function tick(today: GameState): GameState {
   }
 
   // rival models you rent: the money goes to them
-  if (state.rental && date.endsWith("-01")) {
+  if (state.rental) {
     const id = state.rental.rivalId;
-    next.paidTo = { ...next.paidTo, [id]: (next.paidTo[id] ?? 0) + rentalCostPerDay(state) * 30 };
+    next.paidTo = { ...next.paidTo, [id]: (next.paidTo[id] ?? 0) + rentalCostPerDay(state) };
     if (whyNotRent(state, id)) {
       next.rental = null;
       next.news = addNews(next, `${RIVAL_BY_ID[id]?.name ?? "The lab"} stopped renting out its model.`);
@@ -6322,11 +6328,11 @@ export function tick(today: GameState): GameState {
   govDay(state, next, date);
   if (next.gameOver) return next;
 
-  // cash in the bank earns interest, once you've learned Finance
-  if (date.endsWith("-01") && next.cash > 0) next.cash += (next.cash * algoSum(state, "cashYield")) / 12;
+  // cash in the bank earns interest, once you've learned Finance: a little every day
+  if (next.cash > 0) next.cash += (next.cash * algoSum(state, "cashYield")) / 365;
 
-  // monthly bills on the 1st
-  if (date.endsWith("-01")) next.cash = next.cash - monthlyCosts(next).total;
+  // bills are paid a day at a time: a thirtieth of the monthly costs every day (campaign budgets are already paid daily above)
+  next.cash -= dailyCosts(next);
 
   // below zero, the bankruptcy clock runs; getting back above zero resets it
   if (next.cash < 0) {
