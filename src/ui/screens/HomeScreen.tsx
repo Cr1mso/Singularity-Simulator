@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { OfficeScene } from "../components/OfficeScene";
 import { SettingsModal } from "../components/SettingsModal";
-import { GearIcon } from "../components/Icons";
+import { GearIcon, PersonIcon } from "../components/Icons";
+import { ProfileModal } from "../components/ProfileModal";
 import { useSettings } from "../settings";
 import { longDate } from "../format";
 import type { GameState } from "../../engine/game";
@@ -17,6 +18,7 @@ interface Props {
 
 export function HomeScreen({ saved, watching, onContinue, onSingleplayer, onShowLoading, onBrowseQuotes }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const settings = useSettings();
 
   return (
@@ -43,18 +45,24 @@ export function HomeScreen({ saved, watching, onContinue, onSingleplayer, onShow
             Multiplayer
             <span id="mp-soon" className="tag">Coming soon</span>
           </button>
-          <button
-            id="menu-settings"
-            className="gear-btn"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Settings"
-            title="Settings"
-          >
-            <GearIcon />
-          </button>
+          <div className="menu-icons">
+            <button
+              id="menu-settings"
+              className="gear-btn"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Settings"
+              title="Settings"
+            >
+              <GearIcon />
+            </button>
+            <button id="menu-profile" className="gear-btn profile-btn" onClick={() => setProfileOpen(true)} aria-label="Profile" title="Profile">
+              <PersonIcon />
+            </button>
+          </div>
         </nav>
       </div>
       <footer className="home-foot mono">Version 0.1 · prototype</footer>
+      {profileOpen && <ProfileModal onClose={() => setProfileOpen(false)} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onShowLoading={onShowLoading} onBrowseQuotes={onBrowseQuotes} />}
     </main>
   );

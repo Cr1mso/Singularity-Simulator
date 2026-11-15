@@ -270,6 +270,16 @@ export function whyNotIncorporate(state: GameState, name: string): string | null
   return null;
 }
 
+/** Change your own name (from your profile). Before you found a company, its stand-in name changes with it. */
+export function renameFounder(state: GameState, name: string): GameState {
+  const founderName = name.trim().slice(0, 40);
+  if (!founderName || founderName === state.founderName) return state;
+  const first = (n: string) => n.split(/\s+/)[0] || "You";
+  const companyName = state.incorporated ? state.companyName : state.companyName.split(first(state.founderName)).join(first(founderName));
+  const owners = state.owners.map((o) => (o.kind === "founder" ? { ...o, name: founderName } : o));
+  return { ...state, founderName, companyName, owners };
+}
+
 /** Found the company. Until now it was just you and whoever believed in you. */
 export function incorporate(state: GameState, name: string): GameState {
   if (whyNotIncorporate(state, name)) return state;

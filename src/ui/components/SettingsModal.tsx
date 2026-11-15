@@ -36,7 +36,7 @@ function Row({ label, hint, children, htmlFor }: { label: string; hint?: string;
   );
 }
 
-function Toggle({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <button id={id} role="switch" aria-checked={checked} className={`toggle ${checked ? "on" : ""}`} onClick={() => onChange(!checked)}>
       <span className="toggle-knob" />

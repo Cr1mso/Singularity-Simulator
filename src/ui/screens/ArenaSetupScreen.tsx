@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { getProfile } from "../profile";
 import { ARENA_START } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { BRAIN_LEVELS, type BrainLevel } from "../../content/brains";
@@ -21,7 +22,7 @@ const LEVEL_TEXT: Record<BrainLevel, string> = {
 /** Set up an equal-start game: you against AI labs, or just the AI labs while you watch. */
 export function ArenaSetupScreen({ saved, onBack, onResume, onStart }: Props) {
   const [mode, setMode] = useState<"play" | "watch">("play");
-  const [founder, setFounder] = useState("");
+  const [founder, setFounder] = useState(() => getProfile().name);
   const [company, setCompany] = useState(ARENA_START.companyNameSuggestion);
   const [bots, setBots] = useState<BrainLevel[]>(["medium", "medium", "hard"]);
   const [touched, setTouched] = useState(false);

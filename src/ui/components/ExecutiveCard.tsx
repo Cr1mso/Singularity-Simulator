@@ -4,6 +4,7 @@ import { TASKS, type TaskId } from "../../content/tasks";
 import { eliteName, eliteSalary, pctText, signingBonus, setEliteTask, setPosition, whyNotEliteTask, whyNotPosition, type GameState } from "../../engine/game";
 import { money } from "../format";
 import { Avatar } from "./Avatar";
+import { useProfile } from "../profile";
 
 /** A five-pointed star chart of an executive's stats, 0 to 10 on each spoke. */
 export function StatStar({ stats, size = 220 }: { stats: Record<Stat, number>; size?: number }) {
@@ -51,7 +52,10 @@ function bestAt(id: string): { task: TaskId; name: string; skill: number }[] {
 /** An executive's card: who they are, their stats, and what they work on. Pass `update` for one of yours. */
 export function ExecutiveCard({ id, game, update, onClose }: { id: string; game: GameState; update?: (fn: (g: GameState) => GameState) => void; onClose: () => void }) {
   const el = ELITE_BY_ID[id];
+  const profile = useProfile();
   if (!el) return null;
+  // you, the player (in Vanilla, only in your own lab: every AI lab's founder is "you" too)
+  const isPlayer = id === "you" && (!game.arena || game.arena.self === "you");
   const mine = game.elites.includes(id);
   const pos = POSITION_BY_ID[game.positions[id] ?? ""];
   const skills = bestAt(id);
@@ -60,7 +64,7 @@ export function ExecutiveCard({ id, game, update, onClose }: { id: string; game:
       <section className="modal exec-card" role="dialog" aria-modal="true" aria-labelledby="exec-title">
         <header className="modal-head">
           <div className="card-head">
-            <Avatar id={id} size={72} />
+            <Avatar id={id} size={72} look={isPlayer ? profile.look : undefined} />
             <div>
               <p className="eyebrow">{el.title} · {el.origin}</p>
               <h2 id="exec-title">{eliteName(game, id)}</h2>

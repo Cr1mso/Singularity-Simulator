@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { getProfile } from "../profile";
 import type { StartCondition } from "../../content/starts";
 import type { GameState } from "../../engine/game";
 import { DIFFICULTIES, type DifficultyId } from "../../content/difficulty";
@@ -11,7 +12,7 @@ interface Props {
 }
 
 export function SetupScreen({ start, replacing, onBack, onConfirm }: Props) {
-  const [founder, setFounder] = useState("");
+  const [founder, setFounder] = useState(() => getProfile().name);
   const [company, setCompany] = useState(start.companyNameSuggestion);
   const founderOk = founder.trim().length > 0;
   const noCompany = !!start.placeholderCompany; // you found one later, when investors want in

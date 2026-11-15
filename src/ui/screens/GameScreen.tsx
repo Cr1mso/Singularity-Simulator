@@ -13,13 +13,16 @@ import { playSfx } from "../audio";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { dismissPopup, logMoves, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { dismissPopup, logMoves, renameFounder, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
 import { GlobeMap } from "../components/GlobeMap";
 
 /** The world map, kept mounted on other tabs: hidden, it skips re-rendering on each game tick. */
 const KeptMap = memo(GlobeMap, (prev, next) => !!prev.hidden && !!next.hidden);
 import { mapSites } from "../mapSites";
 import { SettingsModal } from "../components/SettingsModal";
+import { ProfileModal } from "../components/ProfileModal";
+import { Avatar } from "../components/Avatar";
+import { useProfile } from "../profile";
 import { MoneyPanel } from "../components/MoneyPanel";
 import { DebugMenu } from "../components/DebugMenu";
 import { TwiddlePhone } from "../components/Twiddle";
@@ -75,6 +78,8 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const [briefingOpen, setBriefingOpen] = useState(!resumed && (!world || !!human));
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profile = useProfile();
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
@@ -83,7 +88,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const [toast, setToast] = useState<string | null>(null);
   const popup = world && !human ? null : (me.popups[0] ?? null);
   const over = world ? (world.over ? { ...world.over, won: !!human && world.over.winner === human.id } : human?.state.gameOver && !keepWatching ? human.state.gameOver : null) : solo.gameOver;
-  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || debugOpen || !!popup || !!over;
+  const blocked = briefingOpen || menuOpen || settingsOpen || profileOpen || moneyOpen || modelsOpen || debugOpen || !!popup || !!over;
   const running = !paused && !blocked;
 
   // Autosave (unless turned off in Settings): after every action you take, at the start of each game
@@ -190,7 +195,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         setDebugOpen((d) => !d);
         return;
       }
-      if (settingsOpen || briefingOpen) return;
+      if (settingsOpen || profileOpen || briefingOpen) return;
       if (e.key === "Escape") {
         if (debugOpen) setDebugOpen(false);
         else if (modelsOpen) setModelsOpen(false); // it can sit in front of the Money window
@@ -206,7 +211,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       else if (e.key === "+" || e.key === "=") setSpeed((s) => Math.min(5, s + 1));
       else if (e.key === "-") setSpeed((s) => Math.max(1, s - 1));
     },
-    [blocked, briefingOpen, settingsOpen, moneyOpen, modelsOpen, debugOpen],
+    [blocked, briefingOpen, settingsOpen, profileOpen, moneyOpen, modelsOpen, debugOpen],
   );
 
   useEffect(() => {
@@ -334,6 +339,11 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       </div>
 
       <header className="topbar">
+        {!watching && (
+          <button id="tb-profile" className="tb-avatar" onClick={() => setProfileOpen(true)} aria-label="Profile" title="Profile">
+            <Avatar id="you" look={profile.look} size={40} />
+          </button>
+        )}
         <div className="tb-company">
           <span className="tb-co">{game.companyName}</span>
           <span className="tb-founder">{game.founderName}</span>
@@ -504,7 +514,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         </div>
       )}
 
-      {menuOpen && !settingsOpen && (
+      {menuOpen && !settingsOpen && !profileOpen && (
         <div className="modal-scrim">
           <section className="modal pause-menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
             <h2 id="menu-title">Game menu</h2>
@@ -514,6 +524,11 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             <button id="menu-settings-ingame" className="secondary-btn" onClick={() => setSettingsOpen(true)}>
               Settings
             </button>
+            {human || !world ? (
+              <button id="menu-profile-ingame" className="secondary-btn" onClick={() => setProfileOpen(true)}>
+                Profile
+              </button>
+            ) : null}
             {confirmRestart ? (
               <div className="confirm-box">
                 <p className="small">Start this run over from the beginning{world && !human ? "" : `, as ${me.founderName} at ${me.companyName}`}? Your current progress will be lost.</p>
@@ -542,6 +557,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         </div>
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {profileOpen && <ProfileModal onClose={() => setProfileOpen(false)} onRename={human || !world ? (name) => setMe((g) => renameFounder(g, name)) : undefined} />}
       {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current, latestWorld.current)} onClose={() => setDebugOpen(false)} />}
       {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => (kind === "hq" ? openCampus(0) : setView({ kind }))} onOpenModels={() => setModelsOpen(true)} onClose={() => setMoneyOpen(false)} />}
       {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
