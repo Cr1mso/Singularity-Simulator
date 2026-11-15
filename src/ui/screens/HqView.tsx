@@ -558,19 +558,8 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
           {moveWhy && <span className="why small">{moveWhy}</span>}
         </div>
       )}
-      {atHq ? (
-        <>
-          {TALENT_ON && (
-            <>
-              <dl className="rate-list">
-                <div><dt>Desks in use</dt><dd>{game.elites.length} / {f.desks}</dd></div>
-              </dl>
-              <Executives game={game} update={update} />
-            </>
-          )}
-          {TALENT_ON && !next && <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>}
-        </>
-      ) : (
+      {atHq && TALENT_ON && <Executives game={game} update={update} />}
+      {atHq && roles.length === 0 ? null : (
         <>
           <dl className="rate-list">
             <div><dt>Desks in use</dt><dd>{use.desks} / {f.desks}</dd></div>
