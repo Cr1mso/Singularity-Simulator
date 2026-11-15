@@ -1316,5 +1316,6 @@ html[data-skin="contrast"] {
 .tier-line .hq-btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .hq-ops { display: flex; flex-direction: column; gap: 10px; }
 .hq-ops .sub-head { margin: 0; }
+.hq-ops-btns { justify-content: center; }
 .hq-ops .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .hq-ops .op-row { grid-template-columns: 1fr; gap: 10px; }

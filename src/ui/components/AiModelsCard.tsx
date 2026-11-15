@@ -29,10 +29,10 @@ export function AiModelsCard({ game, update, onOpenModels, embedded }: Props) {
       {open === "train" && win(<TrainWindow game={game} update={update} onClose={() => setOpen(null)} />)}
       {open === "deploy" && win(<DeployWindow game={game} update={update} onClose={() => setOpen(null)} />)}
       {open === "known" && win(<PublicModels game={game} update={update} onClose={() => setOpen(null)} />)}
-      {embedded ? <h4 className="sub-head">AI models</h4> : <h3>AI models</h3>}
+      {!embedded && <h3>AI models</h3>}
       {embedded ? (
         // in a building: just the two buttons (the bottom bar already shows your best model, the train window your data)
-        <div className="btn-row">
+        <div className="btn-row hq-ops-btns">
           <button id="hq-open-train" className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => setOpen("train")}>Train a model</button>
           <button id="hq-open-deploy" className="hq-btn" onClick={() => setOpen("deploy")}>Deploy a model</button>
         </div>
