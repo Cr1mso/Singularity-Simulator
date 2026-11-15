@@ -1301,3 +1301,10 @@ html[data-skin="contrast"] {
 .modal.hq-browser { width: min(34rem, 100%); }
 .hq-browser-art { display: block; width: 100%; height: auto; max-height: 60vh; background: #e9e2cf; border-radius: 4px; }
 .hq-browser-nav { justify-content: space-between; align-items: center; margin-top: 12px; }
+
+/* Crash screen: shown instead of a blank page when something throws */
+.crash { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px var(--gutter-r) 24px var(--gutter-l); background: var(--ink); color: var(--text); }
+.crash-box { width: min(44rem, 100%); background: var(--panel); border: 1px solid var(--brass-dim); border-top: 3px solid var(--bad); padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.crash-box h2 { font-size: 30px; text-transform: uppercase; }
+.crash-box p { margin: 0; }
+.crash-details { margin: 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 var(--f-mono); background: var(--panel-2); border: 1px solid var(--edge); padding: 10px; }
