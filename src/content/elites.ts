@@ -2,6 +2,10 @@
 // from 0 to 10, which set how good they are at each kind of work. All names are fictional.
 import type { TaskId } from "./tasks";
 
+/** Talent is switched off for now: no founder at work, no leads, no poaching, and nothing needs a talent
+ * (campaigns, fundraising, covert work and the rest run on employees alone). Flip it back on to restore it all. */
+export const TALENT_ON = false;
+
 export type Stat = "intelligence" | "loyalty" | "charisma" | "creativity" | "morality";
 
 export const STATS: { id: Stat; name: string; description: string }[] = [

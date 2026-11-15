@@ -14,11 +14,13 @@ export interface Look {
 
 export interface Profile {
   name: string;
+  company: string; // the company name new games start with (blank: each start's own suggestion)
   look: Look;
 }
 
 export const DEFAULT_PROFILE: Profile = {
   name: "",
+  company: "",
   look: { skin: 1, hairStyle: 0, hairColor: 2, shirt: 1, background: 0, glasses: false, beard: false },
 };
 
@@ -30,7 +32,7 @@ function load(): Profile {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULT_PROFILE;
     const saved = JSON.parse(raw) as Partial<Profile>;
-    return { name: typeof saved.name === "string" ? saved.name : "", look: { ...DEFAULT_PROFILE.look, ...saved.look } };
+    return { name: typeof saved.name === "string" ? saved.name : "", company: typeof saved.company === "string" ? saved.company : "", look: { ...DEFAULT_PROFILE.look, ...saved.look } };
   } catch {
     return DEFAULT_PROFILE;
   }

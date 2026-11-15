@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TALENT_ON } from "../../content/elites";
 import { Action } from "../components/OpAction";
 import { DOCTRINE_DEFS } from "../../content/doctrines";
 import { LAW_IDS, LAWS, BILL_RESISTANCE, LICENCE_STANDING, PROPOSE_STANDING, type LawId } from "../../content/laws";
@@ -166,7 +167,7 @@ export function LabsSection({ game, update }: Props) {
     <section className="side-card" id="labs">
       <h3>Other labs</h3>
       <p className="muted small">
-        Covert operations need a secret operator, and talent who can do covert work for anything past scouting. Caught, and the lab holds evidence on you; even a success
+        Covert operations need a secret operator{TALENT_ON ? ", and talent who can do covert work for anything past scouting" : ""}. Caught, and the lab holds evidence on you; even a success
         can be traced. Evidence you hold lasts a year: pass it to the government (×{tipPower(game).toFixed(1)} with your standing and skills), or with Kompromat, make them pay.
       </p>
       {targets.map((t) => {

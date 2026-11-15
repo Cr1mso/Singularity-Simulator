@@ -1,3 +1,4 @@
+import { TALENT_ON } from "../../content/elites";
 import {
   finishConstruction,
   finishTraining,
@@ -77,7 +78,7 @@ export function DebugMenu({ game, update, onReload, onClose }: Props) {
     {
       title: "People and reputation",
       actions: [
-        { id: "elite", label: "Hire random talent", run: giveElite },
+        ...(TALENT_ON ? [{ id: "elite", label: "Hire random talent", run: giveElite }] : []),
         { id: "rep", label: "Max approval, no scrutiny", run: maxReputation },
         { id: "si", label: "A superintelligence (2,000)", run: (g) => giveSuperintelligence(g, 2_000) },
         { id: "si-max", label: "A superintelligence (600,000)", run: (g) => giveSuperintelligence(g, 600_000) },

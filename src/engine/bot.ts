@@ -4,7 +4,7 @@
 // losers' are dropped. Easy, medium and hard are brains from early, middle and late in that training.
 import { ALGORITHMS } from "../content/algorithms";
 import { BUILDINGS, CAMPUS_SIZES, MAX_PLOTS, type BuildingType } from "../content/buildings";
-import { abilitiesOf } from "../content/elites";
+import { abilitiesOf, TALENT_ON } from "../content/elites";
 import type { TaskId } from "../content/tasks";
 import { ROLES } from "../content/roles";
 import {
@@ -473,7 +473,8 @@ function grow(s: GameState, b: Brain): GameState {
   let money = spare(g, b);
   if (money <= 0) return g;
   // compute
-  let gpuMoney = money * b.gpuShare;
+  // with no talent to do the work, a lab with hardly anyone hires people before it buys more compute
+  let gpuMoney = !TALENT_ON && g.staff.length < 6 ? 0 : money * b.gpuShare;
   const price = chipPrice(g);
   if (gpuMoney > price) {
     if (freeSlots(g) < 1) g = makeRoomForGpus(g, gpuMoney);

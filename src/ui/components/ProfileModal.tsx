@@ -34,12 +34,15 @@ interface Props {
 export function ProfileModal({ onClose, onRename }: Props) {
   const profile = useProfile();
   const [name, setName] = useState(profile.name);
+  const [company, setCompany] = useState(profile.company);
   const look = profile.look;
   const setLook = (patch: Partial<Look>) => updateProfile({ look: { ...look, ...patch } });
 
   const close = () => {
     const n = name.trim().slice(0, 40);
     if (n !== profile.name) updateProfile({ name: n });
+    const c = company.trim().slice(0, 40);
+    if (c !== profile.company) updateProfile({ company: c });
     if (n && onRename) onRename(n);
     onClose();
   };
@@ -79,6 +82,21 @@ export function ProfileModal({ onClose, onRename }: Props) {
                 autoComplete="off"
                 placeholder="e.g. Ada Okafor"
                 onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+            <div className="set-row profile-name-row">
+              <div className="set-label">
+                <label htmlFor="profile-company">Company name</label>
+                <span className="set-hint">New games start with it.</span>
+              </div>
+              <input
+                id="profile-company"
+                className="profile-input"
+                value={company}
+                maxLength={40}
+                autoComplete="off"
+                placeholder="e.g. Lantern Labs"
+                onChange={(e) => setCompany(e.target.value)}
               />
             </div>
             <div className="set-row">

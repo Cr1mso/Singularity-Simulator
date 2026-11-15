@@ -41,7 +41,7 @@ import {
   FRONTIER_LABS,
 } from "../content/buildings";
 import { GRADED_TASKS, ROLE_BY_ID, ROLES, roleFor, type Role } from "../content/roles";
-import { abilitiesOf, ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk } from "../content/elites";
+import { abilitiesOf, ELITE_BY_ID, ELITES, eliteEquity, skillAt, type Perk, TALENT_ON } from "../content/elites";
 import {
   GPU_DAYS_PER_TB,
   GPU_PRICE_2017,
@@ -488,7 +488,7 @@ export function whyNotCaseOp(state: GameState, op: CaseOp): string | null {
   const inv = state.investigation;
   if (!inv || !investigationActive(state)) return "Nobody is investigating you.";
   if (op === "witnesses" ? !inv.trial : !!inv.trial) return op === "witnesses" ? "There's no trial yet." : "It's in court now.";
-  if (!bestCovert(state)) return "Needs talent who can do covert work.";
+  if (!canCovert(state)) return TALENT_ON ? "Needs talent who can do covert work, or a secret operator." : "Needs a secret operator.";
   if (state.cash < CASE_OPS[op].cost) return "Not enough cash.";
   return readyText(state, `case:${op}`);
 }
@@ -496,7 +496,7 @@ export function whyNotCaseOp(state: GameState, op: CaseOp): string | null {
 function caseOpNow(state: GameState, op: CaseOp): GameState {
   if (whyNotCaseOp(state, op)) return state;
   const def = CASE_OPS[op];
-  const who = eliteName(state, bestCovert(state)!);
+  const who = covertName(state);
   const [roll, seed] = rand(state.seed);
   const ok = roll < covertChance(state, def.base);
   const inv = state.investigation!;
@@ -728,7 +728,7 @@ export function agentReconCost(state: GameState): number {
 export function whyNotReconAgent(state: GameState): string | null {
   if (!state.govCase) return "No agent is looking at you.";
   if (state.govCase.intel) return "You already know what you need to.";
-  if (!bestCovert(state)) return "Needs talent who can do covert work.";
+  if (!canCovert(state)) return TALENT_ON ? "Needs talent who can do covert work, or a secret operator." : "Needs a secret operator.";
   if (state.cash < agentReconCost(state)) return "Not enough cash.";
   return readyText(state, "agentRecon");
 }
@@ -737,7 +737,7 @@ export function whyNotReconAgent(state: GameState): string | null {
 function reconAgentNow(state: GameState): GameState {
   if (whyNotReconAgent(state)) return state;
   const [roll, seed] = rand(state.seed);
-  const who = eliteName(state, bestCovert(state)!);
+  const who = covertName(state);
   const base = { ...state, seed, cash: state.cash - agentReconCost(state), readyOn: { ...state.readyOn, agentRecon: addDays(state.date, 14) } };
   if (roll >= covertChance(state, 0.35)) return { ...base, ...harm(base, 10, `Special Agent ${state.govCase!.agent} caught ${who} digging into their life.`) };
   return { ...base, govCase: { ...state.govCase!, intel: true }, news: addNews(state, `${who} found out what Special Agent ${state.govCase!.agent} is like. It's in Operations.`) };
@@ -1047,7 +1047,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 56;
+export const SAVE_VERSION = 57;
 
 export type AiField = Field;
 
@@ -1474,7 +1474,7 @@ export function createGame(
     nextBuildingId: homes.nextBuildingId,
     staff,
     nextPersonId: staff.length + 1,
-    elites: [...start.elites],
+    elites: TALENT_ON ? [...start.elites] : [],
     positions,
     eliteTask,
     eliteLoans: {},
@@ -1706,6 +1706,16 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       const plan = { ...game.training.plan, algorithms: game.training.plan.algorithms ?? preAlgorithms(game) };
       game.training = { ...game.training, plan, features: game.training.features ?? [], kind: game.training.kind ?? "pre" };
     }
+    // version 57: talent is switched off (TALENT_ON): a game in progress lets its talent go, and campaigns run without a lead
+    if (!TALENT_ON && game.elites.length) {
+      game.elites = [];
+      game.eliteTask = {};
+      game.eliteLoans = {};
+      game.positions = {};
+      game.campaigns = (game.campaigns ?? []).map((c) => ({ ...c, lead: "" }));
+      if (game.scrape) game.scrape = { ...game.scrape, lead: "" };
+    }
+    if (!TALENT_ON) game.candidates = game.candidates.filter((c) => c.kind !== "elite");
     tick(game); // make sure it runs
     return game;
   } catch {
@@ -2643,7 +2653,7 @@ export function covertSpyArrives(state: GameState): GameState {
 
 /** Once Covert is in your charter, Jameson Pond turns up in your leads, and stays there until you hire him. */
 function covertSpyDay(next: GameState): void {
-  if (!goingCovert(next)) return;
+  if (!TALENT_ON || !goingCovert(next)) return;
   if (next.elites.includes(COVERT_SPY)) return; // in Vanilla every covert lab gets its own Pond
   if (next.candidates.some((c) => c.kind === "elite" && c.eliteId === COVERT_SPY)) return;
   next.candidates = [...next.candidates, { kind: "elite", id: next.nextPersonId++, eliteId: COVERT_SPY, expires: "9999-12-31", free: true }];
@@ -2675,6 +2685,7 @@ export function hireElite(start: GameState, eliteId: string, free = false): Game
 
 /** Executives who could still join you: available by now and not already yours or on your lead list. */
 export function elitePool(state: GameState): string[] {
+  if (!TALENT_ON) return [];
   return ELITES.filter((x) => x.availableFrom <= state.date && !state.elites.includes(x.id) && !(state.arena?.taken ?? []).includes(x.id) && !state.candidates.some((c) => c.kind === "elite" && c.eliteId === x.id)).map(
     (x) => x.id,
   );
@@ -2703,7 +2714,7 @@ export const IVAN_CHANCE = 0.04;
 
 /** The chance one poaching attempt lands Ivan, if he's there to poach. */
 export function ivanChance(state: GameState, rivalId: string): number {
-  if (rivalId !== IVAN_LAB || state.elites.includes("ivan") || state.candidates.some((c) => c.kind === "elite" && c.eliteId === "ivan")) return 0;
+  if (!TALENT_ON || rivalId !== IVAN_LAB || state.elites.includes("ivan") || state.candidates.some((c) => c.kind === "elite" && c.eliteId === "ivan")) return 0;
   return IVAN_CHANCE * (1 + effort(state).recruiting * 0.02 + algoSum(state, "poachBonus") * 5);
 }
 
@@ -3674,7 +3685,7 @@ export interface CampaignFactors {
 
 /** What a campaign would do with this lead, team and budget, and what that's made of. */
 export function campaignFactors(state: GameState, kind: CampaignKind, plan: { lead: string; staff: number; budget: number; target?: string }): CampaignFactors {
-  const talent = plan.lead ? 0.5 + taskSkill(state, plan.lead, "pr") / 10 : 0;
+  const talent = plan.lead ? 0.5 + taskSkill(state, plan.lead, "pr") / 10 : TALENT_ON ? 0 : 1; // with talent off, campaigns run as if led by an average talent
   const team = 1 + Math.min(2, Math.max(0, plan.staff) * 0.1);
   const skills = 1 + algoSum(state, "campaignPower") + (kind === "smear" ? algoSum(state, "smearPower") : 0);
   const reference = campaignReference(state, kind, plan.target);
@@ -3713,8 +3724,8 @@ export function whyNotCampaign(state: GameState, kind: CampaignKind, plan: Campa
   const why = whyNotMarketing(state, kind);
   if (why) return why;
   if (state.campaigns.some((c) => c.kind === kind)) return `Your ${CAMPAIGNS[kind].name.toLowerCase()} is already running.`;
-  if (!plan.lead) return campaignLeads(state).length ? "Pick someone to run it." : "Every talent who can do marketing is already running a campaign.";
-  if (!campaignLeads(state).includes(plan.lead)) return "They can't run this.";
+  if (TALENT_ON && !plan.lead) return campaignLeads(state).length ? "Pick someone to run it." : "Every talent who can do marketing is already running a campaign.";
+  if (plan.lead && !campaignLeads(state).includes(plan.lead)) return "They can't run this.";
   if (plan.staff > freeMarketingStaff(state)) return "Not that many PR agents free.";
   if (kind === "smear" && !smearTargets(state).some((t) => t.id === plan.target)) return "Pick a lab to smear.";
   if (!(plan.budget > 0)) return "Pick a budget.";
@@ -3822,7 +3833,7 @@ function campaignDay(state: GameState, next: GameState, date: string): void {
   for (const c of [...next.campaigns]) {
     const name = CAMPAIGNS[c.kind].name.toLowerCase();
     const stop = (why: string) => Object.assign(next, stopCampaign(next, c.kind, why));
-    if (!next.elites.includes(c.lead)) {
+    if (c.lead && !next.elites.includes(c.lead)) {
       stop(`Your ${name} stopped: nobody is running it any more.`);
       continue;
     }
@@ -5025,7 +5036,7 @@ export function whyNotAcceptOffer(state: GameState): string | null {
   const offer = currentOffer(state);
   if ("blocked" in offer) return offer.blocked;
   if (!state.incorporated) return "Found your company first. Investors need something to invest in.";
-  if (effort(state).fundraising <= 0) return "Put someone on fundraising to pitch and sign.";
+  if (TALENT_ON && effort(state).fundraising <= 0) return "Put someone on fundraising to pitch and sign.";
   return null;
 }
 
@@ -5469,7 +5480,7 @@ export function whyNotSabotage(state: GameState, rivalId: string, op: SabotageOp
   if (!rival || !visibleRivals(state).includes(rival)) return "That lab doesn't exist yet.";
   if (SABOTAGE_OPS[op].leadOnly && rivalId !== state.race.lead) return `Only worth it against the lab closest to AGI: ${leadRival(state).name}.`;
   if (op === "weights" && rivalModel(state, rival).score <= 0) return "They haven't released a model.";
-  if (!canCovert(state)) return "Needs talent who can do covert work, or a secret operator.";
+  if (!canCovert(state)) return TALENT_ON ? "Needs talent who can do covert work, or a secret operator." : "Needs a secret operator.";
   if (state.cash < sabotageCost(state, op)) return "Not enough cash.";
   return readyText(state, `sab:${rivalId}:${op}`);
 }
@@ -6062,7 +6073,7 @@ export function tick(today: GameState): GameState {
       next.raising = null;
       next.news = addNews(next, `${round.name} closed: ${fmtMoney(rz.amount)} at a ${fmtMoney(rz.valuation)} valuation.`);
       // word gets around: an early marketing lead turns up after the seed round
-      if (rz.round === 0 && !next.elites.includes(EARLY_MARKETER) && !next.candidates.some((c) => c.kind === "elite" && c.eliteId === EARLY_MARKETER)) {
+      if (TALENT_ON && rz.round === 0 && !next.elites.includes(EARLY_MARKETER) && !next.candidates.some((c) => c.kind === "elite" && c.eliteId === EARLY_MARKETER)) {
         next.candidates = [...next.candidates, { kind: "elite", id: next.nextPersonId++, eliteId: EARLY_MARKETER, expires: addDays(date, 90), free: true }];
         next.popups = [...next.popups, { kind: "event", title: "Someone wants in", text: `${ELITE_BY_ID[EARLY_MARKETER].name} heard about your seed round and wants to run your marketing. He can also fundraise, handle security and do covert work. He asks for ${pctText(eliteEquity(EARLY_MARKETER))} of the company and only ${fmtMoney(ELITE_BY_ID[EARLY_MARKETER].salary)} a month. He's in your leads for the next 90 days.` }];
       }
@@ -6404,7 +6415,7 @@ export function rewardText(r: Reward): string {
   if (r.gpus) parts.push(`${r.gpus} GPUs`);
   if (r.data) parts.push(`${r.data} TB of data`);
   if (r.calm) parts.push(`+${r.calm} approval`);
-  if (r.elite) parts.push("a talent hire, no signing bonus");
+  if (r.elite && TALENT_ON) parts.push("a talent hire, no signing bonus");
   return parts.join(", ");
 }
 
@@ -6414,7 +6425,7 @@ const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: bo
   { id: "train", text: "Train your first model", hint: "Set up a training run from AI models in Operations.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
   { id: "release", text: "Release a model", hint: "Release it from AI models in Operations. Investors only look at released models.", reward: { calm: 3 }, done: (s) => s.models.some((m) => m.released) },
   FUNDING_ROUNDS_ON
-    ? { id: "seed", text: "Raise a seed round", hint: "Sign a term sheet under Investors in Operations. You need someone on fundraising.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 }
+    ? { id: "seed", text: "Raise a seed round", hint: TALENT_ON ? "Sign a term sheet under Investors in Operations. You need someone on fundraising." : "Sign a term sheet under Investors in Operations.", reward: { gpus: 16, elite: true }, done: (s) => s.fundingStage >= 1 }
     : { id: "seed", text: "Raise money from investors", hint: "Learn Fundraising events in Marketing and host one.", reward: { gpus: 16, elite: true }, done: (s) => s.raised.length > 0 },
   { id: "team10", text: "Grow your team to 10 people", hint: "Recruiting finds people; hire them in Campus. You may need more desks.", reward: { cash: 100_000 }, done: (s) => totalStaff(s) >= 10 },
   { id: "building", text: "Put up a new building", hint: "Buy land and build on your campus.", reward: { cash: 150_000 }, done: (s) => s.buildings.some((b) => !isHq(b.type) && b.daysLeft === 0) },
@@ -6443,7 +6454,7 @@ export function objectives(state: GameState): (Objective & { complete: boolean }
 
 /** The objectives this run has. A start from nothing gets a few extra first steps. */
 function objectivesFor(state: Pick<GameState, "bootstrap">) {
-  return OBJECTIVES.filter((o) => (!o.bootstrap || state.bootstrap) && ((INVESTORS_ON && IPO_ON) || o.id !== "ipo") && (!FUNDING_ROUNDS_ON || o.id !== "seriesB" || ROUNDS.length > 2));
+  return OBJECTIVES.filter((o) => (!o.bootstrap || state.bootstrap) && (TALENT_ON || o.id !== "elite") && ((INVESTORS_ON && IPO_ON) || o.id !== "ipo") && (!FUNDING_ROUNDS_ON || o.id !== "seriesB" || ROUNDS.length > 2));
 }
 
 /** From nothing, the objectives after the first money from investors wait until you've raised it. */

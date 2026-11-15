@@ -107,7 +107,7 @@ import {
 } from "../../engine/game";
 import { longDate, money } from "../format";
 import { autoScrapeFactors, DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
-import { ELITE_BY_ID } from "../../content/elites";
+import { ELITE_BY_ID, TALENT_ON } from "../../content/elites";
 
 interface Props {
   game: GameState;
@@ -215,8 +215,8 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       <section className="side-card" id="spies">
         <h3>Spies</h3>
         <p className="muted small">
-          Send spies after one thing at a time: a lab's plans, its research lab, its data centers or its talent. Each lab guards itself better as it grows. With Dirty tricks
-          from Covert, talent can sabotage them. An agent undercover may smuggle out research every month, until they're caught.
+          Send spies after one thing at a time: a lab's plans, its research lab, its data centers{TALENT_ON ? " or its talent" : ""}. Each lab guards itself better as it grows. With Dirty tricks
+          from Covert, {TALENT_ON ? "talent" : "your secret operators"} can sabotage them. An agent undercover may smuggle out research every month, until they're caught.
         </p>
         <p className="muted small">
           Rival labs come after you too, once you have a model out: your security stops {pctText(securityDefense(game))} of their sabotage, and catches each of their spies
@@ -374,7 +374,7 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
             ) : null,
           )}
         </div>
-        <h4 className="sub-head">Only talent can do this</h4>
+        <h4 className="sub-head">{TALENT_ON ? "Only talent can do this" : "Needs a secret operator"}</h4>
         <div className="op-row">{op("witnesses")}</div>
       </section>
     );
@@ -391,7 +391,7 @@ function UniversityCase({ game, update }: Pick<Props, "game" | "update">) {
         attention your company gets (scrutiny, and approval far from average), the faster they go.
       </p>
       <Meter value={inv.progress} danger />
-      <h4 className="sub-head">Only talent can do this</h4>
+      <h4 className="sub-head">{TALENT_ON ? "Only talent can do this" : "Needs a secret operator"}</h4>
       <div className="op-row">
         {op("watch")}
         {op("trail")}
@@ -465,7 +465,7 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
             <TalentSlot game={game} update={update} task="recon" label="covert operations" auto />
             <p className="muted small">Each mission works {pctText(odds)} of the time. When it doesn't, it's a scandal.</p>
             <div className="op-row">
-              {(Object.keys(RECON_TARGETS) as ReconTarget[]).map((t) => (
+              {(Object.keys(RECON_TARGETS) as ReconTarget[]).filter((t) => TALENT_ON || t !== "talent").map((t) => (
                 <Action key={t} id={`recon-${rivalId}-${t}`} why={whyNotReconRival(game, rivalId, t)} onClick={() => update((g) => reconRival(g, rivalId, t))} label={`${RECON_TARGETS[t].name} · ${money(reconCost(t))}`}>
                   {RECON_TARGETS[t].description}
                 </Action>
@@ -480,7 +480,7 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
               </Action>
             )}
           </section>
-          <section className="side-card">
+          {TALENT_ON && <section className="side-card">
             <h3>Their talent</h3>
             {!intel?.talent ? (
               <p className="muted small">Send spies after their talent to see who's there, and who would leave.</p>
@@ -507,10 +507,10 @@ function RivalOpsWindow({ game, update, rivalId, onClose }: Pick<Props, "game" |
                 })}
               </ul>
             )}
-          </section>
+          </section>}
           <section className="side-card">
             <h3>Sabotage</h3>
-            <p className="muted small">Talent does the work. Get caught and it's a scandal, and the government hears about it.</p>
+            <p className="muted small">{TALENT_ON ? "Talent does" : "Your secret operators do"} the work. Get caught and it's a scandal, and the government hears about it.</p>
             <div className="op-row">
               {(Object.keys(SABOTAGE_OPS) as SabotageOp[]).map((op) => (
                 <Action key={op} id={`sab-${rivalId}-${op}`} why={whyNotSabotage(game, rivalId, op)} onClick={() => update((g) => sabotageOp(g, rivalId, op))} label={`${SABOTAGE_OPS[op].name} · ${money(sabotageCost(game, op))}`}>
@@ -573,9 +573,9 @@ function MarketingSection({ game, update }: Pick<Props, "game" | "update">) {
           {pctText(fundEventChance(game))} chance investors put in about {money(fund.amount)} for {pctText(fund.stake)} of the company. Better with fundraisers and approval.
           Every two months.
         </Action>
-        <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
+        {TALENT_ON && <Action id="event-recruit" why={whyNotRecruitEvent(game)} onClick={() => update(hostRecruitEvent)} label={`Recruiting event · ${money(RECRUIT_EVENT_COST)}`}>
           {pctText(recruitEventChance(game))} chance some talent wants to talk afterwards. Better with recruiters and approval. Once a month.
-        </Action>
+        </Action>}
       </div>
     </section>
   );

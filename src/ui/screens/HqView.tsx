@@ -4,7 +4,7 @@ import { BUILDINGS, BUILDING_ORDER, FRONTIER_LABS, CAMPUS_CITIES, CAMPUS_SIZES, 
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { TASK_BY_ID, TASKS } from "../../content/tasks";
-import { ELITE_BY_ID } from "../../content/elites";
+import { ELITE_BY_ID, TALENT_ON } from "../../content/elites";
 import { ROLE_BY_ID } from "../../content/roles";
 import { FIELD_NAMES, type Field } from "../../content/algorithms";
 import {
@@ -231,7 +231,7 @@ export function BuyCampusWindow({ game, update, onClose, onBought, where, why: w
         </header>
         <p className="muted small">
           You can buy land in another state whenever you like, as long as the state has room. You own every plot of a new campus at once. Build anything there except a second
-          headquarters; talent still sits at headquarters.
+          headquarters{TALENT_ON ? "; talent still sits at headquarters" : ""}.
         </p>
         <ul className="build-options">
           {(Object.keys(CAMPUS_SIZES) as CampusSize[]).map((size) => {
@@ -533,11 +533,15 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
       )}
       {atHq ? (
         <>
-          <dl className="rate-list">
-            <div><dt>Desks in use</dt><dd>{game.elites.length} / {f.desks}</dd></div>
-          </dl>
-          <Executives game={game} update={update} />
-          {!next && <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>}
+          {TALENT_ON && (
+            <>
+              <dl className="rate-list">
+                <div><dt>Desks in use</dt><dd>{game.elites.length} / {f.desks}</dd></div>
+              </dl>
+              <Executives game={game} update={update} />
+            </>
+          )}
+          {!next && <p className="muted small">{TALENT_ON ? "Regular employees work in the other buildings: click one to hire." : "Headquarters holds your first server rack. Employees work in the other buildings: click one to hire."}</p>}
         </>
       ) : (
         <>
@@ -653,7 +657,7 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
             <>
               <dl className="rate-list">
                 <div><dt>Employees</dt><dd>{game.staff.length}</dd></div>
-                <div><dt>Talent</dt><dd>{game.elites.length}</dd></div>
+                {TALENT_ON && <div><dt>Talent</dt><dd>{game.elites.length}</dd></div>}
                 <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
                 <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
                 <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
@@ -666,9 +670,11 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
                 {idle > 0 && <div><dt>Idle</dt><dd>{idle}</dd></div>}
               </dl>
               <p className="muted small">Click a building to hire people, buy server racks and fill them with GPUs.</p>
-              <button id="open-hq" className="link-btn" onClick={onOpenHq}>
-                Talent at Headquarters →
-              </button>
+              {TALENT_ON && (
+                <button id="open-hq" className="link-btn" onClick={onOpenHq}>
+                  Talent at Headquarters →
+                </button>
+              )}
             </>
           ),
         },
@@ -690,10 +696,10 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
           body: (
             <dl className="rate-list">
               <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
-              <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>
+              {TALENT_ON && <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>}
               {costs.research > 0 && <div><dt>Power for your model doing research</dt><dd>{money(costs.research)}</dd></div>}
               {costs.marketing > 0 && <div><dt>Campaigns</dt><dd>{money(costs.marketing)}</dd></div>}
-              <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
+              {costs.overhead > 0 && <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>}
               {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
               <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
             </dl>

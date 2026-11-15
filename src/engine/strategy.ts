@@ -1,3 +1,4 @@
+import { TALENT_ON } from "../content/elites";
 // The five strategies (docs/strategies.md): the charter, the five markets, the government (standing, bills, laws,
 // evidence), operations between labs, the commons, and each strategy's own victory. Pure rules, no UI.
 // game.ts calls in here from its market functions and its daily tick; arena.ts delivers messages between labs.
@@ -849,7 +850,7 @@ export function whyNotContact(state: GameState, id: string, op: ContactOp): stri
   if (!spiesOpen(state)) return "Hire a secret operator first.";
   if (def.skill && !has(state, def.skill)) return `Needs ${ALGORITHM_BY_ID[def.skill]?.name ?? def.skill} from the Covert skill.`;
   if (!labTargets(state).some((t) => t.id === id)) return "That lab isn't in the race.";
-  if (op !== "scout" && !canCovert(state)) return "Needs talent who can do covert work, or a secret operator.";
+  if (op !== "scout" && !canCovert(state)) return TALENT_ON ? "Needs talent who can do covert work, or a secret operator." : "Needs a secret operator.";
   if (op === "weights" && targetTop(state, id) <= 0) return "They have no model to take.";
   if (op === "insider" && state.strat.insiders[id]) return "You already have someone inside.";
   if (op === "poison") {

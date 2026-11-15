@@ -23,7 +23,7 @@ const LEVEL_TEXT: Record<BrainLevel, string> = {
 export function ArenaSetupScreen({ saved, onBack, onResume, onStart }: Props) {
   const [mode, setMode] = useState<"play" | "watch">("play");
   const [founder, setFounder] = useState(() => getProfile().name);
-  const [company, setCompany] = useState(ARENA_START.companyNameSuggestion);
+  const [company, setCompany] = useState(() => getProfile().company || ARENA_START.companyNameSuggestion);
   const [bots, setBots] = useState<BrainLevel[]>(["medium", "medium", "hard"]);
   const [touched, setTouched] = useState(false);
   const ok = mode === "watch" || (founder.trim() && company.trim());

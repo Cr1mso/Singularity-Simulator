@@ -7,7 +7,7 @@ import { labScore, updateLab, worldTick, YOU, type World } from "../../engine/ar
 import { useSettings } from "../settings";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
-import { ELITE_BY_ID } from "../../content/elites";
+import { ELITE_BY_ID, TALENT_ON } from "../../content/elites";
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { playSfx } from "../audio";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
@@ -501,7 +501,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
               <div><dt>Cash</dt><dd>{money(game.cash)}</dd></div>
               <div><dt>Monthly costs</dt><dd>{money(monthlyCosts(game).total)}</dd></div>
               <div><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-              <div><dt>Talent</dt><dd>{game.elites.map((id) => eliteName(game, id).split(" ")[0]).join(", ") || "None"}</dd></div>
+              {TALENT_ON && <div><dt>Talent</dt><dd>{game.elites.map((id) => eliteName(game, id).split(" ")[0]).join(", ") || "None"}</dd></div>}
             </dl>
             <p className="briefing-goal">
               <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't

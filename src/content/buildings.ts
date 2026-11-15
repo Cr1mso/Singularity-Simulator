@@ -1,3 +1,4 @@
+import { TALENT_ON } from "./elites";
 // Campus buildings. Every company starts with a Headquarters, where only you and your executives work.
 // Other buildings add desks: room to employ more people for one kind of work. Money values are in dollars.
 import type { TaskId } from "./tasks";
@@ -219,7 +220,8 @@ export function isHq(type: BuildingType): boolean {
 }
 
 /** Buildings the player can build (Headquarters comes with the company). */
-export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "marketing_pod", "recruiting_office", "law_office", "power_plant", "bio_lab", "physics_lab", "robotics_lab", "chip_foundry"];
+// Recruiting Offices only hunt for talent, so they go while talent is off (TALENT_ON in elites.ts).
+export const BUILDING_ORDER: BuildingType[] = ["ml_lab", "marketing_pod", ...(TALENT_ON ? (["recruiting_office"] as BuildingType[]) : []), "law_office", "power_plant", "bio_lab", "physics_lab", "robotics_lab", "chip_foundry"];
 
 /** Labs an AGI runs. Each needs its skill in Company expansion (unlock "build:<type>") and opens Science. */
 export const FRONTIER_LABS: BuildingType[] = ["bio_lab", "physics_lab", "robotics_lab", "chip_foundry"];

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TALENT_ON } from "../../content/elites";
 import {
   CAMPAIGN_KINDS,
   CAMPAIGN_STRENGTH,
@@ -42,8 +43,8 @@ export function Campaigns({ game, update }: { game: GameState; update: Update })
   return (
     <>
       <p className="muted small">
-        A campaign runs until you stop it, led by one of your marketing talent ({leads.length} free) with PR agents ({freeMarketingStaff(game)} of {marketingStaff(game)} free) and a
-        monthly budget, paid a day at a time. Its multiplier is talent × PR agents × skills × money, where money is the budget against the valuation of the company it works on: yours,
+        A campaign runs until you stop it{TALENT_ON ? `, led by one of your marketing talent (${leads.length} free),` : ""} with PR agents ({freeMarketingStaff(game)} of {marketingStaff(game)} free) and a
+        monthly budget, paid a day at a time. Its multiplier is {TALENT_ON ? "talent × " : ""}PR agents × skills × money, where money is the budget against the valuation of the company it works on: yours,
         or the target's for a smear.
       </p>
       <div className="op-row">
@@ -51,7 +52,7 @@ export function Campaigns({ game, update }: { game: GameState; update: Update })
           <CampaignCard key={k} kind={k} game={game} update={update} />
         ))}
       </div>
-      {running === 0 && leads.length === 0 && <p className="why small">You need talent who can do marketing to run a campaign.</p>}
+      {TALENT_ON && running === 0 && leads.length === 0 && <p className="why small">You need talent who can do marketing to run a campaign.</p>}
       <SmearsOnYou game={game} />
     </>
   );
@@ -65,7 +66,7 @@ function Factors({ kind, f, budget }: { kind: CampaignKind; f: CampaignFactors; 
         <strong className="campaign-mult">×{f.mult.toFixed(2)}</strong> {CAMPAIGNS[kind].effect}
       </span>
       <ul className="muted">
-        <li>Talent ×{f.talent.toFixed(2)}</li>
+        {TALENT_ON && <li>Talent ×{f.talent.toFixed(2)}</li>}
         <li>PR agents ×{f.team.toFixed(2)}</li>
         <li>Skills ×{f.skills.toFixed(2)}</li>
         <li>
@@ -119,7 +120,7 @@ function NewCampaign({ kind, game, update }: { kind: CampaignKind; game: GameSta
     <div className="op-action campaign-card" id={`campaign-${kind}`}>
       <strong className="small">{def.name}</strong>
       <span className="muted small">{def.description}</span>
-      <label className="small campaign-field">
+      {TALENT_ON && <label className="small campaign-field">
         Led by{" "}
         <select className="assign-select" value={pickLead} onChange={(e) => setLead(e.target.value)} disabled={!leads.length} aria-label={`Who runs the ${def.name.toLowerCase()}`}>
           {leads.length === 0 && <option value="">nobody free</option>}
@@ -129,7 +130,7 @@ function NewCampaign({ kind, game, update }: { kind: CampaignKind; game: GameSta
             </option>
           ))}
         </select>
-      </label>
+      </label>}
       <label className="small campaign-field">
         PR agents{" "}
         <input type="number" min={0} max={free} value={pickStaff || ""} placeholder="0" onChange={(e) => setStaff(Math.max(0, Math.min(free, Math.floor(Number(e.target.value) || 0))))} aria-label="PR agents on it" />
@@ -189,7 +190,7 @@ function RunningCampaign({ c, game, update }: { c: Campaign; game: GameState; up
         {c.target ? ` against ${targetName(game, c.target)}` : ""}
       </strong>
       <span className="muted small">
-        Running · led by {eliteName(game, c.lead)} with {c.staff} PR {c.staff === 1 ? "agent" : "agents"} · {money(c.budget)} a month
+        Running{c.lead ? ` · led by ${eliteName(game, c.lead)}` : ""} with {c.staff} PR {c.staff === 1 ? "agent" : "agents"} · {money(c.budget)} a month
       </span>
       <Factors kind={c.kind} f={campaignFactors(game, c.kind, c)} budget={c.budget} />
       {c.kind === "smear" &&
