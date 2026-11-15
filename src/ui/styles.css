@@ -1311,6 +1311,9 @@ html[data-skin="contrast"] {
 
 /* Operations inside a building's window (HQ first): the AI models card, narrower than in the Operations tab */
 .hq-ops-head { margin-top: 6px; }
+.tier-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.tier-line .eyebrow { margin: 0; }
+.tier-line .hq-btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .hq-ops { display: flex; flex-direction: column; gap: 10px; }
 .hq-ops .sub-head { margin: 0; }
 .hq-ops .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

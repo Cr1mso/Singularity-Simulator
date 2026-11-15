@@ -1,6 +1,6 @@
 import { HoldButton } from "../components/HoldButton";
 import { useState } from "react";
-import { BUILDINGS, BUILDING_ORDER, FRONTIER_LABS, CAMPUS_CITIES, CAMPUS_SIZES, isHq, MAX_PLOTS, MAX_TIER, RACK_SLOTS, TIERED, TIER_NAMES, tierCost, type CampusSize } from "../../content/buildings";
+import { BUILDINGS, BUILDING_ORDER, FRONTIER_LABS, CAMPUS_CITIES, CAMPUS_SIZES, isHq, MAX_PLOTS, MAX_TIER, RACK_SLOTS, TIERED, tierCost, type CampusSize } from "../../content/buildings";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { TASK_BY_ID, TASKS } from "../../content/tasks";
@@ -254,15 +254,38 @@ export function BuyCampusWindow({ game, update, onClose, onBought, where, why: w
   );
 }
 
-/** Upgrade or sell a building or data center. */
+/** A building's tier at the top of its card, with the upgrade beside it (the reason it can't, on hover). */
+function TierLine({ b, title, game, update }: { b: GameState["buildings"][number]; title: string; game: GameState; update: Props["update"] }) {
+  const next = b.tier + 1;
+  const why = whyNotUpgradeBuilding(game, b.id);
+  return (
+    <div className="tier-line">
+      <p className="eyebrow">{title} · Tier {b.tier}/{MAX_TIER}</p>
+      {b.upgradeDays > 0 ? (
+        <span className="small warn" title="It keeps working meanwhile.">Upgrading: {b.upgradeDays} days left</span>
+      ) : next <= MAX_TIER ? (
+        <button
+          id="upgrade-place"
+          className="hq-btn small-btn"
+          aria-disabled={!!why}
+          title={why ?? `Tier ${next} adds desks, security posts${BUILDINGS[b.type].maxRacks > 0 || b.type === "hq" ? " and server racks" : ""}.`}
+          onClick={() => !why && update((g) => upgradeBuilding(g, b.id))}
+        >
+          Upgrade · {money(tierCost(b.type, next))}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Sell a building or data center, or upgrade a data center. */
 function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void }) {
   const [confirm, setConfirm] = useState(false);
   const b = game.buildings.find((x) => x.id === what.building);
   const f = game.farms.find((x) => x.id === what.farm);
   if (!b && !f) return null;
-  if (b && isHq(b.type) && !TIERED.includes(b.type)) return null;
+  if (b && isHq(b.type)) return null; // HQ can't be sold, and its upgrade sits by its tier
   const hq = !!b && isHq(b.type);
-  const nextTier = b ? b.tier + 1 : 0;
   const upWhy = b ? whyNotUpgradeBuilding(game, b.id) : whyNotUpgradeFarm(game, f!.id);
   const nextKind = f ? nextFarmKind(f.kind) : null;
   const upgrading = b ? b.upgradeDays > 0 : !!f?.upgrade;
@@ -272,27 +295,23 @@ function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameSta
   const name = b ? facility(game, b.id)?.name ?? BUILDINGS[b.type].name : FARM_BY_KIND[f!.kind].name;
   return (
     <div className="place-actions">
-      {(b ? TIERED.includes(b.type) : true) && (
+      {f && (
         <>
           <h4 className="sub-head">Upgrade</h4>
           {upgrading ? (
-            <p className="small warn">
-              {b ? `Builders are taking it to tier ${TIER_NAMES[b.tier].trim() || b.tier + 1}: ${b.upgradeDays} days left.` : `Becoming a ${FARM_BY_KIND[f!.upgrade!.kind].name.toLowerCase()}: ${f!.upgrade!.daysLeft} days left.`} It keeps working meanwhile.
-            </p>
-          ) : (b ? nextTier <= MAX_TIER : !!nextKind) ? (
+            <p className="small warn">Becoming a {FARM_BY_KIND[f.upgrade!.kind].name.toLowerCase()}: {f.upgrade!.daysLeft} days left. It keeps working meanwhile.</p>
+          ) : nextKind ? (
             <>
               <p className="muted small">
-                {b
-                  ? `Tier ${b.tier} of ${MAX_TIER}. Tier ${nextTier} adds desks, security posts${BUILDINGS[b.type].maxRacks > 0 || b.type === "hq" ? " and server racks" : ""}.`
-                  : `Grow it into a ${FARM_BY_KIND[nextKind!].name.toLowerCase()}: ${FARM_BY_KIND[nextKind!].racks.toLocaleString()} racks, ${FARM_BY_KIND[nextKind!].desks} desks, ${FARM_BY_KIND[nextKind!].posts} security posts.`}
+                {`Grow it into a ${FARM_BY_KIND[nextKind].name.toLowerCase()}: ${FARM_BY_KIND[nextKind].racks.toLocaleString()} racks, ${FARM_BY_KIND[nextKind].desks} desks, ${FARM_BY_KIND[nextKind].posts} security posts.`}
               </p>
-              <button id="upgrade-place" className="hq-btn" disabled={!!upWhy} title={upWhy ?? undefined} onClick={() => update((g) => (b ? upgradeBuilding(g, b.id) : upgradeFarm(g, f!.id)))}>
-                {b ? `Upgrade to ${BUILDINGS[b.type].name}${TIER_NAMES[nextTier - 1]}` : `Upgrade to ${FARM_BY_KIND[nextKind!].name}`} · {money(b ? tierCost(b.type, nextTier) : farmUpgradeCost(f!.kind))}
+              <button id="upgrade-place" className="hq-btn" disabled={!!upWhy} title={upWhy ?? undefined} onClick={() => update((g) => upgradeFarm(g, f.id))}>
+                Upgrade to {FARM_BY_KIND[nextKind].name} · {money(farmUpgradeCost(f.kind))}
               </button>
               {upWhy && <span className="why small">{upWhy}</span>}
             </>
           ) : (
-            <p className="muted small">{b ? `Fully upgraded: tier ${b.tier} of ${MAX_TIER}.` : "As big as data centers get."}</p>
+            <p className="muted small">As big as data centers get.</p>
           )}
         </>
       )}
@@ -360,16 +379,16 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
     }
     return (
       <section className="side-card inspector">
-        <p className="eyebrow">{title}{TIERED.includes(b.type) ? ` · Tier ${b.tier}` : ""}</p>
+        {TIERED.includes(b.type) ? <TierLine b={b} title={title} game={game} update={update} /> : <p className="eyebrow">{title}</p>}
         <h3>{facility(game, b.id)?.name ?? def.name}</h3>
         {b.type !== "hq" && <p className="muted small">{def.description}</p>}
-        <FacilityBody id={b.id} game={game} update={update} />
         {b.type === "hq" && (
           <>
             <h4 className="sub-head hq-ops-head">Operations</h4>
             <AiModelsCard game={game} update={update} embedded />
           </>
         )}
+        <FacilityBody id={b.id} game={game} update={update} />
         <PlaceActions what={{ building: b.id }} game={game} update={update} onGo={onGo} />
       </section>
     );
