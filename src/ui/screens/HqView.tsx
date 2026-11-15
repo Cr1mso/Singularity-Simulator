@@ -439,6 +439,8 @@ function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facility
   const canHire = maxHire(game, facilityId, roleId);
   const hireWhy = n > canHire ? whyNotHireRole(game, facilityId, roleId) ?? (n > 1 ? `Room and cash for ${canHire} more.` : null) : null;
   const fireWhy = n > have ? (have === 0 ? "Nobody to let go." : `Only ${have} here.`) : null;
+  // Max is for hiring: as many as there's room and cash for (maxHire). Only with nobody to hire does it fall back to everyone here.
+  const maxN = canHire > 0 ? canHire : Math.max(have, 1);
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal hire-popup" role="dialog" aria-modal="true" aria-labelledby="hire-title">
@@ -456,7 +458,7 @@ function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facility
           <HoldButton id="hf-less" aria-label="Fewer" disabled={n <= 1} onStep={() => setN((x) => Math.max(1, x - 1))}>−</HoldButton>
           <span className="mono step-n">{n}</span>
           <HoldButton id="hf-more" aria-label="More" disabled={n >= Math.max(canHire, have, 1)} onStep={() => setN((x) => Math.min(Math.max(canHire, have, 1), x + 1))}>+</HoldButton>
-          <button className="step-btn step-word" aria-label="Most" disabled={n >= Math.max(canHire, have, 1)} onClick={() => setN(Math.max(canHire, have, 1))}>Max</button>
+          <button className="step-btn step-word" aria-label="Most you can hire" title="As many as you have room and cash for" disabled={n === maxN} onClick={() => setN(maxN)}>Max</button>
         </div>
         {hireWhy && <span className="why small">{hireWhy}</span>}
         <div className="modal-actions">
