@@ -217,7 +217,7 @@ export function CampusPanel({ game, update, pick, onPick, onClose, hqState, buyH
 
 /** Land for another campus, in a new city: small, medium or large (`spot`: the plot of land picked on the map). */
 export function BuyCampusWindow({ game, update, onClose, onBought, where, why: whyHere }: Props & { onClose: () => void; onBought: (id: number) => void; where?: string; why?: string | null }) {
-  const city = where ?? CAMPUS_CITIES[game.campuses.length];
+  const city = where ?? CAMPUS_CITIES[game.campuses.length] ?? "A new campus";
   const nextId = game.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -230,7 +230,7 @@ export function BuyCampusWindow({ game, update, onClose, onBought, where, why: w
           <button id="campus-buy-close" className="link-btn" onClick={onClose}>Close</button>
         </header>
         <p className="muted small">
-          Once every plot of your newest campus has something on it, you can buy land somewhere else. You own every plot of a new campus at once. Build anything there except a second
+          You can buy land in another state whenever you like, as long as the state has room. You own every plot of a new campus at once. Build anything there except a second
           headquarters; talent still sits at headquarters.
         </p>
         <ul className="build-options">

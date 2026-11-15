@@ -4242,11 +4242,7 @@ export function latestCampus(state: GameState): number {
 
 export function whyNotBuyCampus(state: GameState, size: CampusSize): string | null {
   if (hqBuilding(state).type !== "hq") return "Move into a real headquarters first.";
-  if (state.land < MAX_PLOTS) return `Fill out your first campus first: you own ${state.land} of its ${MAX_PLOTS} plots.`;
-  const last = latestCampus(state);
-  const { built, total } = campusFilled(state, last);
-  if (built < total) return `Build on every plot of ${last === 0 ? "your first campus" : `your ${state.campuses.find((c) => c.id === last)!.city.split(",")[0]} campus`} first: ${built} of ${total} have something on them.`;
-  if (state.campuses.length >= CAMPUS_CITIES.length) return "You have a campus in every city worth having one.";
+  // you can buy land in another state any time (it used to wait until your newest campus was full)
   if (state.cash < CAMPUS_SIZES[size].cost) return "Not enough cash.";
   return null;
 }
@@ -4255,7 +4251,7 @@ export function whyNotBuyCampus(state: GameState, size: CampusSize): string | nu
 export function buyCampus(state: GameState, size: CampusSize, where?: string): GameState {
   if (whyNotBuyCampus(state, size)) return state;
   const id = state.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
-  const city = where ?? CAMPUS_CITIES[state.campuses.length];
+  const city = where ?? CAMPUS_CITIES[state.campuses.length] ?? `Campus ${id}`;
   return {
     ...state,
     cash: state.cash - CAMPUS_SIZES[size].cost,
