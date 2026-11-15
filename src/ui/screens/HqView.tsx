@@ -71,7 +71,7 @@ import { Campus } from "../components/Campus";
 import { campusPlots, gpuDelivery, labSeed } from "../campusPlots";
 import { Executives, Leads } from "../components/Executives";
 import { AiModelsCard } from "../components/AiModelsCard";
-import { ComputeCard } from "./ModelsView";
+import { ComputeCard, TrainWindow } from "./ModelsView";
 import { SideCards } from "../components/SideCards";
 
 type OutputKey = Parameters<typeof outputBreakdown>[1];
@@ -186,6 +186,11 @@ export function CampusPanel({ game, update, pick, onPick, onClose, hqState, buyH
     else onPick({ campus: here, plot: null, site: id });
   };
   const overview = pick.plot === null && pick.site === null;
+  // an operation opened from a building (Train a model) takes the building's place, with a way back to it
+  const pickKey = JSON.stringify(pick);
+  const [op, setOp] = useState<{ at: string; kind: "train" } | null>(null);
+  const opOpen = !overview && op?.at === pickKey;
+  const opFrom = pick.plot !== null ? plotContents(game, here, pick.plot).building : undefined;
   return (
     <aside className="hq-side map-side" aria-label="Campus">
       <header className="map-side-head">
@@ -205,12 +210,19 @@ export function CampusPanel({ game, update, pick, onPick, onClose, hqState, buyH
             </button>
           )}
         </>
+      ) : opOpen ? (
+        <>
+          <button id="op-back" className="link-btn" onClick={() => setOp(null)}>
+            ← {opFrom ? facility(game, opFrom.id)?.name ?? BUILDINGS[opFrom.type].name : "Back"}
+          </button>
+          <TrainWindow game={game} update={update} onClose={() => setOp(null)} side />
+        </>
       ) : (
         <>
           <button id="campus-overview" className="link-btn" onClick={() => goTo(here, null)}>
             ← Campus overview
           </button>
-          {pick.site !== null ? <SitePanel id={pick.site} game={game} update={update} /> : <Inspector campus={here} plot={pick.plot!} game={game} update={update} onGo={goTo} />}
+          {pick.site !== null ? <SitePanel id={pick.site} game={game} update={update} /> : <Inspector campus={here} plot={pick.plot!} game={game} update={update} onGo={goTo} onTrain={() => setOp({ at: pickKey, kind: "train" })} />}
         </>
       )}
     </aside>
@@ -357,7 +369,7 @@ function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameSta
 }
 
 /** Details and actions for the selected plot. */
-function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot: number; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void }) {
+function Inspector({ campus, plot, game, update, onGo, onTrain }: { campus: number; plot: number; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void; onTrain?: () => void }) {
   const { building: b, farm } = plotContents(game, campus, plot);
   const title = `Plot ${plot + 1}`;
   const owned = campusGrid(game, campus).owned;
@@ -386,7 +398,7 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
         {(b.type === "hq" || def.roles.includes("research")) && (
           <>
             <h4 className="sub-head hq-ops-head">Operations</h4>
-            <AiModelsCard game={game} update={update} embedded ops={b.type === "hq" ? undefined : ["research"]} />
+            <AiModelsCard game={game} update={update} embedded ops={b.type === "hq" ? undefined : ["research"]} onTrain={onTrain} />
           </>
         )}
         <FacilityBody id={b.id} game={game} update={update} />

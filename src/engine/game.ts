@@ -4319,7 +4319,7 @@ export function hasUnlock(state: Pick<GameState, "algorithms">, key: string): bo
 
 /** A campus's grid: columns, rows and how many of its plots you own. */
 export function campusGrid(state: GameState, campus: number): { cols: number; rows: number; owned: number } {
-  if (campus === 0) return { cols: 7, rows: 3, owned: state.land }; // the headquarters block (3×3) and the 4×3 lot beside it
+  if (campus === 0) return { cols: 7, rows: 7, owned: state.land }; // the headquarters block (3×3) and, north of it, the 4×3 lot
   const c = state.campuses.find((x) => x.id === campus);
   const size = CAMPUS_SIZES[c?.size ?? "small"];
   return { cols: size.cols, rows: size.rows, owned: size.cols * size.rows };

@@ -123,8 +123,12 @@ function useDraft<K extends keyof typeof draft>(key: K) {
   return [value, set] as const;
 }
 
-/** The training run window: start a pretraining run, or post-train any model you have. */
-export function TrainWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+/**
+ * The training run window: start a pretraining run, or post-train any model you have. In the campus side panel
+ * (`side`) it is a panel with two tabs, Pretraining run and Post-training, instead of a window with both side by side.
+ */
+export function TrainWindow({ game, update, onClose, side = false }: Props & { onClose: () => void; side?: boolean }) {
+  const [tab, setTab] = useState<"pre" | "post">("pre");
   const [size, setSize] = useDraft("size");
   const [gpuPick, setGpuPick] = useDraft("gpuPick"); // null = all
   const [dataPick, setDataPick] = useDraft("dataPick"); // null = about 45 days' worth
@@ -151,21 +155,10 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
   const risk = misalignRisk(game, plan.algorithms);
   const est = estimateScore(game, plan);
   const postModel = game.models.find((m) => m.id === postFor);
-  if (postModel) return <PostTrainPanel m={postModel} game={game} update={update} onClose={() => setPostFor(null)} />;
+  if (postModel) return <PostTrainPanel m={postModel} game={game} update={update} onClose={() => setPostFor(null)} inline={side} />;
 
-  return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="train-title">
-        <header className="modal-head">
-          <div>
-            <p className="eyebrow">AI models</p>
-            <h2 id="train-title">Train a model</h2>
-          </div>
-          <button id="train-close" className="link-btn" onClick={onClose}>Close</button>
-        </header>
-        <div className="pv-grid">
-        <section className="side-card">
-          <h3>Pretraining run</h3>
+  const pre = (
+        <>
           <TalentSlot game={game} update={update} task="training" label="model training" auto />
           {run ? (
             <>
@@ -254,11 +247,10 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
           <dl className="rate-list">
             <div><dt>ML level / alignment level</dt><dd>{mlLevel(game)} / {alignLevel(game)}</dd></div>
           </dl>
-        </section>
-
-
-        <section className="side-card">
-          <h3>Post-training</h3>
+        </>
+  );
+  const post = (
+        <>
           {game.models.length === 0 ? (
             <p className="muted small">No models yet. Finish a pretraining run first.</p>
           ) : (
@@ -292,7 +284,35 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
               })}
             </ul>
           )}
-        </section>
+        </>
+  );
+
+  if (side)
+    return (
+      <section className="side-card train-side" aria-label="Train a model">
+        <p className="eyebrow">AI models</p>
+        <h3>Train a model</h3>
+        <div className="train-tabs" role="tablist">
+          <button id="train-tab-pre" role="tab" aria-selected={tab === "pre"} className={`train-tab ${tab === "pre" ? "is-on" : ""}`} onClick={() => setTab("pre")}>Pretraining run</button>
+          <button id="train-tab-post" role="tab" aria-selected={tab === "post"} className={`train-tab ${tab === "post" ? "is-on" : ""}`} onClick={() => setTab("post")}>Post-training</button>
+        </div>
+        <div role="tabpanel">{tab === "pre" ? pre : post}</div>
+      </section>
+    );
+
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="train-title">
+        <header className="modal-head">
+          <div>
+            <p className="eyebrow">AI models</p>
+            <h2 id="train-title">Train a model</h2>
+          </div>
+          <button id="train-close" className="link-btn" onClick={onClose}>Close</button>
+        </header>
+        <div className="pv-grid">
+          <section className="side-card"><h3>Pretraining run</h3>{pre}</section>
+          <section className="side-card"><h3>Post-training</h3>{post}</section>
         </div>
       </section>
     </div>
@@ -690,7 +710,7 @@ function fmtUsers(n: number): string {
 }
 
 /** Choose post-training methods for a base model and how far to lean towards capability or safety. */
-function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameState; update: Props["update"]; onClose: () => void }) {
+function PostTrainPanel({ m, game, update, onClose, inline = false }: { m: Model; game: GameState; update: Props["update"]; onClose: () => void; inline?: boolean }) {
   const known = postMethods(game, m);
   const free = Math.max(0, freeGpus(game));
   const [methods, setMethods] = useState<string[]>(known);
@@ -699,9 +719,9 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
   const plan: PostPlan = { methods, focus: focus / 100, gpus: Math.max(1, Math.min(free, gpus)) };
   const why = whyNotPostTrain(game, m.id, plan);
   const toggle = (id: string) => setMethods(methods.includes(id) ? methods.filter((x) => x !== id) : [...methods, id]);
-  return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal post-train" role="dialog" aria-modal="true" aria-labelledby="post-title">
+  const body = (
+    <>
+        {inline && <button id="post-back" className="link-btn" onClick={onClose}>← Post-training</button>}
         <p className="eyebrow">Post-training</p>
         <h2 id="post-title">{m.name}</h2>
         <TalentSlot game={game} update={update} task="training" label="model training" auto />
@@ -760,7 +780,12 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
             Start post-training
           </button>
         </div>
-      </section>
+    </>
+  );
+  if (inline) return <section className="side-card train-side post-train">{body}</section>;
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal post-train" role="dialog" aria-modal="true" aria-labelledby="post-title">{body}</section>
     </div>
   );
 }

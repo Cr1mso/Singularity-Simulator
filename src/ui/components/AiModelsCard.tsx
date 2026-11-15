@@ -15,9 +15,11 @@ interface Props {
   embedded?: boolean;
   /** Which operations a building offers (embedded only): HQ has all three, a Research Lab only research. */
   ops?: ("train" | "deploy" | "research")[];
+  /** In the campus side panel: Train a model opens there, in place of the building, instead of in a window. */
+  onTrain?: () => void;
 }
 
-export function AiModelsCard({ game, update, onOpenModels, embedded, ops = ["train", "deploy", "research"] }: Props) {
+export function AiModelsCard({ game, update, onOpenModels, embedded, ops = ["train", "deploy", "research"], onTrain }: Props) {
   const best = bestModel(game);
   const [open, setOpen] = useState<"train" | "deploy" | "research" | "known" | null>(null);
   const researchers = researcherCount(game);
@@ -39,7 +41,7 @@ export function AiModelsCard({ game, update, onOpenModels, embedded, ops = ["tra
       {embedded ? (
         // in a building: just the two buttons (the bottom bar already shows your best model, the train window your data)
         <div className="btn-row hq-ops-btns">
-          {ops.includes("train") && <button id={`${pre}open-train`} className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => setOpen("train")}>Train a model</button>}
+          {ops.includes("train") && <button id={`${pre}open-train`} className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => (onTrain ? onTrain() : setOpen("train"))}>Train a model</button>}
           {ops.includes("deploy") && <button id={`${pre}open-deploy`} className="hq-btn" onClick={() => setOpen("deploy")}>Deploy a model</button>}
           {ops.includes("research") && <button id={`${pre}open-research`} className="hq-btn" title={researchNote} onClick={() => setOpen("research")}>Research</button>}
         </div>

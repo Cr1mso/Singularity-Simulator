@@ -11,6 +11,7 @@ export interface SlotReq {
   id: string;
   fixed?: [number, number]; // lon, lat: a real place instead of a random one
   state?: string; // a state picked by the player: a random spot inside it
+  size?: number; // how many times a standard campus's footprint it takes each way (a main campus with its lot: about 2)
 }
 
 export interface Placed {
@@ -31,24 +32,24 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
   // shuffle the states, so each game hands them out differently
   const order = pool.map((f) => ({ f, k: r() })).sort((a, b) => a.k - b.k).map((x) => x.f);
   const out = new Map<string, Placed>();
-  const used: [number, number][] = [];
+  const used: { at: [number, number]; hw: number; hh: number }[] = []; // each campus placed so far, and its half-size
   // every corner and edge of the campus must be inside the state, which keeps it off lakes and the sea
   const fits = (f: (typeof pool)[number], pt: [number, number], hw: number, hh: number) => {
     const probes = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]];
     return probes.every(([dx, dy]) => geoContains(f, [pt[0] + dx * hw, pt[1] + dy * hh]));
   };
-  const spotIn = (f: (typeof pool)[number], gapDeg: number, strict: boolean): [number, number] | null => {
+  const spotIn = (f: (typeof pool)[number], gapDeg: number, strict: boolean, size = 1): [number, number] | null => {
     const [[w, so], [e, no]] = geoBounds(f);
     // the campus plus a little margin; if the state is too small for it, shrink only for a state the player picked
     for (const shrink of strict ? [1.15] : [1.15, 0.8, 0.5, 0.2]) {
-      const hw = (foot[0] / 2) * shrink;
-      const hh = (foot[1] / 2) * shrink;
+      const hw = (foot[0] / 2) * shrink * size;
+      const hh = (foot[1] / 2) * shrink * size;
       for (let tries = 0; tries < 160; tries++) {
         const pt: [number, number] = [w + r() * (e - w), so + r() * (no - so)];
         if (!fits(f, pt, hw, hh)) continue;
         // keep clear of other campuses: no two footprints overlap (with a gap while there's room)
         const g = tries < 100 ? gapDeg : 0;
-        if (used.some(([x, y]) => Math.abs(x - pt[0]) < hw * 2 + g && Math.abs(y - pt[1]) < hh * 2 + g)) continue;
+        if (used.some((u) => Math.abs(u.at[0] - pt[0]) < hw + u.hw + g && Math.abs(u.at[1] - pt[1]) < hh + u.hh + g)) continue;
         return pt;
       }
     }
@@ -71,7 +72,7 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
         }
     }
     out.set(s.id, { at, state: f?.properties.name });
-    used.push(at);
+    used.push({ at, hw: foot[0] / 2, hh: foot[1] / 2 });
   }
   // labs first, all in one home state (California) packed side by side; any that don't fit go to the
   // next state on the shuffled list. Seeded, so they never move.
@@ -91,25 +92,26 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
     const scored = homeSpots.map((pt) => ({ pt, k: score(pt) })).sort((a, b) => a.k - b.k);
     homeSpots.splice(0, homeSpots.length, ...scored.map((x) => x.pt));
   }
-  const clear = (pt: [number, number]) => used.every(([x, y]) => Math.abs(x - pt[0]) >= foot[0] * 0.86 || Math.abs(y - pt[1]) >= foot[1] * 0.86); // the tree rings may touch
-  const labs = slots.filter((s) => !s.fixed && !s.state);
-  const homeSpot: [number, number][] = [];
-  for (const pt of homeSpots) if (homeSpot.length < labs.length && clear(pt)) (homeSpot.push(pt), used.push(pt));
-  // shuffle who gets which spot, so each game is different
-  const order2 = homeSpot.map((pt) => ({ pt, k: r() })).sort((a, b) => a.k - b.k).map((x) => x.pt);
+  // the tree rings may touch
+  const clear = (pt: [number, number], hw: number, hh: number) => used.every((u) => Math.abs(u.at[0] - pt[0]) >= (u.hw + hw) * 0.86 || Math.abs(u.at[1] - pt[1]) >= (u.hh + hh) * 0.86);
+  // shuffle which lab goes first (and so nearest the valley), so each game is different
+  const labs = slots.filter((s) => !s.fixed && !s.state).map((s) => ({ s, k: r() })).sort((a, b) => a.k - b.k).map((x) => x.s);
   let next = 0;
   const claimed = new Set(slots.flatMap((s) => (s.state ? [s.state] : [])));
   for (const s of labs) {
-    const pt = order2.shift();
+    const size = s.size ?? 1;
+    const hw = (foot[0] / 2) * size, hh = (foot[1] / 2) * size;
+    const pt = homeF && homeSpots.find((q) => clear(q, hw, hh) && (size <= 1 || fits(homeF, q, hw * 0.84, hh * 0.84)));
     if (pt) {
       out.set(s.id, { at: pt, state: home });
+      used.push({ at: pt, hw, hh });
       continue;
     }
     for (let n = 0; n < order.length && !out.has(s.id); n++) {
       const f = order[next++ % order.length];
       if (f.properties.name === home || (claimed.has(f.properties.name) && next <= order.length)) continue;
-      const spot = spotIn(f, 0.6, true);
-      if (spot) (out.set(s.id, { at: spot, state: f.properties.name }), used.push(spot));
+      const spot = spotIn(f, 0.6, true, size);
+      if (spot) (out.set(s.id, { at: spot, state: f.properties.name }), used.push({ at: spot, hw, hh }));
     }
   }
   // ...then campuses in states the player picked
@@ -117,7 +119,7 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
     if (!s.state) continue;
     const f = pool.find((x) => x.properties.name === s.state);
     const pt = f && spotIn(f, 0.15, false);
-    if (pt) (out.set(s.id, { at: pt, state: s.state }), used.push(pt));
+    if (pt) (out.set(s.id, { at: pt, state: s.state }), used.push({ at: pt, hw: foot[0] / 2, hh: foot[1] / 2 }));
   }
   return out;
 }

@@ -1319,3 +1319,17 @@ html[data-skin="contrast"] {
 .hq-ops-btns { justify-content: center; }
 .hq-ops .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .hq-ops .op-row { grid-template-columns: 1fr; gap: 10px; }
+
+/* Train a model in the campus side panel: Pretraining run and Post-training are tabs */
+.train-side { gap: 12px; }
+.train-side .eyebrow { margin: 0; }
+.train-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--edge); }
+.train-tab {
+  background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; padding: 4px 0 6px; cursor: pointer;
+  font-family: var(--f-display); font-weight: 600; font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+}
+.train-tab:hover { color: var(--text); }
+.train-tab.is-on { color: var(--brass); border-bottom-color: var(--brass); }
+.train-tab:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.train-side .seg { flex-wrap: wrap; }
+.train-side .farm-list li { flex-wrap: wrap; }
