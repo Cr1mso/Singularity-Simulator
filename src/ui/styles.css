@@ -1308,3 +1308,10 @@ html[data-skin="contrast"] {
 .crash-box h2 { font-size: 30px; text-transform: uppercase; }
 .crash-box p { margin: 0; }
 .crash-details { margin: 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 var(--f-mono); background: var(--panel-2); border: 1px solid var(--edge); padding: 10px; }
+
+/* Operations inside a building's window (HQ first): the AI models card, narrower than in the Operations tab */
+.hq-ops-head { margin-top: 6px; }
+.hq-ops { display: flex; flex-direction: column; gap: 10px; }
+.hq-ops .sub-head { margin: 0; }
+.hq-ops .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hq-ops .op-row { grid-template-columns: 1fr; gap: 10px; }

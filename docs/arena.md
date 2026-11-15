@@ -3,7 +3,7 @@
 ## The mode
 
 New game → Vanilla (the first start). Every lab starts on 12 June 2017 in San Francisco with the same company (`ARENA_START` in
-`src/content/starts.ts`): $5M, one full rack of 32 GPUs in the headquarters, no monthly overhead (no other buildings), a small model called Prototype (intelligence 15, 90% aligned, tested, not yet released: `startModel`, `startingModel`) and only the founder, with no employees. Envy's
+`src/content/starts.ts`): $5M, one full rack of 32 GPUs in the headquarters, no monthly overhead (no other buildings), no model (a start can still give one with `startModel`, `startingModel`; Vanilla doesn't) and only the founder, with no employees. Envy's
 chips come out on their real schedule. Nothing else from history happens: no scripted rival labs or releases, no dated
 twids, no history items except ones that unlock something. Nobody reaches superintelligence on a schedule
 (`race.siDate` is pushed out). A lab wins by being the last one left (the others bankrupt, seized, taken by robots,

@@ -6,7 +6,7 @@ import { ApprovalStat } from "../components/PublicRecord";
 import { ScrutinyStat } from "../components/ScrutinyRecord";
 import { Campaigns } from "../components/Campaigns";
 import { useState } from "react";
-import { DeployWindow, TrainWindow } from "./ModelsView";
+import { AiModelsCard } from "../components/AiModelsCard";
 import { FoundCompanySection, InvestorsSection } from "./FundingView";
 import { GovernmentSection, LabsSection, MarketsSection } from "./StrategySections";
 import { labTargets } from "../../engine/strategy";
@@ -15,7 +15,6 @@ import {
   agentReconCost,
   bestCovert,
   reconCost,
-  bestModel,
   bribeAgent,
   campusCardOpen,
   CASE_DAYS,
@@ -71,7 +70,6 @@ import {
   whyNotSiOp,
   whyNotSue,
   type CaseOp,
-  iqText,
   stealGpus,
   takeUniData,
   UNI_DATA_TB,
@@ -134,11 +132,6 @@ const SECTIONS: [string, string, (g: GameState) => boolean][] = [
 
 /** Things you can do that aren't someone's daily job: models, data, marketing and spying. */
 export function OperationsView({ game, update, onOpenModels }: Props) {
-  const best = bestModel(game);
-  const [open, setOpen] = useState<"train" | "deploy" | null>(null);
-  const run = game.training;
-  const released = game.models.filter((m) => m.released).length;
-  const inResearch = game.models.find((m) => m.id === game.deployedModelId);
   const [ops, setOps] = useState<string | null>(null);
   return (
     <div className="panelview">
@@ -155,8 +148,6 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
           ))}
         </nav>
       </header>
-      {open === "train" && <TrainWindow game={game} update={update} onClose={() => setOpen(null)} />}
-      {open === "deploy" && <DeployWindow game={game} update={update} onClose={() => setOpen(null)} />}
       {ops && <RivalOpsWindow game={game} update={update} rivalId={ops} onClose={() => setOps(null)} />}
 
       {campusCardOpen(game) && <CampusCard game={game} update={update} />}
@@ -164,41 +155,7 @@ export function OperationsView({ game, update, onOpenModels }: Props) {
       {game.govCase && <GovCaseSection game={game} update={update} />}
       {agiOpen(game) && <AgiSection game={game} update={update} />}
 
-      <section className="side-card" id="ai-models">
-        <h3>AI models</h3>
-        <dl className="stat-grid">
-          <div title="Training data you can use in a run. Get more under Data.">
-            <dt>Training data</dt>
-            <dd>{game.data < 10 ? game.data.toFixed(1) : Math.round(game.data).toLocaleString("en-US")} TB</dd>
-          </div>
-          <div title="Your smartest model. The average person is 100.">
-            <dt>Your best model</dt>
-            <dd>{best ? iqText(best.score) : "None"}</dd>
-          </div>
-          <div><dt>Released</dt><dd>{released ? `${released} ${released === 1 ? "model" : "models"}` : "None"}</dd></div>
-        </dl>
-        <div className="btn-row">
-          <button id="models-info" className="hq-btn ghost small-btn" onClick={onOpenModels}>Every known model</button>
-        </div>
-        <div className="op-row">
-          <div className="op-action">
-            <button id="open-train" className="hq-btn" onClick={() => setOpen("train")}>Train a model</button>
-            <span className="muted small">
-              {run
-                ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.`
-                : "Pretrain a new model, or post-train one you have with reinforcement learning."}
-            </span>
-          </div>
-          <div className="op-action">
-            <button id="open-deploy" className="hq-btn" onClick={() => setOpen("deploy")}>Deploy a model</button>
-            <span className="muted small">
-              {game.models.length === 0
-                ? "No models yet."
-                : `${game.models.length} ${game.models.length === 1 ? "model" : "models"}, ${released} released${inResearch ? `. ${inResearch.name} (${iqText(inResearch.score)}) is doing research` : ""}.`}
-            </span>
-          </div>
-        </div>
-      </section>
+      <AiModelsCard game={game} update={update} onOpenModels={onOpenModels} />
 
       <DataSection game={game} update={update} />
 

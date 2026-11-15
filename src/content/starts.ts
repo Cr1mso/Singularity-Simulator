@@ -268,7 +268,7 @@ export const STARTS: StartCondition[] = [
 export const ARENA_START: StartCondition = {
   id: "arena",
   name: "Vanilla",
-  tagline: "Every lab starts with the same money, GPUs and first model, and nobody but its founder. Envy's chips arrive on schedule. The rest is up to you.",
+  tagline: "Every lab starts with the same money and GPUs, no model, and nobody but its founder. Envy's chips arrive on schedule. The rest is up to you.",
   difficulty: "Normal",
   startDate: "2017-06-12",
   hq: { city: "San Francisco", lon: -122.42, lat: 37.77 },
@@ -283,12 +283,11 @@ export const ARENA_START: StartCondition = {
   gpus: 32,
   approval: 50,
   scrutiny: 0,
-  startModel: { iq: 15, alignment: 90 },
   companyNameSuggestion: "Lantern Labs",
   briefingTitle: "Everyone starts equal",
   briefing: [
     "This morning Moodol's researchers published the transformer paper. Every lab in this game read it at the same moment.",
-    "{company} has what every other lab has: $5 million, a full rack of 32 GPUs, a small model of intelligence 15 that is 90% aligned, and you. Nobody else works here yet. There is no history to lean on. The other labs are run by AI players that learned this game by playing it against themselves, and they will not wait for you.",
+    "{company} has what every other lab has: $5 million, a full rack of 32 GPUs, and you. No models yet. Nobody else works here yet. There is no history to lean on. The other labs are run by AI players that learned this game by playing it against themselves, and they will not wait for you.",
     "Envy releases its chips on schedule. The first lab whose AI ascends wins.",
   ],
   strengths: ["Exactly what everyone else has", "Play against AI labs of your chosen difficulty, or just watch them"],

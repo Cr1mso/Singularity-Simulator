@@ -70,6 +70,7 @@ import {
 import { Campus } from "../components/Campus";
 import { campusPlots, gpuDelivery, labSeed } from "../campusPlots";
 import { Executives, Leads } from "../components/Executives";
+import { AiModelsCard } from "../components/AiModelsCard";
 import { ComputeCard } from "./ModelsView";
 import { SideCards } from "../components/SideCards";
 
@@ -361,8 +362,14 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
       <section className="side-card inspector">
         <p className="eyebrow">{title}{TIERED.includes(b.type) ? ` · Tier ${b.tier}` : ""}</p>
         <h3>{facility(game, b.id)?.name ?? def.name}</h3>
-        <p className="muted small">{def.description}</p>
+        {b.type !== "hq" && <p className="muted small">{def.description}</p>}
         <FacilityBody id={b.id} game={game} update={update} />
+        {b.type === "hq" && (
+          <>
+            <h4 className="sub-head hq-ops-head">Operations</h4>
+            <AiModelsCard game={game} update={update} embedded />
+          </>
+        )}
         <PlaceActions what={{ building: b.id }} game={game} update={update} onGo={onGo} />
       </section>
     );
@@ -541,7 +548,7 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
               <Executives game={game} update={update} />
             </>
           )}
-          {!next && <p className="muted small">{TALENT_ON ? "Regular employees work in the other buildings: click one to hire." : "Headquarters holds your first server rack. Employees work in the other buildings: click one to hire."}</p>}
+          {TALENT_ON && !next && <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>}
         </>
       ) : (
         <>
