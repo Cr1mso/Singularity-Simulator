@@ -29,21 +29,17 @@ export class CrashGuard extends Component<{ children: ReactNode }, State> {
     void navigator.clipboard?.writeText(this.details()).catch(() => {});
   };
 
-  private downloadSave = () => {
+  // the artifact viewer can't hand out files, so the save goes to the clipboard instead
+  private copySave = () => {
     try {
       const saves: Record<string, string> = {};
       for (const k of SAVE_KEYS) {
         const v = localStorage.getItem(k);
         if (v) saves[k] = v;
       }
-      const blob = new Blob([JSON.stringify({ error: this.details(), saves })], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "singularity-save.json";
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      void navigator.clipboard?.writeText(JSON.stringify({ error: this.details(), saves })).catch(() => {});
     } catch {
-      // storage unavailable: nothing to download
+      // storage unavailable: nothing to copy
     }
   };
 
@@ -54,7 +50,7 @@ export class CrashGuard extends Component<{ children: ReactNode }, State> {
         <div className="crash-box">
           <p className="eyebrow">Something broke</p>
           <h2>The game hit an error</h2>
-          <p>Your save is untouched. Send the details below (or the save file) to get it fixed.</p>
+          <p>Your save is untouched. Send the details below (or the save) to get it fixed.</p>
           <pre className="crash-details">{this.details()}</pre>
           <div className="btn-row">
             <button className="primary-btn" onClick={() => this.setState({ error: null, where: "" })}>
@@ -66,8 +62,8 @@ export class CrashGuard extends Component<{ children: ReactNode }, State> {
             <button className="secondary-btn" onClick={this.copy}>
               Copy details
             </button>
-            <button className="secondary-btn" onClick={this.downloadSave}>
-              Download save
+            <button className="secondary-btn" onClick={this.copySave}>
+              Copy save
             </button>
           </div>
         </div>
