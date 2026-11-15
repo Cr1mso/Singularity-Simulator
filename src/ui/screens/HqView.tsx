@@ -118,7 +118,7 @@ export function HqView({ game, update, startCampus = 0 }: Props & { startCampus?
             <h2>{game.companyName}</h2>
           </div>
           <span className="muted small">
-            {here === 0 ? `${game.land} of ${MAX_PLOTS} plots owned` : `${CAMPUS_SIZES[game.campuses.find((c) => c.id === here)!.size].name}, ${grid.owned} plots`} · click a
+            {here === 0 ? (game.land >= MAX_PLOTS ? "Headquarters and the lot beside it" : "Headquarters only") : `${CAMPUS_SIZES[game.campuses.find((c) => c.id === here)!.size].name}, ${grid.owned} plots`} · click a
             plot to build, hire and buy GPUs, click off it for the overview
           </span>
         </header>
@@ -129,7 +129,7 @@ export function HqView({ game, update, startCampus = 0 }: Props & { startCampus?
                 {id === 0 ? game.hq.city.split(",")[0] : campusName(game, id).split(",")[0]}
               </button>
             ))}
-            <button id="new-campus" className="campus-tab add" onClick={() => setBuying(true)} title={whyNotBuyCampus(game, "small") ?? "Buy land for another campus"}>
+            <button id="new-campus" className="campus-tab add" onClick={() => setBuying(true)} title={whyNotBuyCampus(game, "large") ?? "Buy land for another campus"}>
               + New campus
             </button>
           </nav>
@@ -190,7 +190,7 @@ export function CampusPanel({ game, update, pick, onPick, onClose, hqState, buyH
     <aside className="hq-side map-side" aria-label="Campus">
       <header className="map-side-head">
         <div>
-          <p className="eyebrow">{here === 0 ? "Your main campus" : "Satellite campus"} · {here === 0 ? `${game.land} of ${MAX_PLOTS} plots owned` : `${campusGrid(game, here).owned} plots`}</p>
+          <p className="eyebrow">{here === 0 ? "Your main campus" : "Satellite campus"} · {here === 0 ? (game.land >= MAX_PLOTS ? "Headquarters and the lot beside it" : "Headquarters only") : `${campusGrid(game, here).owned} plots`}</p>
           <h2>{here === 0 && hqState ? hqState : campusName(game, here).replace(" (main campus)", "")}</h2>
         </div>
         <button id="map-side-close" className="link-btn" onClick={onClose}>Close</button>
@@ -236,7 +236,7 @@ export function BuyCampusWindow({ game, update, onClose, onBought, where, why: w
           headquarters{TALENT_ON ? "; talent still sits at headquarters" : ""}.
         </p>
         <ul className="build-options">
-          {(Object.keys(CAMPUS_SIZES) as CampusSize[]).map((size) => {
+          {(["large"] as CampusSize[]).map((size) => {
             const def = CAMPUS_SIZES[size];
             const why = whyHere ?? whyNotBuyCampus(game, size);
             return (
@@ -249,7 +249,7 @@ export function BuyCampusWindow({ game, update, onClose, onBought, where, why: w
             );
           })}
         </ul>
-        {(whyHere ?? whyNotBuyCampus(game, "small")) && <span className="why small">{whyHere ?? whyNotBuyCampus(game, "small")}</span>}
+        {(whyHere ?? whyNotBuyCampus(game, "large")) && <span className="why small">{whyHere ?? whyNotBuyCampus(game, "large")}</span>}
       </section>
     </div>
   );
@@ -383,10 +383,10 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
         {TIERED.includes(b.type) ? <TierLine b={b} title={title} game={game} update={update} /> : <p className="eyebrow">{title}</p>}
         <h3>{facility(game, b.id)?.name ?? def.name}</h3>
         {b.type !== "hq" && <p className="muted small">{def.description}</p>}
-        {b.type === "hq" && (
+        {(b.type === "hq" || def.roles.includes("research")) && (
           <>
             <h4 className="sub-head hq-ops-head">Operations</h4>
-            <AiModelsCard game={game} update={update} embedded />
+            <AiModelsCard game={game} update={update} embedded ops={b.type === "hq" ? undefined : ["research"]} />
           </>
         )}
         <FacilityBody id={b.id} game={game} update={update} />
@@ -438,11 +438,11 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
     const why = whyNotBuyLand(game);
     return (
       <section className="side-card inspector">
-        <p className="eyebrow">{title} · For sale</p>
-        <h3>Buy this plot</h3>
-        <p className="muted small">The one plot beside your headquarters, for one more building. After it, room to grow means a new campus: click an empty state on the map.</p>
+        <p className="eyebrow">{campus === 0 ? "The lot next door" : title} · For sale</p>
+        <h3>Buy the lot next door</h3>
+        <p className="muted small">A standard 4×3 lot of 12 plots right beside your headquarters, all yours at once. After it, room to grow means a new campus in another state ({money(CAMPUS_SIZES.large.cost)}): click an empty state on the map.</p>
         <button id="buy-land" className="hq-btn" disabled={!!why} title={why ?? undefined} onClick={() => update(buyLand)}>
-          Buy land · {money(landPrice(game))}
+          Buy the lot · {money(landPrice(game))}
         </button>
         {why && <span className="why small">{why}</span>}
       </section>

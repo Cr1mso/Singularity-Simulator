@@ -134,6 +134,8 @@ import {
   postMethods,
   preAlgorithms,
   setAiGpus,
+  setResearchers,
+  idleResearchers,
   setServing,
   startCampaign,
   startScrape,
@@ -489,11 +491,13 @@ function grow(s: GameState, b: Brain): GameState {
   const total = Object.values(b.mix).reduce((n, x) => n + x, 0) || 1;
   const blocked = new Set<BotTask>(); // no desk for it and no way to make one yet: hire for the rest
   for (let i = 0; i < 40 && money > 0; i++) {
-    const counts = Object.fromEntries(BOT_TASKS.map((t) => [t, g.staff.filter((p) => p.task === t).length])) as Record<BotTask, number>;
+    // ML and alignment are researchers, counted by the topic they're on
+    const counts = Object.fromEntries(BOT_TASKS.map((t) => [t, t === "ml" || t === "alignment" ? g.researchSplit?.[t] ?? 0 : g.staff.filter((p) => p.task === t).length])) as Record<BotTask, number>;
     const staff = g.staff.length + 1;
-    const want = BOT_TASKS.filter((t) => !blocked.has(t) && b.mix[t] > 0.02 && ROLES.some((r) => r.task === t)).sort((x, y) => counts[x] / staff - b.mix[x] / total - (counts[y] / staff - b.mix[y] / total))[0];
+    const roleOfTask = (t: BotTask) => ROLES.find((r) => r.task === (t === "ml" || t === "alignment" ? "research" : t));
+    const want = BOT_TASKS.filter((t) => !blocked.has(t) && b.mix[t] > 0.02 && roleOfTask(t)).sort((x, y) => counts[x] / staff - b.mix[x] / total - (counts[y] / staff - b.mix[y] / total))[0];
     if (!want) break;
-    const role = ROLES.find((r) => r.task === want)!;
+    const role = roleOfTask(want)!;
     const place = facilities(g).find((f) => maxHire(g, f.id, role.id) > 0);
     if (!place) {
       const next = makeRoom(g, want);
@@ -506,8 +510,13 @@ function grow(s: GameState, b: Brain): GameState {
     }
     const salary = roleSalary(g, role);
     if (g.cash - roleHireCost(g, role) < reserve(g, b, salary)) break; // can't keep paying them
-    const next = hireRole(g, place.id, role.id);
+    let next = hireRole(g, place.id, role.id);
     if (next === g) break;
+    // a new researcher starts on Machine learning (or idle): put them on the topic it hired them for
+    if (want === "alignment") {
+      const sp = next.researchSplit;
+      next = idleResearchers(next) > 0 ? setResearchers(next, "alignment", sp.alignment + 1) : sp.ml > 0 ? { ...next, researchSplit: { ...sp, ml: sp.ml - 1, alignment: sp.alignment + 1 } } : next;
+    } else if (want === "ml" && idleResearchers(next) > 0) next = setResearchers(next, "ml", next.researchSplit.ml + 1);
     money -= g.cash - next.cash;
     g = next;
   }
@@ -537,7 +546,7 @@ function makeRoom(s: GameState, task: TaskId): GameState {
 
 /** Out of land: another campus, the biggest it can afford with this much. */
 function newCampus(s: GameState, money: number): GameState {
-  for (const size of ["large", "medium", "small"] as const) if (CAMPUS_SIZES[size].cost <= money && !whyNotBuyCampus(s, size)) return buyCampus(s, size);
+  for (const size of ["large"] as const) if (CAMPUS_SIZES[size].cost <= money && !whyNotBuyCampus(s, size)) return buyCampus(s, size);
   return s;
 }
 

@@ -2,8 +2,8 @@
 // Shown in the Operations tab and in the Headquarters window (operations are moving into the buildings, HQ first).
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { bestModel, iqText, type GameState } from "../../engine/game";
-import { DeployWindow, TrainWindow } from "../screens/ModelsView";
+import { bestModel, idleResearchers, iqText, researcherCount, type GameState } from "../../engine/game";
+import { DeployWindow, ResearchWindow, TrainWindow } from "../screens/ModelsView";
 import { PublicModels } from "./PublicModels";
 
 interface Props {
@@ -11,13 +11,18 @@ interface Props {
   update: (fn: (g: GameState) => GameState) => void;
   /** Every known model; without it, the card opens that window itself. */
   onOpenModels?: () => void;
-  /** Inside another card (the HQ window): a plain block with a smaller heading. */
+  /** Inside another card (a building's window): just the buttons. */
   embedded?: boolean;
+  /** Which operations a building offers (embedded only): HQ has all three, a Research Lab only research. */
+  ops?: ("train" | "deploy" | "research")[];
 }
 
-export function AiModelsCard({ game, update, onOpenModels, embedded }: Props) {
+export function AiModelsCard({ game, update, onOpenModels, embedded, ops = ["train", "deploy", "research"] }: Props) {
   const best = bestModel(game);
-  const [open, setOpen] = useState<"train" | "deploy" | "known" | null>(null);
+  const [open, setOpen] = useState<"train" | "deploy" | "research" | "known" | null>(null);
+  const researchers = researcherCount(game);
+  const idle = idleResearchers(game);
+  const researchNote = `${researchers} ${researchers === 1 ? "researcher" : "researchers"}${idle ? `, ${idle} on nothing` : ""}. Put them, and your own AI, on the skills you want.`;
   const run = game.training;
   const released = game.models.filter((m) => m.released).length;
   const inResearch = game.models.find((m) => m.id === game.deployedModelId);
@@ -28,13 +33,15 @@ export function AiModelsCard({ game, update, onOpenModels, embedded }: Props) {
     <>
       {open === "train" && win(<TrainWindow game={game} update={update} onClose={() => setOpen(null)} />)}
       {open === "deploy" && win(<DeployWindow game={game} update={update} onClose={() => setOpen(null)} />)}
+      {open === "research" && win(<ResearchWindow game={game} update={update} onClose={() => setOpen(null)} />)}
       {open === "known" && win(<PublicModels game={game} update={update} onClose={() => setOpen(null)} />)}
       {!embedded && <h3>AI models</h3>}
       {embedded ? (
         // in a building: just the two buttons (the bottom bar already shows your best model, the train window your data)
         <div className="btn-row hq-ops-btns">
-          <button id="hq-open-train" className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => setOpen("train")}>Train a model</button>
-          <button id="hq-open-deploy" className="hq-btn" onClick={() => setOpen("deploy")}>Deploy a model</button>
+          {ops.includes("train") && <button id={`${pre}open-train`} className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => setOpen("train")}>Train a model</button>}
+          {ops.includes("deploy") && <button id={`${pre}open-deploy`} className="hq-btn" onClick={() => setOpen("deploy")}>Deploy a model</button>}
+          {ops.includes("research") && <button id={`${pre}open-research`} className="hq-btn" title={researchNote} onClick={() => setOpen("research")}>Research</button>}
         </div>
       ) : (
       <>
@@ -66,8 +73,12 @@ export function AiModelsCard({ game, update, onOpenModels, embedded }: Props) {
           <span className="muted small">
             {game.models.length === 0
               ? "No models yet."
-              : `${game.models.length} ${game.models.length === 1 ? "model" : "models"}, ${released} released${inResearch ? `. ${inResearch.name} (${iqText(inResearch.score)}) is doing research` : ""}.`}
+              : `${game.models.length} ${game.models.length === 1 ? "model" : "models"}, ${released} released.`}
           </span>
+        </div>
+        <div className="op-action">
+          <button id="open-research" className="hq-btn" onClick={() => setOpen("research")}>Research</button>
+          <span className="muted small">{researchNote}{inResearch ? ` ${inResearch.name} (${iqText(inResearch.score)}) is doing research.` : ""}</span>
         </div>
       </div>
       </>

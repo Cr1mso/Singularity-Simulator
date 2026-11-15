@@ -14,8 +14,7 @@ export interface Role {
 }
 
 export const ROLES: Role[] = [
-  { id: "ml", name: "ML researcher", plural: "ML researchers", task: "ml", aspect: "research", level: 2, hireCost: 30_000, salary: 18_000 },
-  { id: "al", name: "Alignment researcher", plural: "Alignment researchers", task: "alignment", aspect: "safety", level: 2, hireCost: 30_000, salary: 18_000 },
+  { id: "researcher", name: "Researcher", plural: "Researchers", task: "research", aspect: "research", level: 2, hireCost: 30_000, salary: 18_000 },
   { id: "data", name: "Data engineer", plural: "Data engineers", task: "data", aspect: "data", level: 2, hireCost: 20_000, salary: 16_000 },
   { id: "pr", name: "PR specialist", plural: "PR specialists", task: "pr", aspect: "charisma", level: 2, hireCost: 20_000, salary: 15_000 },
   { id: "product", name: "Product manager", plural: "Product managers", task: "product", aspect: "negotiation", level: 2, hireCost: 25_000, salary: 17_000 },

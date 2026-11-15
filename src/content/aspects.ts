@@ -20,6 +20,7 @@ export const ASPECT_NAME: Record<Aspect, string> = Object.fromEntries(ASPECTS.ma
 
 /** The aspects each kind of work uses. Skill at a task is the average of these levels. */
 export const TASK_ASPECTS: Record<TaskId, Aspect[]> = {
+  research: ["research", "math"],
   ml: ["research", "math"],
   data: ["data", "coding"],
   training: ["infra", "coding"],
@@ -57,7 +58,7 @@ export interface Specialty {
 }
 
 export const SPECIALTIES: Specialty[] = [
-  { aspect: "research", name: "ML researchers", singular: "ML researcher", weight: 1 },
+  { aspect: "research", name: "Researchers", singular: "Researcher", weight: 1 },
   { aspect: "math", name: "Mathematicians", singular: "mathematician", weight: 1 },
   { aspect: "coding", name: "Software engineers", singular: "software engineer", weight: 1 },
   { aspect: "data", name: "Data scientists", singular: "data scientist", weight: 1 },
@@ -77,6 +78,7 @@ export function tasksFor(aspect: Aspect): TaskId[] {
 
 /** The specialty a starting employee gets for a task. */
 export const DEFAULT_SPECIALTY: Record<TaskId, Aspect> = {
+  research: "research",
   ml: "research",
   data: "data",
   training: "infra",

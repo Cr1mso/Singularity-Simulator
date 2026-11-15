@@ -1048,7 +1048,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 58;
+export const SAVE_VERSION = 59;
 
 export type AiField = Field;
 
@@ -1099,6 +1099,7 @@ export interface GameState {
   deployedModelId: number | null; // your model working as an AI employee
   researchGpus: number; // GPUs running copies of it, all fields together
   aiSplit: Record<AiField, number>; // GPUs running copies on each kind of research
+  researchSplit: Record<AiField, number>; // researchers on each kind of research (the Research operation); new hires start on Machine learning
   gpuHome: Record<number, number>; // GPUs you bought for each place (facility id); see gpusAt
   aiTask: TaskId; // what rented rival models work on
   rivalDates: Record<string, string>; // when labs that appear by events (not by date) entered the race
@@ -1290,7 +1291,7 @@ function perkTotal(state: GameState, key: keyof Perk): number {
 }
 
 function emptyAssign(): Assignments {
-  return { ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0, law: 0, recon: 0, product: 0, policy: 0 };
+  return { research: 0, ml: 0, alignment: 0, data: 0, training: 0, security: 0, pr: 0, fundraising: 0, recruiting: 0, law: 0, recon: 0, product: 0, policy: 0 };
 }
 
 function mapTasks<T>(fn: (t: TaskId) => T): Record<TaskId, T> {
@@ -1424,14 +1425,15 @@ export function createGame(
   for (const t of TASKS.map((x) => x.id)) {
     (start.team[t] ?? []).forEach((n, i) => {
       const level = GRADED_TASKS.includes(t) ? i + 1 : roleFor(t).level;
-      for (let k = 0; k < n; k++) staff.push({ id: staff.length + 1, aspect: roleFor(t, level).aspect, level, task: t, days: 0, building: 0 });
+      const task: TaskId = t === "ml" || t === "alignment" ? "research" : t; // researchers, on that topic
+      for (let k = 0; k < n; k++) staff.push({ id: staff.length + 1, aspect: roleFor(task, level).aspect, level, task, days: 0, building: 0 });
     });
   }
   const homes = { buildings, farms: [] as Farm[], staff, land: Math.min(MAX_PLOTS, buildings.length), nextBuildingId: buildings.length + 1 };
   const farmPlot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !buildings.some((b) => b.plot === i)) ?? MAX_PLOTS - 1;
   homes.farms = startFarms(start.gpus - hqRacks * RACK_SLOTS, farmPlot); // first, so data engineers can sit in it
   settleStaff(homes);
-  const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + homes.farms.length)); // just what stands there: the plot beside HQ is bought
+  const land = Math.max(homes.land, buildings.length + homes.farms.length) > 1 ? MAX_PLOTS : 1; // HQ alone, or the lot beside it too if anything had to go there
   const eliteXp: GameState["eliteXp"] = {};
   for (const id of start.elites) eliteXp[id] = initialXp(id);
   // Executives start with their given title and task, or on what they're best at.
@@ -1490,6 +1492,7 @@ export function createGame(
     deployedModelId: null,
     researchGpus: 0,
     aiSplit: emptySplit(),
+    researchSplit: { ...emptySplit(), ml: sumTeam(start.team.ml), alignment: sumTeam(start.team.alignment) },
     gpuHome: {},
     aiTask: "ml",
     rivalDates: {},
@@ -1711,6 +1714,15 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       });
       game.land = Math.min(game.land, MAX_PLOTS);
     }
+    // version 59: ML and alignment researchers are one kind, researchers, each on a topic (the Research operation);
+    // the main campus is HQ plus a 4×3 lot beside it, owned whole once any of it was
+    if (fromVersion < 59) {
+      const split = emptySplit();
+      for (const p of game.staff) if (p.task === "ml" || p.task === "alignment") split[p.task]++;
+      game.staff = game.staff.map((p) => (p.task === "ml" || p.task === "alignment" ? { ...p, task: "research" as TaskId, aspect: roleFor("research").aspect } : p));
+      game.researchSplit = split;
+      if (game.land > 1) game.land = MAX_PLOTS;
+    }
     settleStaff(game); // regular staff move out of Headquarters, which is for executives now
     game.models = game.models.map((m) => ({
       ...m,
@@ -1884,12 +1896,12 @@ function settleStaff(g: Pick<GameState, "buildings" | "farms" | "staff" | "land"
       // data engineers work in data centers: a small one goes up for them
       const id = g.farms.reduce((n, f) => Math.max(n, f.id), 0) + 1;
       g.farms.push({ id, kind: "small", site: null, campus: 0, plot, daysLeft: 0, upgrade: null });
-      g.land = Math.max(g.land, plot + 1);
+      g.land = MAX_PLOTS; // the whole lot comes with it
       seat = facility(g, -id);
     } else if (!seat && type && plot !== undefined) {
       const b: Building = { id: g.nextBuildingId++, type, plot, campus: 0, daysLeft: 0, racks: 0, tier: 1, upgradeDays: 0 };
       g.buildings.push(b);
-      g.land = Math.max(g.land, plot + 1);
+      g.land = MAX_PLOTS; // the whole lot comes with it
       seat = facility(g, b.id);
     }
     p.building = (seat ?? places.find((f) => facilityAllows(f, p.task) && f.id !== 0))?.id ?? 0;
@@ -1927,13 +1939,30 @@ export function hireRole(state: GameState, facilityId: number, roleId: string): 
   if (whyNotHireRole(state, facilityId, roleId)) return state;
   const role = ROLE_BY_ID[roleId];
   const p: Employee = { id: state.nextPersonId, aspect: role.aspect, level: role.level, task: role.task, days: 0, building: facilityId };
-  return { ...state, cash: state.cash - roleHireCost(state, role), staff: [...state.staff, p], nextPersonId: state.nextPersonId + 1 };
+  const researchSplit = role.task === "research" && idleResearchers(state) === 0 ? { ...emptySplit(), ...state.researchSplit, ml: (state.researchSplit?.ml ?? 0) + 1 } : state.researchSplit;
+  return { ...state, cash: state.cash - roleHireCost(state, role), staff: [...state.staff, p], nextPersonId: state.nextPersonId + 1, researchSplit };
 }
 
 /** Let one person in a role at a place go: the newest. */
 export function fireRole(state: GameState, facilityId: number, roleId: string): GameState {
   const here = state.staff.filter((p) => p.building === facilityId && roleOf(p).id === roleId).sort((a, b) => a.days - b.days);
-  return here.length ? { ...state, staff: state.staff.filter((p) => p.id !== here[0].id) } : state;
+  if (!here.length) return state;
+  const out = { ...state, staff: state.staff.filter((p) => p.id !== here[0].id) };
+  return here[0].task === "research" ? fitResearch(out) : out;
+}
+
+/** After researchers leave, take them off topics (the busiest first) so the split never counts people you don't have. */
+export function fitResearch(state: GameState): GameState {
+  const split = { ...emptySplit(), ...state.researchSplit };
+  let over = AI_FIELDS.reduce((n, f) => n + split[f], 0) - researcherCount(state);
+  if (over <= 0) return state;
+  while (over > 0) {
+    const f = AI_FIELDS.reduce((a, b) => (split[b] > split[a] ? b : a));
+    if (split[f] <= 0) break;
+    split[f]--;
+    over--;
+  }
+  return { ...state, researchSplit: split };
 }
 
 /** The most people of a role you could hire at a place right now: free desks (or posts) and cash allowing. */
@@ -2259,6 +2288,8 @@ export function levelPerkText(state: GameState, task: TaskId): string {
   const p = levelPerks(state);
   const pct = (x: number) => `${Math.round((x - 1) * 100)}%`;
   switch (task) {
+    case "research":
+      return "Researchers earn points in whichever skill you put them on (the Research operation).";
     case "ml":
       return `Models ×${(1 + 0.08 * (mlLevel(state) - 1)).toFixed(2)} smarter. Running ahead of alignment raises misalignment risk.`;
     case "alignment":
@@ -2356,7 +2387,7 @@ function hasWorker(state: GameState, task: TaskId): boolean {
 }
 
 export const FIELD_UNLOCK: Partial<Record<Field, { text: string; open: (s: GameState) => boolean }>> = {
-  alignment: { text: "Hire an alignment researcher to open Alignment.", open: (s) => hasWorker(s, "alignment") },
+  alignment: { text: "Hire a researcher to open Alignment.", open: (s) => hasWorker(s, "research") || hasWorker(s, "alignment") },
   marketing: { text: "Build a Sales and Marketing center, or hire a lawyer or financial manager, to open Business.", open: (s) => s.buildings.some((b) => b.type === "marketing_pod" && b.daysLeft === 0) || hasWorker(s, "law") || hasWorker(s, "fundraising") },
   security: { text: "Hire a security specialist to open Security.", open: (s) => hasWorker(s, "security") },
   science: { text: "Build a frontier lab (biology, physics, robotics or a chip foundry) to open Science.", open: (s) => s.buildings.some((b) => FRONTIER_LABS.includes(b.type) && b.daysLeft === 0) },
@@ -2507,12 +2538,56 @@ export function buildingBonus(state: GameState, task: TaskId): number {
   return 1 + BUILDING_BONUS; // buildings add desks now, not speed
 }
 
+/** People in a start's team for one job. */
+function sumTeam(t: number[] | undefined): number {
+  return (t ?? []).reduce((n, x) => n + x, 0);
+}
+
+/** Researchers you employ. */
+export function researcherCount(state: Pick<GameState, "staff">): number {
+  return state.staff.filter((p) => p.task === "research").length;
+}
+
+/** Researchers on a topic, as the Research operation set them (scaled down if some have since left). */
+export function researchersOn(state: Pick<GameState, "staff" | "researchSplit">, field: AiField): number {
+  const split = state.researchSplit ?? emptySplit();
+  const total = AI_FIELDS.reduce((n, f) => n + (split[f] ?? 0), 0);
+  const have = researcherCount(state);
+  return total > have && total > 0 ? ((split[field] ?? 0) * have) / total : split[field] ?? 0;
+}
+
+/** Researchers on no topic: they get nothing done. */
+export function idleResearchers(state: Pick<GameState, "staff" | "researchSplit">): number {
+  return Math.max(0, researcherCount(state) - AI_FIELDS.reduce((n, f) => n + (state.researchSplit?.[f] ?? 0), 0));
+}
+
+/** Research effort a day on one topic from your researchers: how many, times how good they are. */
+export function researchEffort(state: Pick<GameState, "staff" | "researchSplit">, field: AiField): number {
+  const people = state.staff.filter((p) => p.task === "research");
+  if (!people.length) return 0;
+  const level = people.reduce((n, p) => n + p.level, 0) / people.length;
+  return researchersOn(state, field) * level;
+}
+
+/** Put this many researchers on a topic (taking them from the idle ones). */
+export function setResearchers(state: GameState, field: AiField, n: number): GameState {
+  const cur = state.researchSplit?.[field] ?? 0;
+  const v = Math.max(0, Math.min(Math.round(n), cur + idleResearchers(state)));
+  return { ...state, researchSplit: { ...emptySplit(), ...state.researchSplit, [field]: v } };
+}
+
+/** Researchers can only work on skills you can see. */
+export function whyNotResearch(state: GameState, field: AiField): string | null {
+  return fieldOpen(state, field) ? null : "That skill isn't open yet.";
+}
+
 /** Effort per day on each task: each employee's level, each executive's skill and your AI employee, times building bonuses. */
 export function effort(state: GameState, withAi = true): Assignments {
   const out = emptyAssign();
   for (const t of TASKS) {
     let e = state.staff.reduce((n, p) => n + (p.task === t.id ? p.level : 0), 0);
     for (const id of state.elites) e += eliteContribution(state, id, t.id);
+    if (t.id === "ml" || t.id === "alignment") e += researchEffort(state, t.id); // researchers on those topics raise the levels too
     if (!withAi) {
       out[t.id] = e * buildingBonus(state, t.id);
       continue;
@@ -2605,7 +2680,7 @@ export function landPrice(_state: GameState): number {
 
 /** Returns why the player can't buy land, or null if they can. */
 export function whyNotBuyLand(state: GameState): string | null {
-  if (state.land >= MAX_PLOTS) return "You own every plot here. Buy another campus in another state.";
+  if (state.land >= MAX_PLOTS) return "You own the lot already. Buy another campus in another state.";
   if (hqBuilding(state).type !== "hq") return "Move into a real headquarters before you buy land.";
   if (state.cash < landPrice(state)) return "Not enough cash.";
   return null;
@@ -2613,7 +2688,7 @@ export function whyNotBuyLand(state: GameState): string | null {
 
 export function buyLand(state: GameState): GameState {
   if (whyNotBuyLand(state)) return state;
-  return { ...state, cash: state.cash - landPrice(state), land: state.land + 1 };
+  return { ...state, cash: state.cash - landPrice(state), land: MAX_PLOTS, news: addNews(state, `${state.companyName} bought the lot next to its headquarters: 12 plots.`) };
 }
 
 export function whyNotBuild(state: GameState, type: BuildingType, plot: number, campus = 0): string | null {
@@ -2951,7 +3026,8 @@ export function pointsPerDay(state: GameState, e = effort(state, false)): Record
   const out = emptySplit();
   for (const f of AI_FIELDS) {
     const people = Object.entries(FIELD_SOURCES[f]).reduce((n, [t, w]) => n + e[t as TaskId] * (w ?? 0), 0);
-    out[f] = (people + aiEffort(state, f) + (f === "science" ? labScience(state) : 0)) * POINTS_PER_EFFORT * mult(f);
+    const researchers = f === "ml" || f === "alignment" ? 0 : researchEffort(state, f); // ML and alignment researchers come in through effort
+    out[f] = (people + researchers + aiEffort(state, f) + (f === "science" ? labScience(state) : 0)) * POINTS_PER_EFFORT * mult(f);
   }
   return out;
 }
@@ -3000,6 +3076,11 @@ export function fieldBreakdown(state: GameState, f: Field): FieldBreakdown {
       if (v > 0 && r) sources.push({ label: `Rented ${rivalModel(state, r).name} (${taskLower(t)})`, value: v });
     }
     if (c > 1 && (sources.length > before || (aiField && aiEffort(state, aiField) > 0))) usedCrunch = true;
+  }
+  {
+    const n = researchersOn(state, f);
+    const w = f === "ml" || f === "alignment" ? buildingBonus(state, f) * (crunch && f === "ml" ? 1.3 : 1) : 1;
+    if (n > 0) sources.push({ label: `${Math.round(n)} ${Math.round(n) === 1 ? "researcher" : "researchers"}`, value: researchEffort(state, f) * POINTS_PER_EFFORT * w });
   }
   ai += aiEffort(state, f) * POINTS_PER_EFFORT;
   if (ai > 0) sources.push({ label: `${model?.name ?? "Your AI"} (your AI)`, value: ai });
@@ -4238,7 +4319,7 @@ export function hasUnlock(state: Pick<GameState, "algorithms">, key: string): bo
 
 /** A campus's grid: columns, rows and how many of its plots you own. */
 export function campusGrid(state: GameState, campus: number): { cols: number; rows: number; owned: number } {
-  if (campus === 0) return { cols: 4, rows: 3, owned: state.land };
+  if (campus === 0) return { cols: 7, rows: 3, owned: state.land }; // the headquarters block (3×3) and the 4×3 lot beside it
   const c = state.campuses.find((x) => x.id === campus);
   const size = CAMPUS_SIZES[c?.size ?? "small"];
   return { cols: size.cols, rows: size.rows, owned: size.cols * size.rows };

@@ -1,7 +1,7 @@
 // The kinds of work your people can do. Basic employees can do any of them; executives only
 // the ones in their skill set.
 
-export type TaskId = "ml" | "alignment" | "data" | "training" | "security" | "pr" | "product" | "fundraising" | "recruiting" | "law" | "policy" | "recon";
+export type TaskId = "research" | "ml" | "alignment" | "data" | "training" | "security" | "pr" | "product" | "fundraising" | "recruiting" | "law" | "policy" | "recon";
 
 export interface TaskDef {
   id: TaskId;
@@ -10,6 +10,7 @@ export interface TaskDef {
 }
 
 export const TASKS: TaskDef[] = [
+  { id: "research", name: "Research", description: "Researchers. Each works on the topic you put them on in the Research operation (at Headquarters or a Research Lab), earning that skill's points; on Machine learning and Alignment they also raise your ML and alignment levels." },
   { id: "ml", name: "ML research", description: "Runs research projects that may discover new algorithms. Algorithms make every model you train stronger." },
   { id: "data", name: "Data engineering", description: "Cleans, filters and organizes training data. Earns Data skill points, and every data operation (Operations → Data) brings in more the bigger the team, up to double." },
   { id: "training", name: "Model training", description: "Runs your training runs. No one on it means no training. Skilled people squeeze more out of each run." },

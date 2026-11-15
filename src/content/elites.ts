@@ -18,6 +18,7 @@ export const STATS: { id: Stat; name: string; description: string }[] = [
 
 /** How much each stat counts towards an executive's skill at each kind of work. Weights add up to 1. */
 export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
+  research: { intelligence: 0.7, creativity: 0.3 },
   ml: { intelligence: 0.7, creativity: 0.3 },
   data: { intelligence: 0.5, creativity: 0.5 },
   training: { intelligence: 0.7, loyalty: 0.3 },

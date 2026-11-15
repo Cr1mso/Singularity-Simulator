@@ -44,6 +44,10 @@ import {
   gpusForCopies,
   iqText,
   setAiGpus,
+  setResearchers,
+  researchEffort,
+  researcherCount,
+  idleResearchers,
   AI_APTITUDE,
   AI_FIELDS,
   type AiField,
@@ -334,6 +338,57 @@ export function DeployWindow({ game, update, onClose }: Props & { onClose: () =>
             {topRival && ` The smartest rival model is ${topRival.name} from ${topRival.owner}, at intelligence ${iqText(topRival.score)}.`}
           </p>
         </section>
+      </section>
+    </div>
+  );
+}
+
+/** The Research operation (at Headquarters or a Research Lab): put researchers, and your own AI, on each skill. */
+export function ResearchWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+  const total = researcherCount(game);
+  const idle = idleResearchers(game);
+  const FIELD_NAME: Record<AiField, string> = { ...FIELD_NAMES, ml: "Machine learning" };
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="research-title">
+        <header className="modal-head">
+          <div>
+            <p className="eyebrow">Operations</p>
+            <h2 id="research-title">Research</h2>
+          </div>
+          <button id="research-close" className="link-btn" onClick={onClose}>Close</button>
+        </header>
+        <section className="side-card" id="research-people">
+          <h3>Researchers</h3>
+          <p className="muted small">
+            {total === 0
+              ? "No researchers yet. Hire them at your headquarters or a Research Lab."
+              : `${total} ${total === 1 ? "researcher" : "researchers"}${idle > 0 ? `, ${idle} on nothing` : ""}. Each earns points in the skill you put them on; on Machine learning and Alignment they also raise your ML and alignment levels.`}
+          </p>
+          {total > 0 && (
+            <ul className="farm-list owned">
+              {AI_FIELDS.filter((f) => fieldOpen(game, f)).map((f) => {
+                const n = game.researchSplit?.[f] ?? 0;
+                return (
+                  <li key={f}>
+                    <span>
+                      {FIELD_NAME[f]}
+                      <br />
+                      <span className="muted small">+{researchEffort(game, f).toFixed(1)} effort</span>
+                    </span>
+                    <span className="stepper">
+                      <button className="step-btn step-word" aria-label={`No researchers on ${FIELD_NAME[f]}`} disabled={n <= 0} onClick={() => update((g) => setResearchers(g, f, 0))}>0</button>
+                      <HoldButton id={`res-less-${f}`} aria-label={`Fewer researchers on ${FIELD_NAME[f]}`} disabled={n <= 0} onStep={() => update((g) => setResearchers(g, f, (g.researchSplit?.[f] ?? 0) - 1))}>−</HoldButton>
+                      <span className="mono small">{n}</span>
+                      <HoldButton id={`res-more-${f}`} aria-label={`More researchers on ${FIELD_NAME[f]}`} disabled={idle === 0} onStep={() => update((g) => setResearchers(g, f, (g.researchSplit?.[f] ?? 0) + 1))}>+</HoldButton>
+                      <button className="step-btn step-word" aria-label={`Every free researcher on ${FIELD_NAME[f]}`} disabled={idle === 0} onClick={() => update((g) => setResearchers(g, f, Infinity))}>Max</button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
         <ResearchUse game={game} update={update} />
       </section>
     </div>
@@ -351,12 +406,8 @@ function ResearchUse({ game, update }: Props) {
   const deployWhy = chosen ? whyNotDeploy(game, chosen.id) : "No models yet.";
   return (
     <section className="side-card" id="research-use">
-      <h3>Use a model for research</h3>
-      <p className="muted small">
-        Copies of your model work alongside your researchers. Each copy is as skilled as its intelligence allows (an average-human model at 100 works like a postdoc), and more
-        compute runs more copies. Split its compute between skills: it earns their points, and does the work where there is some (data, security, public relations,
-        fundraising). It's best at work done on a computer and worst at company expansion and spying. With Recursive self-improvement, a model on ML research rewrites itself: slowly at first, then exponentially past intelligence 150, all the way to 1,000,000.
-      </p>
+      <h3>Your AI on research</h3>
+      <p className="muted small">Copies of one of your models work alongside your researchers, as skilled as its intelligence allows. More compute runs more copies.</p>
       {game.models.length === 0 ? (
         <p className="muted small">No models yet.</p>
       ) : (
