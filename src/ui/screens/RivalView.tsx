@@ -9,7 +9,7 @@ import { rivalPlots, storyHqDesigns } from "../campusPlots";
 
 export function RivalView({ rival, game, update, onBack }: { rival: Rival; game: GameState; update: (fn: (g: GameState) => GameState) => void; onBack: () => void }) {
   const why = whyNotPoach(game, rival.id);
-  const { cols, rows, plots } = rivalPlots(rival, storyHqDesigns(game)[rival.id]);
+  const { cols, rows, plots, rects } = rivalPlots(rival, storyHqDesigns(game)[rival.id]);
   const buildings = plots.filter((p) => p.kind === "building").length;
   const model = rivalModel(game, rival);
   return (
@@ -62,7 +62,7 @@ export function RivalView({ rival, game, update, onBack }: { rival: Rival; game:
         </div>
       </header>
       <div className="campus-frame">
-        <Campus cols={cols} rows={rows} plots={plots} label={`${rival.name} campus`} seed={hashText(rival.id)} accent={rival.color} />
+        <Campus cols={cols} rows={rows} plots={plots} rects={rects} label={`${rival.name} campus`} seed={hashText(rival.id)} accent={rival.color} />
       </div>
     </div>
   );

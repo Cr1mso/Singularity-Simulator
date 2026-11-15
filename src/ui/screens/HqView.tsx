@@ -98,7 +98,7 @@ export function HqView({ game, update, startCampus = 0 }: Props & { startCampus?
   const here = campus === 0 || game.campuses.some((c) => c.id === campus) ? campus : 0;
   const grid = campusGrid(game, here);
 
-  const { plots } = campusPlots(game, here);
+  const { plots, rects } = campusPlots(game, here);
   const truck = gpuDelivery(game);
 
   const goTo = (c: number, plot: number | null) => (setSite(null), setCampus(c), setSelected(plot));
@@ -140,6 +140,7 @@ export function HqView({ game, update, startCampus = 0 }: Props & { startCampus?
             cols={grid.cols}
             rows={grid.rows}
             plots={plots}
+            rects={rects}
             selected={selected}
             onSelect={(i) => (setSite(null), setSelected(i === selected ? null : i))}
             label={`${campusName(game, here)} campus`}
@@ -439,7 +440,7 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
       <section className="side-card inspector">
         <p className="eyebrow">{title} · For sale</p>
         <h3>Buy this plot</h3>
-        <p className="muted small">More land means more buildings. Each plot costs more than the last. Once you own all {MAX_PLOTS}, you can buy a new campus somewhere else.</p>
+        <p className="muted small">The one plot beside your headquarters, for one more building. After it, room to grow means a new campus: click an empty state on the map.</p>
         <button id="buy-land" className="hq-btn" disabled={!!why} title={why ?? undefined} onClick={() => update(buyLand)}>
           Buy land · {money(landPrice(game))}
         </button>

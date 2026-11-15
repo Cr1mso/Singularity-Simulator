@@ -5,12 +5,29 @@ import { RIVALS, type Rival } from "../content/rivals";
 import { storyDesigns } from "./components/hqDesigns";
 import { campusGrid, chipCount, facility, hqBuilding, landPrice, plotContents, type GameState } from "../engine/game";
 import type { ArtType } from "./components/BuildingArt";
-import type { PlotState } from "./components/CampusScene";
+import type { PlotRect, PlotState } from "./components/CampusScene";
 import { money } from "./format";
 
-export function campusPlots(game: GameState, campus: number, design?: number): { cols: number; rows: number; plots: PlotState[] } {
+/** The main campus: the headquarters block, 3×3 plots, with the one plot you can buy beside the middle of it. */
+export const MAIN_RECTS: PlotRect[] = [
+  { c: 0, r: 0, w: 3, h: 3 },
+  { c: 3, r: 1, w: 1, h: 1 },
+];
+
+/** A big headquarters at the top left of a grid `cols` wide, and `n` more plots filling the cells round it. */
+export function bigHqRects(n: number, cols: number): { rows: number; rects: PlotRect[] } {
+  const rects: PlotRect[] = [{ c: 0, r: 0, w: 3, h: 3 }];
+  for (let cell = 0; rects.length < n + 1; cell++) {
+    const c = cell % cols, r = Math.floor(cell / cols);
+    if (c < 3 && r < 3) continue;
+    rects.push({ c, r, w: 1, h: 1 });
+  }
+  return { rows: Math.max(3, ...rects.map((q) => q.r + q.h)), rects };
+}
+
+export function campusPlots(game: GameState, campus: number, design?: number): { cols: number; rows: number; plots: PlotState[]; rects?: PlotRect[] } {
   const grid = campusGrid(game, campus);
-  const plots: PlotState[] = Array.from({ length: grid.cols * grid.rows }, (_, i) => {
+  const plots: PlotState[] = Array.from({ length: campus === 0 ? MAIN_RECTS.length : grid.cols * grid.rows }, (_, i) => {
     const { building: b, farm: f } = plotContents(game, campus, i);
     if (b) {
       const def = BUILDINGS[b.type];
@@ -25,23 +42,23 @@ export function campusPlots(game: GameState, campus: number, design?: number): {
     if (campus === 0 && i === game.land) return { kind: "forsale", price: money(landPrice(game)) };
     return { kind: "locked" };
   });
-  return { cols: grid.cols, rows: grid.rows, plots };
+  return campus === 0 ? { cols: grid.cols, rows: grid.rows, plots, rects: MAIN_RECTS } : { cols: grid.cols, rows: grid.rows, plots };
 }
 
 const EXTRA_NAMES: Record<string, string> = { datacenter: "Data Center", office: "Offices" };
 
 /** A scripted rival's campus, from the buildings it's known for, with its headquarters first. */
-export function rivalPlots(rival: Rival, design?: number): { cols: number; rows: number; plots: PlotState[] } {
+export function rivalPlots(rival: Rival, design?: number): { cols: number; rows: number; plots: PlotState[]; rects: PlotRect[] } {
   const types: ArtType[] = ["hq", ...rival.campus.flatMap((c) => Array.from({ length: c.count }, () => c.type))];
   const cols = types.length > 16 ? 6 : 4;
-  const rows = Math.max(2, Math.ceil(types.length / cols));
-  const plots: PlotState[] = Array.from({ length: cols * rows }, (_, i) => {
+  const { rows, rects } = bigHqRects(types.length - 1, cols);
+  const plots: PlotState[] = rects.map((_, i) => {
     const type = types[i];
     if (!type) return { kind: "locked" };
     if (type === "hq") return { kind: "building", type, label: rival.name, sign: rival.name, design, progress: 1 };
     return { kind: "building", type, label: type in BUILDINGS ? BUILDINGS[type as keyof typeof BUILDINGS].name : EXTRA_NAMES[type], progress: 1 };
   });
-  return { cols, rows, plots };
+  return { cols, rows, plots, rects };
 }
 
 /** How many GPUs a lab has (a rise sends a delivery truck) and where the trucks unload. */

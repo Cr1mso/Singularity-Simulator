@@ -13,7 +13,7 @@ import { loadCountries, loadNation, loadStates, type Countries } from "../mapDat
 import { useSettings } from "../settings";
 import { placeSlots, stateCapacity, type Placed, type SlotReq } from "../globePlaces";
 import { countryTerrain, STATE_TERRAIN, TERRAIN } from "../../content/usMap";
-import { CampusScene, RING, sceneGeometry, type PlotState } from "./CampusScene";
+import { CampusScene, RING, sceneGeometry, type PlotRect, type PlotState } from "./CampusScene";
 import { p } from "./campusArt";
 
 export interface MapSite {
@@ -25,6 +25,7 @@ export interface MapSite {
   cols: number;
   rows: number;
   plots: PlotState[];
+  rects?: PlotRect[]; // plots that span more than one (the big headquarters)
   seed: number;
   onClick?: () => void;
   gpuCount?: number;
@@ -380,6 +381,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                         cols={s.cols}
                         rows={s.rows}
                         plots={s.plots}
+                        rects={s.rects}
                         seed={s.seed}
                         stub={STUB}
                         accent={s.color}

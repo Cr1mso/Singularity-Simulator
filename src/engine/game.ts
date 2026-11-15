@@ -26,6 +26,7 @@ import {
   CAMPUS_SIZES,
   isHq,
   MAX_PLOTS,
+  MAIN_PLOT_PRICE,
   MAX_TIER,
   RACK_COST,
   RACK_SLOTS,
@@ -1047,7 +1048,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 57;
+export const SAVE_VERSION = 58;
 
 export type AiField = Field;
 
@@ -1426,11 +1427,11 @@ export function createGame(
       for (let k = 0; k < n; k++) staff.push({ id: staff.length + 1, aspect: roleFor(t, level).aspect, level, task: t, days: 0, building: 0 });
     });
   }
-  const homes = { buildings, farms: [] as Farm[], staff, land: start.land, nextBuildingId: buildings.length + 1 };
+  const homes = { buildings, farms: [] as Farm[], staff, land: Math.min(MAX_PLOTS, buildings.length), nextBuildingId: buildings.length + 1 };
   const farmPlot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !buildings.some((b) => b.plot === i)) ?? MAX_PLOTS - 1;
   homes.farms = startFarms(start.gpus - hqRacks * RACK_SLOTS, farmPlot); // first, so data engineers can sit in it
   settleStaff(homes);
-  const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + homes.farms.length + 1)); // always a free plot to build on
+  const land = Math.min(MAX_PLOTS, Math.max(homes.land, buildings.length + homes.farms.length)); // just what stands there: the plot beside HQ is bought
   const eliteXp: GameState["eliteXp"] = {};
   for (const id of start.elites) eliteXp[id] = initialXp(id);
   // Executives start with their given title and task, or on what they're best at.
@@ -1691,6 +1692,25 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     // version 55: scraping runs by itself; whoever was running a scrape goes back to their old work
     if (fromVersion < 55 && game.scrape) Object.assign(game, stopScrape(game, "Scraping runs by itself now: your scrapers keep going with every data engineer, no talent needed."));
     if (!game.algorithms.includes("farm_small")) game.algorithms = [...game.algorithms, "farm_small"];
+    // version 58: the main campus is the big headquarters block and one plot beside it. Anything on its other
+    // plots moves, as it stands, to new large campuses in other states (bought for it, nothing to pay).
+    if (fromVersion < 58) {
+      const movers = [
+        ...game.buildings.filter((b) => (b.campus ?? 0) === 0 && b.plot !== null && b.plot >= MAX_PLOTS).map((b) => ({ kind: "b" as const, id: b.id })),
+        ...game.farms.filter((f) => f.campus === 0 && f.plot !== null && f.plot >= MAX_PLOTS).map((f) => ({ kind: "f" as const, id: f.id })),
+      ];
+      const per = CAMPUS_SIZES.large.cols * CAMPUS_SIZES.large.rows;
+      movers.forEach((m, i) => {
+        if (i % per === 0) {
+          const id = game.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
+          game.campuses = [...game.campuses, { id, size: "large", city: CAMPUS_CITIES[game.campuses.length] ?? `Campus ${id}` }];
+        }
+        const campus = game.campuses[game.campuses.length - 1].id, plot = i % per;
+        if (m.kind === "b") game.buildings = game.buildings.map((b) => (b.id === m.id ? { ...b, campus, plot } : b));
+        else game.farms = game.farms.map((f) => (f.id === m.id ? { ...f, campus, plot } : f));
+      });
+      game.land = Math.min(game.land, MAX_PLOTS);
+    }
     settleStaff(game); // regular staff move out of Headquarters, which is for executives now
     game.models = game.models.map((m) => ({
       ...m,
@@ -2579,13 +2599,13 @@ export function rates(state: GameState) {
 
 // ---------- Land and construction ----------
 
-export function landPrice(state: GameState): number {
-  return Math.round(250_000 * 1.45 ** Math.max(0, state.land - 2));
+export function landPrice(_state: GameState): number {
+  return MAIN_PLOT_PRICE;
 }
 
 /** Returns why the player can't buy land, or null if they can. */
 export function whyNotBuyLand(state: GameState): string | null {
-  if (state.land >= MAX_PLOTS) return "You own every plot available.";
+  if (state.land >= MAX_PLOTS) return "You own every plot here. Buy another campus in another state.";
   if (hqBuilding(state).type !== "hq") return "Move into a real headquarters before you buy land.";
   if (state.cash < landPrice(state)) return "Not enough cash.";
   return null;

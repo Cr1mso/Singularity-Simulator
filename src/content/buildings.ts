@@ -51,15 +51,15 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   },
   hq: {
     type: "hq",
-    maxRacks: 4,
-    roles: [],
-    posts: 0,
+    maxRacks: 32,
+    roles: ["ml", "alignment", "pr"], // plus security, from its posts
+    posts: 10,
     name: "Headquarters",
     description: "Your main office, where you and your talent work. Regular employees work in the other buildings.",
     task: null,
     cost: 100_000, // to move in from somewhere smaller; most starts already have it
     buildDays: 0,
-    desks: 8,
+    desks: 25,
     upkeep: 0,
   },
   ml_lab: {
@@ -261,8 +261,10 @@ export const BUILDING_BONUS = 0;
 export const HIRE_COST = 10_000;
 export const SALARY = 12_000; // per month
 
-/** The most plots any company can own. */
-export const MAX_PLOTS = 12;
+/** Plots on your main campus: the big headquarters block (plot 0) and one plot beside it, bought for `MAIN_PLOT_PRICE`.
+ * Room beyond that means another campus in another state (`CAMPUS_SIZES`). */
+export const MAX_PLOTS = 2;
+export const MAIN_PLOT_PRICE = 6_000_000;
 
 /** GPUs one server rack holds, and what an empty rack costs. */
 export const RACK_SLOTS = 32;

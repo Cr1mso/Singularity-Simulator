@@ -487,16 +487,22 @@ function grow(s: GameState, b: Brain): GameState {
   // people
   money = Math.min(spare(g, b), money * (1 - b.gpuShare));
   const total = Object.values(b.mix).reduce((n, x) => n + x, 0) || 1;
+  const blocked = new Set<BotTask>(); // no desk for it and no way to make one yet: hire for the rest
   for (let i = 0; i < 40 && money > 0; i++) {
     const counts = Object.fromEntries(BOT_TASKS.map((t) => [t, g.staff.filter((p) => p.task === t).length])) as Record<BotTask, number>;
     const staff = g.staff.length + 1;
-    const want = BOT_TASKS.filter((t) => b.mix[t] > 0.02 && ROLES.some((r) => r.task === t)).sort((x, y) => counts[x] / staff - b.mix[x] / total - (counts[y] / staff - b.mix[y] / total))[0];
+    const want = BOT_TASKS.filter((t) => !blocked.has(t) && b.mix[t] > 0.02 && ROLES.some((r) => r.task === t)).sort((x, y) => counts[x] / staff - b.mix[x] / total - (counts[y] / staff - b.mix[y] / total))[0];
     if (!want) break;
     const role = ROLES.find((r) => r.task === want)!;
     const place = facilities(g).find((f) => maxHire(g, f.id, role.id) > 0);
     if (!place) {
-      g = makeRoom(g, want);
-      break;
+      const next = makeRoom(g, want);
+      if (next !== g) {
+        g = next;
+        break;
+      }
+      blocked.add(want);
+      continue;
     }
     const salary = roleSalary(g, role);
     if (g.cash - roleHireCost(g, role) < reserve(g, b, salary)) break; // can't keep paying them

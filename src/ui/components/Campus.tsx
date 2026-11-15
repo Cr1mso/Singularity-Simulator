@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomTransform } from "d3-zoom";
-import { CampusScene, RING, sceneGeometry, STUB, type PlotState } from "./CampusScene";
+import { CampusScene, RING, sceneGeometry, STUB, type PlotRect, type PlotState } from "./CampusScene";
 import { p } from "./campusArt";
 
 export type { PlotState };
@@ -12,6 +12,7 @@ interface Props {
   cols: number;
   rows: number;
   plots: PlotState[];
+  rects?: PlotRect[];
   selected?: number | null;
   onSelect?: (plot: number) => void;
   label?: string; // accessible name
@@ -21,7 +22,7 @@ interface Props {
   dropPlot?: number | null;
 }
 
-export function Campus({ cols, rows, plots, selected = null, onSelect, label, seed = 7, accent, gpuCount, dropPlot = null }: Props) {
+export function Campus({ cols, rows, plots, rects, selected = null, onSelect, label, seed = 7, accent, gpuCount, dropPlot = null }: Props) {
   const { GW, GH } = sceneGeometry(cols, rows);
   const minX = p(-RING - 0.5, GH + RING + 0.5)[0] - 10;
   const maxX = p(GW + RING + STUB * 0.55, -RING)[0];
@@ -54,7 +55,7 @@ export function Campus({ cols, rows, plots, selected = null, onSelect, label, se
     <div className="campus-zoom">
       <svg ref={svgRef} className="campus-svg land-svg" viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} role="img" aria-label={label}>
         <g transform={view.toString()}>
-          <CampusScene cols={cols} rows={rows} plots={plots} seed={seed} selected={selected} onSelect={onSelect} labels={!!onSelect} accent={accent} gpuCount={gpuCount} dropPlot={dropPlot} />
+          <CampusScene cols={cols} rows={rows} plots={plots} rects={rects} seed={seed} selected={selected} onSelect={onSelect} labels={!!onSelect} accent={accent} gpuCount={gpuCount} dropPlot={dropPlot} />
         </g>
       </svg>
     </div>
