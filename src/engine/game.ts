@@ -3230,10 +3230,10 @@ export function planDaysEquation(state: GameState, plan: TrainingPlan): string {
   const need = planCompute(state, plan);
   const lines = [
     "Days = compute needed ÷ compute used (rounded up, at least 1)",
-    "Compute needed = size × data work × passes × GPU-days per TB × method overhead ÷ compute efficiency",
+    `Compute needed = size × data work${plan.passes > 1 ? " × passes" : ""} × GPU-days per TB × method overhead ÷ compute efficiency`,
     `  size (${size.name}): ×${n2(size.computeMult)}`,
     `  data work: ${n2(plan.data)} TB${plan.data > 1 ? ` ^ ${n2(DATA_TIME_EXPONENT)}` : ""} = ${n2(dataWork(plan.data))}`,
-    `  passes: ×${plan.passes}`,
+    ...(plan.passes > 1 ? [`  passes: ×${plan.passes}`] : []),
     `  GPU-days per TB: ${n2(GPU_DAYS_PER_TB)}`,
     `  method overhead: 1 + 0.03 × ${Math.max(0, plan.algorithms.length - 1)} extra methods = ×${n2(algorithmOverhead(plan.algorithms))}`,
     `  compute efficiency (skills): ÷${n2(eff)}`,

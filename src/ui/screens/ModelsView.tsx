@@ -4,7 +4,7 @@ import { useState } from "react";
 import { TalentSlot } from "../components/TalentSlot";
 import { FARM_BY_KIND, FARM_SITES, FARMS } from "../../content/farms";
 import { RACK_SLOTS } from "../../content/buildings";
-import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../content/funding";
+import { GPU_DAYS_PER_TB, GRID_NAME, MODEL_SIZES } from "../../content/funding";
 import { ALGORITHM_BY_ID, FIELD_NAMES } from "../../content/algorithms";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { SUPERINTELLIGENCE, toIq } from "../../content/difficulty";
@@ -34,7 +34,6 @@ import {
   whyNotProtocol,
   type Protocol,
   deployModel,
-  effort,
   estimateScore,
   freeGpus,
   incidentChanceMonthly,
@@ -75,7 +74,6 @@ import {
   releaseModel,
   marketModels,
   startTraining,
-  teamBonus,
   visibleRivals,
   gpuSlots,
   slotsComing,
@@ -126,7 +124,7 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
   const [size, setSize] = useDraft("size");
   const [gpuPick, setGpuPick] = useDraft("gpuPick"); // null = all
   const [dataPick, setDataPick] = useDraft("dataPick"); // null = about 45 days' worth
-  const [passes, setPasses] = useDraft("passes");
+  const passes = 1; // passes over the data are off for now: always one
   const [algosOff, setAlgosOff] = useDraft("algosOff"); // algorithms left out; new discoveries start in
   const [postFor, setPostFor] = useState<number | null>(null);
   const run = game.training;
@@ -234,16 +232,6 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
                   })}
                 </div>
               </label>
-              <label>
-                Passes over the data
-                <div className="seg" role="radiogroup" aria-label="Passes over the data">
-                  {Array.from({ length: MAX_PASSES }, (_, i) => i + 1).map((n) => (
-                    <button key={n} role="radio" aria-checked={n === passes} className={`seg-btn ${n === passes ? "is-on" : ""}`} onClick={() => setPasses(n)}>
-                      {n}×
-                    </button>
-                  ))}
-                </div>
-              </label>
               <dl className="rate-list plan-summary">
                 <div title={planDaysEquation(game, plan)} style={{ cursor: "help" }}><dt>Takes</dt><dd>{planDays(game, plan).toLocaleString()} days</dd></div>
                 <div><dt>Power bill</dt><dd>{money(planCost(game, plan))}</dd></div>
@@ -261,22 +249,12 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
           )}
           <dl className="rate-list">
             <div><dt>ML level / alignment level</dt><dd>{mlLevel(game)} / {alignLevel(game)}</dd></div>
-            <div><dt>Training team bonus</dt><dd>×{teamBonus(effort(game).training).toFixed(2)}</dd></div>
           </dl>
-          <p className="muted small">
-            Bigger models, more data, more passes, a higher ML level, the algorithms you build in and a skilled training team all raise intelligence, with some luck on top. More
-            compute just makes it faster. {canPredict(game) ? "Scaling laws let you predict a range." : "Discover scaling laws to predict how smart a run will be."} A run gives you a base
-            model: post-train it to make it useful and safer before you release it.
-          </p>
         </section>
 
 
         <section className="side-card">
           <h3>Post-training</h3>
-          <p className="muted small">
-            Post-training uses reinforcement learning to teach a model to be useful and safe. A base model needs it before release. You can post-train any model again later
-            with methods it hasn't had yet. Some skills add other kinds of training: more rounds, alignment post-training, distillation and quantization.
-          </p>
           {game.models.length === 0 ? (
             <p className="muted small">No models yet. Finish a pretraining run first.</p>
           ) : (
