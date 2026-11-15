@@ -54,7 +54,8 @@ interface Placed {
 /** Lay one branch out as a tree: each upgrade sits level with the middle of its children, leaves stacked top to bottom. */
 function layoutBranch(branch: Branch): { nodes: Placed[]; width: number; height: number } {
   const members = ALGORITHMS.filter((a) => a.branch === branch.id && !a.starting);
-  const roots = members.filter((a) => !a.parent || ALGORITHM_BY_ID[a.parent]?.branch !== branch.id);
+  // a skill whose parent is outside the branch, or is a starting skill (not drawn), starts its own tree
+  const roots = members.filter((a) => !a.parent || ALGORITHM_BY_ID[a.parent]?.branch !== branch.id || ALGORITHM_BY_ID[a.parent]?.starting);
   const kids = (id: string) => childrenOf(id).filter((c) => c.branch === branch.id);
   const leaves = (id: string): number => Math.max(1, kids(id).reduce((n, c) => n + leaves(c.id), 0));
   const nodes: Placed[] = [];
