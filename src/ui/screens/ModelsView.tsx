@@ -96,8 +96,7 @@ import {
   whyNotTrain,
   type GameState,
   type TrainingPlan,
-  DATA_TIME_EXPONENT,
-} from "../../engine/game";
+  DATA_TIME_EXPONENT, gatherTbPerDay, setGatherers } from "../../engine/game";
 import { flops, longDate, money } from "../format";
 import { ModelInfo } from "../components/ModelInfo";
 
@@ -363,7 +362,9 @@ export function DeployWindow({ game, update, onClose }: Props & { onClose: () =>
   );
 }
 
-/** The Research operation (at Headquarters or a Research Lab): put researchers, and your own AI, on each skill. */
+const tbDay = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
+
+/** The Research operation (at Headquarters or a Research Lab): put researchers on each skill or on getting data, and your own AI on research. */
 export function ResearchWindow({ game, update, onClose }: Props & { onClose: () => void }) {
   const total = researcherCount(game);
   const idle = idleResearchers(game);
@@ -406,6 +407,20 @@ export function ResearchWindow({ game, update, onClose }: Props & { onClose: () 
                   </li>
                 );
               })}
+              <li key="gather">
+                <span>
+                  Getting data
+                  <br />
+                  <span className="muted small">+{tbDay(gatherTbPerDay(game))} TB of training data a day</span>
+                </span>
+                <span className="stepper">
+                  <button className="step-btn step-word" aria-label="No researchers getting data" disabled={(game.dataGatherers ?? 0) <= 0} onClick={() => update((g) => setGatherers(g, 0))}>0</button>
+                  <HoldButton id="res-less-gather" aria-label="Fewer researchers getting data" disabled={(game.dataGatherers ?? 0) <= 0} onStep={() => update((g) => setGatherers(g, (g.dataGatherers ?? 0) - 1))}>−</HoldButton>
+                  <span className="mono small">{game.dataGatherers ?? 0}</span>
+                  <HoldButton id="res-more-gather" aria-label="More researchers getting data" disabled={idle === 0} onStep={() => update((g) => setGatherers(g, (g.dataGatherers ?? 0) + 1))}>+</HoldButton>
+                  <button className="step-btn step-word" aria-label="Every free researcher getting data" disabled={idle === 0} onClick={() => update((g) => setGatherers(g, Infinity))}>Max</button>
+                </span>
+              </li>
             </ul>
           )}
         </section>

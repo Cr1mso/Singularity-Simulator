@@ -118,14 +118,6 @@ This is generated from the game's own numbers (`src/content/algorithms.ts`). Cos
 | Quality filters III | 20,000 | data operations bring in ×1.9, replaces the tier below |
 | Data mixing | 7,700 | data operations bring in ×1.3 |
 
-**Licensing**
-
-| Skill | Cost | What it does in the game |
-|---|---|---|
-| Licensing deals I | 65 | data operations bring in ×1.3, unlocks “Buy a dataset” in Operations → Data |
-| Licensing deals II | 1,100 | data operations bring in ×1.6, unlocks “Data partnership” in Operations → Data, replaces the tier below |
-| Licensing deals III | 20,000 | data operations bring in ×2.1, replaces the tier below |
-
 ## Alignment
 
 **Preferences**

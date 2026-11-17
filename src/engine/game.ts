@@ -830,7 +830,7 @@ export function dataSourceTb(state: GameState, id: string): number {
   return src.tb * 1.5 ** years * algoProduct(state, "dataMult") * dataTeamMult(state);
 }
 
-/** Can you see this data source yet? Crawling and buying always show; the rest appear once their skill is learned. */
+/** Can you see this data source yet? Crawling always shows; synthetic data appears once its skill is learned. */
 export function dataSourceVisible(state: GameState, id: string): boolean {
   const src = DATA_SOURCE_BY_ID[id];
   return !!src && (!src.needs || src.alwaysShown || state.algorithms.includes(src.needs));
@@ -938,7 +938,7 @@ export function autoScrapeFactors(state: GameState): ScrapeFactors {
 
 /** A day of scraping. The old talent-led scrape (GameState.scrape, startScrape) is only used by the City version now. */
 function scrapeDay(next: GameState): void {
-  next.data += autoScrapeFactors(next).tbPerDay;
+  next.data += autoScrapeFactors(next).tbPerDay + gatherTbPerDay(next);
 }
 
 export { DATA_SOURCES };
@@ -1049,7 +1049,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 61;
+export const SAVE_VERSION = 62;
 
 export type AiField = Field;
 
@@ -1101,6 +1101,7 @@ export interface GameState {
   researchGpus: number; // GPUs running copies of it, all fields together
   aiSplit: Record<AiField, number>; // GPUs running copies on each kind of research
   researchSplit: Record<AiField, number>; // researchers on each kind of research (the Research operation); new hires start on Machine learning
+  dataGatherers: number; // researchers getting training data (the Research operation): `gatherTbPerDay`
   gpuHome: Record<number, number>; // GPUs you bought for each place (facility id); see gpusAt
   aiTask: TaskId; // what rented rival models work on
   rivalDates: Record<string, string>; // when labs that appear by events (not by date) entered the race
@@ -1494,6 +1495,7 @@ export function createGame(
     researchGpus: 0,
     aiSplit: emptySplit(),
     researchSplit: { ...emptySplit(), ml: sumTeam(start.team.ml), alignment: sumTeam(start.team.alignment) },
+    dataGatherers: 0,
     gpuHome: {},
     aiTask: "ml",
     rivalDates: {},
@@ -1979,15 +1981,17 @@ export function fireRole(state: GameState, facilityId: number, roleId: string): 
 /** After researchers leave, take them off topics (the busiest first) so the split never counts people you don't have. */
 export function fitResearch(state: GameState): GameState {
   const split = { ...emptySplit(), ...state.researchSplit };
-  let over = AI_FIELDS.reduce((n, f) => n + split[f], 0) - researcherCount(state);
+  let gatherers = state.dataGatherers ?? 0;
+  let over = AI_FIELDS.reduce((n, f) => n + split[f], 0) + gatherers - researcherCount(state);
   if (over <= 0) return state;
+  while (over > 0 && gatherers > 0 && gatherers >= Math.max(...AI_FIELDS.map((f) => split[f]))) (gatherers--, over--);
   while (over > 0) {
     const f = AI_FIELDS.reduce((a, b) => (split[b] > split[a] ? b : a));
     if (split[f] <= 0) break;
     split[f]--;
     over--;
   }
-  return { ...state, researchSplit: split };
+  return { ...state, researchSplit: split, dataGatherers: gatherers };
 }
 
 /** The most people of a role you could hire at a place right now: free desks (or posts) and cash allowing. */
@@ -2574,20 +2578,39 @@ export function researcherCount(state: Pick<GameState, "staff">): number {
 }
 
 /** Researchers on a topic, as the Research operation set them (scaled down if some have since left). */
-export function researchersOn(state: Pick<GameState, "staff" | "researchSplit">, field: AiField): number {
+export function researchersOn(state: Pick<GameState, "staff" | "researchSplit" | "dataGatherers">, field: AiField | "gather"): number {
   const split = state.researchSplit ?? emptySplit();
-  const total = AI_FIELDS.reduce((n, f) => n + (split[f] ?? 0), 0);
+  const total = AI_FIELDS.reduce((n, f) => n + (split[f] ?? 0), 0) + (state.dataGatherers ?? 0);
   const have = researcherCount(state);
-  return total > have && total > 0 ? ((split[field] ?? 0) * have) / total : split[field] ?? 0;
+  const n = field === "gather" ? state.dataGatherers ?? 0 : split[field] ?? 0;
+  return total > have && total > 0 ? (n * have) / total : n;
 }
 
 /** Researchers on no topic: they get nothing done. */
-export function idleResearchers(state: Pick<GameState, "staff" | "researchSplit">): number {
-  return Math.max(0, researcherCount(state) - AI_FIELDS.reduce((n, f) => n + (state.researchSplit?.[f] ?? 0), 0));
+export function idleResearchers(state: Pick<GameState, "staff" | "researchSplit" | "dataGatherers">): number {
+  return Math.max(0, researcherCount(state) - AI_FIELDS.reduce((n, f) => n + (state.researchSplit?.[f] ?? 0), 0) - (state.dataGatherers ?? 0));
+}
+
+/** TB of training data a researcher on getting data brings in a day in 2018; the web grows 1.5× a year after. */
+export const GATHER_TB_PER_DAY = 0.1;
+
+/** Training data a day from researchers getting data: how many, how good (level 2 is ×1), the year, and Data skills. */
+export function gatherTbPerDay(state: GameState): number {
+  const people = state.staff.filter((p) => p.task === "research");
+  if (!people.length) return 0;
+  const level = people.reduce((n, p) => n + p.level, 0) / people.length;
+  const years = Math.max(0, yearsBetween("2018-01-01", state.date));
+  return researchersOn(state, "gather") * (level / 2) * GATHER_TB_PER_DAY * 1.5 ** years * algoProduct(state, "dataMult") * (lawOn(state, "data_privacy") ? 0.7 : 1);
+}
+
+/** Put this many researchers on getting training data (taking them from the idle ones). */
+export function setGatherers(state: GameState, n: number): GameState {
+  const cur = state.dataGatherers ?? 0;
+  return { ...state, dataGatherers: Math.max(0, Math.min(Math.round(n), cur + idleResearchers(state))) };
 }
 
 /** Research effort a day on one topic from your researchers: how many, times how good they are. */
-export function researchEffort(state: Pick<GameState, "staff" | "researchSplit">, field: AiField): number {
+export function researchEffort(state: Pick<GameState, "staff" | "researchSplit" | "dataGatherers">, field: AiField): number {
   const people = state.staff.filter((p) => p.task === "research");
   if (!people.length) return 0;
   const level = people.reduce((n, p) => n + p.level, 0) / people.length;

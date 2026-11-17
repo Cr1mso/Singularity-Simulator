@@ -104,7 +104,7 @@ import {
   whyNotRecruitEvent,
 } from "../../engine/game";
 import { longDate, money } from "../format";
-import { autoScrapeFactors, DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
+import { autoScrapeFactors, gatherTbPerDay, DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
 import { ELITE_BY_ID, TALENT_ON } from "../../content/elites";
 
 interface Props {
@@ -218,6 +218,7 @@ function DataSection({ game, update }: Pick<Props, "game" | "update">) {
       <p className="muted small">
         You have <strong>{tbText(game.data)} TB</strong> of training data. Bigger models need more of it to reach their best. Your scrapers bring in{" "}
         <strong title="Scraping runs by itself: the year's base × data engineers (+10% each, up to ×3) × Data skills">{tbText(autoScrapeFactors(game).tbPerDay)} TB a day</strong> on their own; more data engineers bring in more.
+        {" "}Researchers getting data (the Research operation) bring in <strong>{tbText(gatherTbPerDay(game))} TB a day</strong>.
       </p>
       <div className="op-row">
         <div className="op-action">
@@ -230,7 +231,7 @@ function DataSection({ game, update }: Pick<Props, "game" | "update">) {
   );
 }
 
-/** Crawl the web or buy a dataset; synthetic data and partnerships appear once their Data skills are learned. */
+/** Crawl the web; synthetic data appears once its Data skill is learned. */
 export function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "update"> & { onClose: () => void }) {
   const team = dataTeamMult(game);
   return (

@@ -138,6 +138,7 @@ import {
   setAiGpus,
   setResearchers,
   idleResearchers,
+  researcherCount,
   setServing,
   startCampaign,
   startScrape,
@@ -438,9 +439,20 @@ function pretrain(g: GameState, b: Brain): GameState {
   return g;
 }
 
-/** Data: crawling is cheap, so always; buying, by appetite. */
+/** About a fifth of its researchers get training data (taken from Machine learning); the rest research. */
+const GATHER_SHARE = 0.2;
+
+/** Data: researchers on getting it, crawling (cheap, so always) and synthetic data, by appetite. */
 function data(s: GameState, b: Brain): GameState {
   let g = s;
+  const target = Math.floor(researcherCount(g) * GATHER_SHARE);
+  const cur = g.dataGatherers ?? 0;
+  if (target !== cur) {
+    const free = idleResearchers(g);
+    const fromMl = Math.max(0, Math.min(g.researchSplit.ml, target - cur - free));
+    const ml = g.researchSplit.ml - fromMl + Math.max(0, cur - target); // any let go from data go back to Machine learning
+    g = { ...g, researchSplit: { ...g.researchSplit, ml }, dataGatherers: target > cur ? cur + Math.min(target - cur, free + fromMl) : target };
+  }
   // scraping runs by itself with every data engineer
   for (const src of DATA_SOURCES) {
     if (whyNotGetData(g, src.id)) continue;

@@ -23,16 +23,6 @@ export const DATA_SOURCES: DataSource[] = [
     cooldownDays: 30,
   },
   {
-    id: "buy",
-    name: "Buy a dataset",
-    description: "Books, forums and code archives, licensed from whoever owns them.",
-    needs: "license1",
-    alwaysShown: true,
-    cost: 150_000,
-    tb: 15,
-    cooldownDays: 60,
-  },
-  {
     id: "synthetic",
     name: "Generate synthetic data",
     description: "One of your own models writes practice problems and worked answers for the next one.",
@@ -41,15 +31,6 @@ export const DATA_SOURCES: DataSource[] = [
     cost: 600_000,
     tb: 120,
     cooldownDays: 60,
-  },
-  {
-    id: "partner",
-    name: "Data partnership",
-    description: "A whole industry's private records, in exchange for access to your models.",
-    needs: "license2",
-    cost: 4_000_000,
-    tb: 400,
-    cooldownDays: 120,
   },
 ];
 
