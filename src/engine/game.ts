@@ -6582,7 +6582,7 @@ export function rewardText(r: Reward): string {
 
 const OBJECTIVES: (Objective & { done: (s: GameState) => boolean; bootstrap?: boolean })[] = [
   { id: "rig", bootstrap: true, text: "Get some GPUs", hint: "You can't afford a server rack. Your campus card opens the university's GPU lab until New Year: Operations, Your old campus card.", reward: {}, done: (s) => chipCount(s) > 0 },
-  { id: "data", bootstrap: true, text: "Get training data", hint: "Copy the university's datasets before your card stops working (Operations), or crawl the web (Operations → Data → Get data).", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
+  { id: "data", bootstrap: true, text: "Get training data", hint: "Copy the university's datasets before your card stops working (Operations), or put researchers on data collection (Get data).", reward: {}, done: (s) => s.data >= 1 || s.models.length > 0 },
   { id: "train", text: "Train your first model", hint: "Set up a training run from AI models in Operations.", reward: { data: 10 }, done: (s) => s.models.length > 0 },
   { id: "release", text: "Release a model", hint: "Release it from AI models in Operations. Investors only look at released models.", reward: { calm: 3 }, done: (s) => s.models.some((m) => m.released) },
   FUNDING_ROUNDS_ON

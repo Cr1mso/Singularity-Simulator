@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { bestModel, idleResearchers, INVESTORS_ON, iqText, researcherCount, type GameState } from "../../engine/game";
+import { ROUNDS } from "../../content/funding";
+import { money } from "../format";
 import { DeployWindow, ResearchWindow, TrainWindow } from "../screens/ModelsView";
 import { InvestorsWindow } from "../screens/FundingView";
 import { GetDataWindow } from "../screens/OperationsView";
@@ -48,10 +50,24 @@ export function AiModelsCard({ game, update, onOpenModels, embedded, ops = embed
       {embedded ? (
         // in a building: just the two buttons (the bottom bar already shows your best model, the train window your data)
         <div className="btn-row hq-ops-btns">
-          {ops.includes("train") && <button id={`${pre}open-train`} className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => go("train")}>Train a model</button>}
+          {ops.includes("train") && (
+            <span className="hq-op">
+              <button id={`${pre}open-train`} className="hq-btn" title="Pretrain a new model, or post-train one you have." onClick={() => go("train")}>Train a model</button>
+              {run && <span className="muted small">{run.kind === "post" ? "Post-training" : "Training"} {run.name}: {Math.ceil(run.daysLeft)} {Math.ceil(run.daysLeft) === 1 ? "day" : "days"} left</span>}
+            </span>
+          )}
           {ops.includes("deploy") && <button id={`${pre}open-deploy`} className="hq-btn" onClick={() => go("deploy")}>Deploy a model</button>}
           {ops.includes("research") && <button id={`${pre}open-research`} className="hq-btn" title={researchNote} onClick={() => go("research")}>Research</button>}
-          {ops.includes("invest") && INVESTORS_ON && <button id={`${pre}open-investors`} className="hq-btn" onClick={() => go("invest")}>Find investment</button>}
+          {ops.includes("invest") && INVESTORS_ON && (
+            <span className="hq-op">
+              <button id={`${pre}open-investors`} className="hq-btn" onClick={() => go("invest")}>Find investment</button>
+              {game.raising ? (
+                <span className="muted small">{ROUNDS[game.raising.round].name} closing: {money(game.raising.amount)} in {Math.ceil(game.raising.daysLeft)} days</span>
+              ) : game.ipo ? (
+                <span className="muted small">Going public in {Math.ceil(game.ipo.daysLeft)} days</span>
+              ) : null}
+            </span>
+          )}
           {ops.includes("data") && <button id={`${pre}open-get-data`} className="hq-btn" title={`You have ${game.data < 10 ? game.data.toFixed(1) : Math.round(game.data).toLocaleString("en-US")} TB of training data.`} onClick={() => go("data")}>Get data</button>}
         </div>
       ) : (

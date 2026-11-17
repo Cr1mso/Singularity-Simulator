@@ -360,7 +360,24 @@ export function DeployWindow({ game, update, onClose , side = false }: Props & {
   );
 }
 
-const tbDay = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
+/** − / + for how many researchers work on a skill or on getting data, with 0 and Max (in Research, Get data and Skills). */
+export function ResearcherSteps({ game, update, on, label }: Props & { on: AiField | "gather"; label: string }) {
+  const n = on === "gather" ? game.dataGatherers ?? 0 : game.researchSplit?.[on] ?? 0;
+  const idle = idleResearchers(game);
+  const set = (g: GameState, v: number) => (on === "gather" ? setGatherers(g, v) : setResearchers(g, on, v));
+  const cur = (g: GameState) => (on === "gather" ? g.dataGatherers ?? 0 : g.researchSplit?.[on] ?? 0);
+  return (
+    <span className="stepper">
+      <button className="step-btn step-word" aria-label={`No researchers on ${label}`} disabled={n <= 0} onClick={() => update((g) => set(g, 0))}>0</button>
+      <HoldButton id={`res-less-${on}`} aria-label={`Fewer researchers on ${label}`} disabled={n <= 0} onStep={() => update((g) => set(g, cur(g) - 1))}>−</HoldButton>
+      <span className="mono small">{n}</span>
+      <HoldButton id={`res-more-${on}`} aria-label={`More researchers on ${label}`} disabled={idle === 0} onStep={() => update((g) => set(g, cur(g) + 1))}>+</HoldButton>
+      <button className="step-btn step-word" aria-label={`Every free researcher on ${label}`} disabled={idle === 0} onClick={() => update((g) => set(g, Infinity))}>Max</button>
+    </span>
+  );
+}
+
+export const tbDay = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
 
 /** The Research operation (at Headquarters or a Research Lab): put researchers on each skill or on getting data, and your own AI on research. */
 export function ResearchWindow({ game, update, onClose , side = false }: Props & { onClose: () => void; side?: boolean }) {
@@ -387,29 +404,17 @@ export function ResearchWindow({ game, update, onClose , side = false }: Props &
                       <br />
                       <span className="muted small">+{researchEffort(game, f).toFixed(1)} effort</span>
                     </span>
-                    <span className="stepper">
-                      <button className="step-btn step-word" aria-label={`No researchers on ${FIELD_NAME[f]}`} disabled={n <= 0} onClick={() => update((g) => setResearchers(g, f, 0))}>0</button>
-                      <HoldButton id={`res-less-${f}`} aria-label={`Fewer researchers on ${FIELD_NAME[f]}`} disabled={n <= 0} onStep={() => update((g) => setResearchers(g, f, (g.researchSplit?.[f] ?? 0) - 1))}>−</HoldButton>
-                      <span className="mono small">{n}</span>
-                      <HoldButton id={`res-more-${f}`} aria-label={`More researchers on ${FIELD_NAME[f]}`} disabled={idle === 0} onStep={() => update((g) => setResearchers(g, f, (g.researchSplit?.[f] ?? 0) + 1))}>+</HoldButton>
-                      <button className="step-btn step-word" aria-label={`Every free researcher on ${FIELD_NAME[f]}`} disabled={idle === 0} onClick={() => update((g) => setResearchers(g, f, Infinity))}>Max</button>
-                    </span>
+                    <ResearcherSteps game={game} update={update} on={f} label={FIELD_NAME[f]} />
                   </li>
                 );
               })}
               <li key="gather">
                 <span>
-                  Getting data
+                  Data collection
                   <br />
                   <span className="muted small">+{tbDay(gatherTbPerDay(game))} TB of training data a day</span>
                 </span>
-                <span className="stepper">
-                  <button className="step-btn step-word" aria-label="No researchers getting data" disabled={(game.dataGatherers ?? 0) <= 0} onClick={() => update((g) => setGatherers(g, 0))}>0</button>
-                  <HoldButton id="res-less-gather" aria-label="Fewer researchers getting data" disabled={(game.dataGatherers ?? 0) <= 0} onStep={() => update((g) => setGatherers(g, (g.dataGatherers ?? 0) - 1))}>−</HoldButton>
-                  <span className="mono small">{game.dataGatherers ?? 0}</span>
-                  <HoldButton id="res-more-gather" aria-label="More researchers getting data" disabled={idle === 0} onStep={() => update((g) => setGatherers(g, (g.dataGatherers ?? 0) + 1))}>+</HoldButton>
-                  <button className="step-btn step-word" aria-label="Every free researcher getting data" disabled={idle === 0} onClick={() => update((g) => setGatherers(g, Infinity))}>Max</button>
-                </span>
+                <ResearcherSteps game={game} update={update} on="gather" label="data collection" />
               </li>
             </ul>
           )}

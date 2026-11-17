@@ -1342,3 +1342,10 @@ html[data-skin="contrast"] {
 .op-side .tbl { display: block; overflow-x: auto; font-size: 12px; }
 .op-side .farm-list li { flex-wrap: wrap; }
 .op-side .op-row { flex-direction: column; }
+
+/* Researchers on a skill, beside its name on the Skills page */
+.research-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.field-researchers { display: inline-flex; align-items: center; gap: 10px; }
+/* an operation's button at HQ, with what it's doing and how long is left under it */
+.hq-op { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; max-width: 220px; text-align: center; }
+.hq-ops-btns { align-items: flex-start; }
