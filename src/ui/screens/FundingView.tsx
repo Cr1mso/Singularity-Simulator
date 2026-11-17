@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { OpWindow } from "../components/OpWindow";
 import { TALENT_ON } from "../../content/elites";
 import { TalentSlot } from "../components/TalentSlot";
 import { ROUNDS } from "../../content/funding";
@@ -84,7 +85,7 @@ function nearIpo(game: GameState): boolean {
 }
 
 /** Everything about investment: the next round, who owns what and, later, going public. */
-export function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+export function InvestorsWindow({ game, update, onClose , side = false }: Props & { onClose: () => void; side?: boolean }) {
   const [name, setName] = useState("");
   const offer = currentOffer(game);
   const best = bestModel(game, true);
@@ -92,15 +93,7 @@ export function InvestorsWindow({ game, update, onClose }: Props & { onClose: ()
   const total = game.raised.reduce((n, r) => n + r.amount, 0);
 
   return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="inv-title">
-        <header className="modal-head">
-          <div>
-            <p className="eyebrow">Operations</p>
-            <h2 id="inv-title">Investors</h2>
-          </div>
-          <button id="investors-close" className="link-btn" onClick={onClose}>Close</button>
-        </header>
+    <OpWindow side={side} eyebrow="Operations" title="Investors" titleId="inv-title" closeId="investors-close" wide onClose={onClose}>
       <div className="pv-grid">
         <section className="side-card">
           <h3>{!FUNDING_ROUNDS_ON ? ("blocked" in offer ? "Investment" : "Angel investor") : game.raising ? `${ROUNDS[game.raising.round].name} closing` : next ? next.name : "All rounds raised"}</h3>
@@ -230,8 +223,7 @@ export function InvestorsWindow({ game, update, onClose }: Props & { onClose: ()
         </section>
         )}
       </div>
-      </section>
-    </div>
+      </OpWindow>
   );
 }
 

@@ -1,4 +1,6 @@
 import { HoldButton } from "../components/HoldButton";
+import { createPortal } from "react-dom";
+import { OpWindow } from "../components/OpWindow";
 import { certifyCost, certifyModel, setPrice, whyNotCertify } from "../../engine/strategy";
 import { useState } from "react";
 import { TalentSlot } from "../components/TalentSlot";
@@ -319,21 +321,17 @@ export function TrainWindow({ game, update, onClose, side = false }: Props & { o
 }
 
 /** The deploy window: release models to the public, and put one to work on your own research. */
-export function DeployWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+export function DeployWindow({ game, update, onClose , side = false }: Props & { onClose: () => void; side?: boolean }) {
   const [info, setInfo] = useState<InfoTarget>(null);
   const market = marketModels(game);
   const topRival = market.find((m) => !m.mine);
-  if (info) return <ModelInfo {...info} onClose={() => setInfo(null)} />;
+  // in the side panel the model's card still opens as a window over the page
+  const infoWin = info && <ModelInfo {...info} onClose={() => setInfo(null)} />;
+  if (infoWin && !side) return infoWin;
   return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="deploy-title">
-        <header className="modal-head">
-          <div>
-            <p className="eyebrow">AI models</p>
-            <h2 id="deploy-title">Deploy a model</h2>
-          </div>
-          <button id="deploy-close" className="link-btn" onClick={onClose}>Close</button>
-        </header>
+    <>
+    {infoWin && createPortal(infoWin, document.body)}
+    <OpWindow side={side} eyebrow="AI models" title="Deploy a model" titleId="deploy-title" closeId="deploy-close" wide onClose={onClose}>
         <section className="side-card">
           <h3>Release to the public</h3>
           <TalentSlot game={game} update={update} task="alignment" label="alignment (for alignment tests)" auto />
@@ -357,28 +355,20 @@ export function DeployWindow({ game, update, onClose }: Props & { onClose: () =>
             {topRival && ` The smartest rival model is ${topRival.name} from ${topRival.owner}, at intelligence ${iqText(topRival.score)}.`}
           </p>
         </section>
-      </section>
-    </div>
+      </OpWindow>
+    </>
   );
 }
 
 const tbDay = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
 
 /** The Research operation (at Headquarters or a Research Lab): put researchers on each skill or on getting data, and your own AI on research. */
-export function ResearchWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+export function ResearchWindow({ game, update, onClose , side = false }: Props & { onClose: () => void; side?: boolean }) {
   const total = researcherCount(game);
   const idle = idleResearchers(game);
   const FIELD_NAME: Record<AiField, string> = { ...FIELD_NAMES, ml: "Machine learning" };
   return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="research-title">
-        <header className="modal-head">
-          <div>
-            <p className="eyebrow">Operations</p>
-            <h2 id="research-title">Research</h2>
-          </div>
-          <button id="research-close" className="link-btn" onClick={onClose}>Close</button>
-        </header>
+    <OpWindow side={side} eyebrow="Operations" title="Research" titleId="research-title" closeId="research-close" wide onClose={onClose}>
         <section className="side-card" id="research-people">
           <h3>Researchers</h3>
           <p className="muted small">
@@ -425,8 +415,7 @@ export function ResearchWindow({ game, update, onClose }: Props & { onClose: () 
           )}
         </section>
         <ResearchUse game={game} update={update} />
-      </section>
-    </div>
+      </OpWindow>
   );
 }
 
@@ -707,7 +696,7 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
                 <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Open weights
               </label>
             )}
-            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus, open && canOpen))}>
+            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus, open && canOpen, true))}>
               Release on {flops(releaseGpus)}
             </button>
           </span>

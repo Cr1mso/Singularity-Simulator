@@ -5024,16 +5024,17 @@ export function whyNotRelease(state: GameState, modelId: number, gpus: number, o
 }
 
 /** Releasing a model: a new capability makes more people use AI. How it behaves in public afterwards depends on its alignment. */
-export function releaseModel(state: GameState, modelId: number, gpus: number, open = false): GameState {
+/** Release a model to the public. `auto`: its serving GPUs start on automatic (`autoServe`); the player's releases do, bots' don't. */
+export function releaseModel(state: GameState, modelId: number, gpus: number, open = false, auto = false): GameState {
   if (whyNotRelease(state, modelId, gpus, open)) return state;
   const m = { ...state.models.find((x) => x.id === modelId)!, open };
   const base: GameState = {
     ...state,
-    models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus, users: 0, open } : x)),
+    models: state.models.map((x) => (x.id === modelId ? { ...x, released: true, serving: gpus, users: 0, open, autoServe: auto } : x)),
     news: addNews(state, `${state.companyName} released ${m.name} to the public${open ? ", weights and all, for anyone to use" : ""}.`),
     popups: [...state.popups, ...releasePaper(state, m)],
   };
-  const out: GameState = { ...base, ...releaseSideEffects(base, m) };
+  const out: GameState = auto ? autoServeDay({ ...base, ...releaseSideEffects(base, m) }) : { ...base, ...releaseSideEffects(base, m) };
   const lead = m.score > bestRivalScore(state);
   twidEvent(out, lead ? "releaseLead" : "release", { model: m.name }, lead ? 2 : 1);
   grampaText(out, m.name, lead);

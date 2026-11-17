@@ -17,13 +17,13 @@ interface Props {
   embedded?: boolean;
   /** Which operations a building offers (embedded only): HQ has them all, a Research Lab only research. */
   ops?: Op[];
-  /** In the campus side panel: Train a model opens there, in place of the building, instead of in a window. */
-  onTrain?: () => void;
+  /** In the campus side panel: an operation opens there, in place of the building, instead of in a window. */
+  onOp?: (op: Op) => void;
 }
 
-type Op = "train" | "deploy" | "research" | "invest" | "data";
+export type Op = "train" | "deploy" | "research" | "invest" | "data";
 
-export function AiModelsCard({ game, update, onOpenModels, embedded, ops = embedded ? ["train", "deploy", "research", "invest", "data"] : ["train", "deploy", "research"], onTrain }: Props) {
+export function AiModelsCard({ game, update, onOpenModels, embedded, ops = embedded ? ["train", "deploy", "research", "invest", "data"] : ["train", "deploy", "research"], onOp }: Props) {
   const best = bestModel(game);
   const [open, setOpen] = useState<Op | "known" | null>(null);
   const researchers = researcherCount(game);
@@ -33,6 +33,7 @@ export function AiModelsCard({ game, update, onOpenModels, embedded, ops = embed
   const released = game.models.filter((m) => m.released).length;
   const inResearch = game.models.find((m) => m.id === game.deployedModelId);
   const pre = embedded ? "hq-" : "";
+  const go = (op: Op) => (embedded && onOp ? onOp(op) : setOpen(op));
   // inside the campus side panel the windows would be squeezed into the panel, so there they go to the page
   const win = (w: ReactNode) => (embedded ? createPortal(w, document.body) : w);
   const body = (
@@ -47,11 +48,11 @@ export function AiModelsCard({ game, update, onOpenModels, embedded, ops = embed
       {embedded ? (
         // in a building: just the two buttons (the bottom bar already shows your best model, the train window your data)
         <div className="btn-row hq-ops-btns">
-          {ops.includes("train") && <button id={`${pre}open-train`} className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => (onTrain ? onTrain() : setOpen("train"))}>Train a model</button>}
-          {ops.includes("deploy") && <button id={`${pre}open-deploy`} className="hq-btn" onClick={() => setOpen("deploy")}>Deploy a model</button>}
-          {ops.includes("research") && <button id={`${pre}open-research`} className="hq-btn" title={researchNote} onClick={() => setOpen("research")}>Research</button>}
-          {ops.includes("invest") && INVESTORS_ON && <button id={`${pre}open-investors`} className="hq-btn" onClick={() => setOpen("invest")}>Find investment</button>}
-          {ops.includes("data") && <button id={`${pre}open-get-data`} className="hq-btn" title={`You have ${game.data < 10 ? game.data.toFixed(1) : Math.round(game.data).toLocaleString("en-US")} TB of training data.`} onClick={() => setOpen("data")}>Get data</button>}
+          {ops.includes("train") && <button id={`${pre}open-train`} className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => go("train")}>Train a model</button>}
+          {ops.includes("deploy") && <button id={`${pre}open-deploy`} className="hq-btn" onClick={() => go("deploy")}>Deploy a model</button>}
+          {ops.includes("research") && <button id={`${pre}open-research`} className="hq-btn" title={researchNote} onClick={() => go("research")}>Research</button>}
+          {ops.includes("invest") && INVESTORS_ON && <button id={`${pre}open-investors`} className="hq-btn" onClick={() => go("invest")}>Find investment</button>}
+          {ops.includes("data") && <button id={`${pre}open-get-data`} className="hq-btn" title={`You have ${game.data < 10 ? game.data.toFixed(1) : Math.round(game.data).toLocaleString("en-US")} TB of training data.`} onClick={() => go("data")}>Get data</button>}
         </div>
       ) : (
       <>

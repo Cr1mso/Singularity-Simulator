@@ -1333,3 +1333,12 @@ html[data-skin="contrast"] {
 .train-tab:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .train-side .seg { flex-wrap: wrap; }
 .train-side .farm-list li { flex-wrap: wrap; }
+
+/* An operation opened from a building, in the campus side panel (OpWindow with side) */
+.op-side { display: flex; flex-direction: column; gap: 12px; }
+.op-side > .eyebrow { margin: 0; }
+.op-side-title { font-size: 20px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--brass); margin: 0 0 4px; }
+.op-side .pv-grid { grid-template-columns: 1fr; }
+.op-side .tbl { display: block; overflow-x: auto; font-size: 12px; }
+.op-side .farm-list li { flex-wrap: wrap; }
+.op-side .op-row { flex-direction: column; }

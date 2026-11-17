@@ -1,4 +1,5 @@
 import type React from "react";
+import { OpWindow } from "../components/OpWindow";
 import { TalentSlot } from "../components/TalentSlot";
 import { Action, Meter } from "../components/OpAction";
 import { AgiSection, agiOpen } from "./AgiSection";
@@ -232,18 +233,10 @@ function DataSection({ game, update }: Pick<Props, "game" | "update">) {
 }
 
 /** Crawl the web; synthetic data appears once its Data skill is learned. */
-export function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "update"> & { onClose: () => void }) {
+export function GetDataWindow({ game, update, onClose , side = false }: Pick<Props, "game" | "update"> & { onClose: () => void; side?: boolean }) {
   const team = dataTeamMult(game);
   return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="get-data-title">
-        <header className="modal-head">
-          <div>
-            <p className="eyebrow">Operations · Data</p>
-            <h2 id="get-data-title">Get data</h2>
-          </div>
-          <button id="get-data-close" className="link-btn" onClick={onClose}>Close</button>
-        </header>
+    <OpWindow side={side} eyebrow="Operations · Data" title="Get data" titleId="get-data-title" closeId="get-data-close" onClose={onClose}>
         <p className="muted small">
           You have <strong>{tbText(game.data)} TB</strong>. Each source can be used again after a while.
           {team > 1.001 ? ` Your data engineers add ${Math.round((team - 1) * 100)}% to every haul.` : " Data engineers on campus would add to every haul."}
@@ -262,8 +255,7 @@ export function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "u
             );
           })}
         </div>
-      </section>
-    </div>
+      </OpWindow>
   );
 }
 
