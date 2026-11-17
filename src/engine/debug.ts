@@ -122,7 +122,7 @@ export function jumpToAgi(state: GameState): GameState {
   // a real headquarters and a full campus, every building at tier III
   const buildings = g.buildings.map((b) => (b.plot === 0 && b.campus === 0 ? { ...b, type: "hq" as BuildingType, tier: 3, daysLeft: 0 } : { ...b, daysLeft: 0, tier: b.type === "power_plant" ? b.tier : 3 }));
   // the main campus has room for little past HQ, so a free campus in Nevada comes too; plots stay empty there for the frontier labs
-  if (!g.campuses.length) g = { ...g, campuses: [{ id: 1, size: "large", city: "Nevada", state: "Nevada" }] };
+  if (!g.campuses.length) g = { ...g, campuses: [{ id: 1, size: "large", city: "Reno, Nevada", state: "Nevada" }] };
   const spots: [number, number][] = [
     ...Array.from({ length: MAX_PLOTS }, (_, plot) => [0, plot] as [number, number]),
     ...g.campuses.flatMap((c) => Array.from({ length: CAMPUS_SIZES[c.size].cols * CAMPUS_SIZES[c.size].rows }, (_, plot) => [c.id, plot] as [number, number])),

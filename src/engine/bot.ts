@@ -3,7 +3,7 @@
 // different brains play whole games against each other, the winners' brains are kept and varied, and the
 // losers' are dropped. Easy, medium and hard are brains from early, middle and late in that training.
 import { ALGORITHMS } from "../content/algorithms";
-import { BUILDINGS, CAMPUS_SIZES, MAX_PLOTS, type BuildingType } from "../content/buildings";
+import { BUILDINGS, type BuildingType } from "../content/buildings";
 import { abilitiesOf, TALENT_ON } from "../content/elites";
 import type { TaskId } from "../content/tasks";
 import { ROLES } from "../content/roles";
@@ -91,6 +91,8 @@ import {
   farmUpgradeCost,
   buyGpus,
   buyLand,
+  landPrice,
+  whyNotBuyLand,
   buyRack,
   campaignBudgets,
   campaignLeads,
@@ -533,7 +535,7 @@ function makeRoom(s: GameState, task: TaskId): GameState {
     const grow = s.farms.find((f) => !whyNotUpgradeFarm(s, f.id));
     if (grow && s.cash > farmUpgradeCost(grow.kind) * 3) return upgradeFarm(s, grow.id);
     if (spot) return s;
-    return s.land < MAX_PLOTS ? buyLand(s) : newCampus(s, s.cash / 1.5);
+    return expand(s, s.cash / 1.5);
   }
   const type = HOME[task as BotTask] ?? "ml_lab";
   const upgradable = s.buildings.find((x) => x.type === type && !whyNotUpgradeBuilding(s, x.id));
@@ -541,13 +543,15 @@ function makeRoom(s: GameState, task: TaskId): GameState {
   if (s.buildings.some((x) => x.type === type && x.daysLeft > 0)) return s; // one is on its way
   const spot = freePlot(s);
   if (spot) return whyNotBuild(s, type, spot.plot, spot.campus) ? s : build(s, type, spot.plot, spot.campus);
-  return s.land < MAX_PLOTS ? buyLand(s) : newCampus(s, s.cash / 1.5);
+  return expand(s, s.cash / 1.5);
 }
 
-/** Out of land: another campus, the biggest it can afford with this much. */
-function newCampus(s: GameState, money: number): GameState {
-  for (const size of ["large"] as const) if (CAMPUS_SIZES[size].cost <= money && !whyNotBuyCampus(s, size)) return buyCampus(s, size);
-  return s;
+/** Out of land: the next plot of a campus with room, else the first plot of a new campus in another state. */
+function expand(s: GameState, money: number): GameState {
+  if (landPrice(s) > money) return s;
+  const room = s.campuses.find((c) => !whyNotBuyLand(s, c.id));
+  if (room) return buyLand(s, room.id);
+  return whyNotBuyCampus(s, "lot") ? s : buyCampus(s, "lot");
 }
 
 /** No room for GPUs: a rack where one fits, else a data center, else a bigger one. */
@@ -560,8 +564,7 @@ function makeRoomForGpus(s: GameState, money: number): GameState {
   for (const f of s.farms) if (!whyNotUpgradeFarm(s, f.id) && money > 0) return upgradeFarm(s, f.id);
   const spot = freePlot(s);
   if (spot && !whyNotBuyFarm(s, spot.campus, spot.plot)) return buyFarm(s, spot.campus, spot.plot);
-  if (!spot && s.land < MAX_PLOTS) return buyLand(s);
-  if (!spot) return newCampus(s, money);
+  if (!spot) return expand(s, money);
   return s;
 }
 
@@ -686,7 +689,7 @@ function science(s: GameState, b: Brain): GameState {
     if (g.cash < BUILDINGS[type].cost + reserve(g, b) * 0.5) break;
     const spot = freePlot(g);
     if (!spot) {
-      g = g.land < MAX_PLOTS ? buyLand(g) : newCampus(g, g.cash / 1.5);
+      g = expand(g, g.cash / 1.5);
       break;
     }
     if (!whyNotBuild(g, type, spot.plot, spot.campus)) g = build(g, type, spot.plot, spot.campus);

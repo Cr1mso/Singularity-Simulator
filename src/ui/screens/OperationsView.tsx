@@ -231,7 +231,7 @@ function DataSection({ game, update }: Pick<Props, "game" | "update">) {
 }
 
 /** Crawl the web or buy a dataset; synthetic data and partnerships appear once their Data skills are learned. */
-function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "update"> & { onClose: () => void }) {
+export function GetDataWindow({ game, update, onClose }: Pick<Props, "game" | "update"> & { onClose: () => void }) {
   const team = dataTeamMult(game);
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>

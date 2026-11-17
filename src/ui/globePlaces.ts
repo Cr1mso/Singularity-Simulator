@@ -118,8 +118,9 @@ export function placeSlots(seed: number, slots: SlotReq[], states: Countries, fo
   for (const s of slots) {
     if (!s.state) continue;
     const f = pool.find((x) => x.properties.name === s.state);
-    const pt = f && spotIn(f, 0.15, false);
-    if (pt) (out.set(s.id, { at: pt, state: s.state }), used.push({ at: pt, hw: foot[0] / 2, hh: foot[1] / 2 }));
+    const size = s.size ?? 1;
+    const pt = f && spotIn(f, 0.15, false, size);
+    if (pt) (out.set(s.id, { at: pt, state: s.state }), used.push({ at: pt, hw: (foot[0] / 2) * size, hh: (foot[1] / 2) * size }));
   }
   return out;
 }

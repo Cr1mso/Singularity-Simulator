@@ -2,8 +2,10 @@
 // Shown in the Operations tab and in the Headquarters window (operations are moving into the buildings, HQ first).
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { bestModel, idleResearchers, iqText, researcherCount, type GameState } from "../../engine/game";
+import { bestModel, idleResearchers, INVESTORS_ON, iqText, researcherCount, type GameState } from "../../engine/game";
 import { DeployWindow, ResearchWindow, TrainWindow } from "../screens/ModelsView";
+import { InvestorsWindow } from "../screens/FundingView";
+import { GetDataWindow } from "../screens/OperationsView";
 import { PublicModels } from "./PublicModels";
 
 interface Props {
@@ -13,15 +15,17 @@ interface Props {
   onOpenModels?: () => void;
   /** Inside another card (a building's window): just the buttons. */
   embedded?: boolean;
-  /** Which operations a building offers (embedded only): HQ has all three, a Research Lab only research. */
-  ops?: ("train" | "deploy" | "research")[];
+  /** Which operations a building offers (embedded only): HQ has them all, a Research Lab only research. */
+  ops?: Op[];
   /** In the campus side panel: Train a model opens there, in place of the building, instead of in a window. */
   onTrain?: () => void;
 }
 
-export function AiModelsCard({ game, update, onOpenModels, embedded, ops = ["train", "deploy", "research"], onTrain }: Props) {
+type Op = "train" | "deploy" | "research" | "invest" | "data";
+
+export function AiModelsCard({ game, update, onOpenModels, embedded, ops = embedded ? ["train", "deploy", "research", "invest", "data"] : ["train", "deploy", "research"], onTrain }: Props) {
   const best = bestModel(game);
-  const [open, setOpen] = useState<"train" | "deploy" | "research" | "known" | null>(null);
+  const [open, setOpen] = useState<Op | "known" | null>(null);
   const researchers = researcherCount(game);
   const idle = idleResearchers(game);
   const researchNote = `${researchers} ${researchers === 1 ? "researcher" : "researchers"}${idle ? `, ${idle} on nothing` : ""}. Put them, and your own AI, on the skills you want.`;
@@ -37,6 +41,8 @@ export function AiModelsCard({ game, update, onOpenModels, embedded, ops = ["tra
       {open === "deploy" && win(<DeployWindow game={game} update={update} onClose={() => setOpen(null)} />)}
       {open === "research" && win(<ResearchWindow game={game} update={update} onClose={() => setOpen(null)} />)}
       {open === "known" && win(<PublicModels game={game} update={update} onClose={() => setOpen(null)} />)}
+      {open === "invest" && win(<InvestorsWindow game={game} update={update} onClose={() => setOpen(null)} />)}
+      {open === "data" && win(<GetDataWindow game={game} update={update} onClose={() => setOpen(null)} />)}
       {!embedded && <h3>AI models</h3>}
       {embedded ? (
         // in a building: just the two buttons (the bottom bar already shows your best model, the train window your data)
@@ -44,6 +50,8 @@ export function AiModelsCard({ game, update, onOpenModels, embedded, ops = ["tra
           {ops.includes("train") && <button id={`${pre}open-train`} className="hq-btn" title={run ? `${run.kind === "post" ? "Post-training" : "Training"} ${run.name}: ${Math.ceil(run.daysLeft)} days left.` : "Pretrain a new model, or post-train one you have."} onClick={() => (onTrain ? onTrain() : setOpen("train"))}>Train a model</button>}
           {ops.includes("deploy") && <button id={`${pre}open-deploy`} className="hq-btn" onClick={() => setOpen("deploy")}>Deploy a model</button>}
           {ops.includes("research") && <button id={`${pre}open-research`} className="hq-btn" title={researchNote} onClick={() => setOpen("research")}>Research</button>}
+          {ops.includes("invest") && INVESTORS_ON && <button id={`${pre}open-investors`} className="hq-btn" onClick={() => setOpen("invest")}>Find investment</button>}
+          {ops.includes("data") && <button id={`${pre}open-get-data`} className="hq-btn" title={`You have ${game.data < 10 ? game.data.toFixed(1) : Math.round(game.data).toLocaleString("en-US")} TB of training data.`} onClick={() => setOpen("data")}>Get data</button>}
         </div>
       ) : (
       <>

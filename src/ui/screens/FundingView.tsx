@@ -84,7 +84,7 @@ function nearIpo(game: GameState): boolean {
 }
 
 /** Everything about investment: the next round, who owns what and, later, going public. */
-function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+export function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => void }) {
   const [name, setName] = useState("");
   const offer = currentOffer(game);
   const best = bestModel(game, true);
