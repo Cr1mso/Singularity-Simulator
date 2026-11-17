@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PixelIcon, type IconName } from "../pixel/PixelIcon";
 import { ALGORITHM_BY_ID, ALGORITHMS, BRANCH_BY_ID, FIELD_NAMES, LAST_REAL_YEAR, RARITY_COLORS, type Branch, type Field, type Gate } from "../../content/algorithms";
 import {
   activeAlgorithms,
@@ -36,6 +37,20 @@ const NODE_W = 136;
 const NODE_H = 60;
 const GAP_X = 30; // between a node and its children
 const GAP_Y = 8; // between neighbouring nodes
+
+// a pixel icon for each field of skills
+const FIELD_ICONS: Record<Field, IconName> = {
+  ml: "brain",
+  alignment: "shield",
+  data: "database",
+  security: "lock",
+  marketing: "megaphone",
+  buildings: "crane",
+  law: "gavel",
+  finance: "moneybag",
+  recon: "spy",
+  science: "atom",
+};
 
 type Props = { game: GameState; update: (fn: (g: GameState) => GameState) => void };
 
@@ -139,7 +154,7 @@ export function ResearchView({ game, update }: Props) {
       <aside className="research-side" aria-label="Skills">
         {shown.map((f) => (
           <button key={f.id} id={`field-${f.id}`} className={`field-btn ${f.id === field ? "is-on" : ""}`} aria-pressed={f.id === field} onClick={() => setField(f.id)}>
-            <span className="field-name">{f.name}</span>
+            <span className="field-name"><PixelIcon name={FIELD_ICONS[f.id]} size={22} /> {f.name}</span>
             <span className="mono field-points">{Math.floor(game.points[f.id]).toLocaleString("en-US")} pts</span>
             <span className="small muted">+{perDay[f.id] < 10 ? perDay[f.id].toFixed(2) : Math.round(perDay[f.id]).toLocaleString("en-US")} a day</span>
           </button>
@@ -148,7 +163,7 @@ export function ResearchView({ game, update }: Props) {
 
       <section className="research-main">
         <header className="research-head">
-          <h2>{FIELD_NAMES[field]}</h2>
+          <h2><PixelIcon name={FIELD_ICONS[field]} size={40} /> {FIELD_NAMES[field]}</h2>
         </header>
         {sel && sealedRoot(sel.id) ? (
           <div className="node-detail side-card">

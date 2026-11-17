@@ -14,16 +14,18 @@ import {
   unlockResearch,
 } from "../../engine/debug";
 import type { GameState } from "../../engine/game";
+import { CUTSCENES } from "../cinema/story";
 
 interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
   onReload: () => void;
   onClose: () => void;
+  onCutscene?: (id: string) => void; // play any cutscene, seen or not
 }
 
 /** Cheats for testing the game. */
-export function DebugMenu({ game, update, onReload, onClose }: Props) {
+export function DebugMenu({ game, update, onReload, onClose, onCutscene }: Props) {
   const year = Number(game.date.slice(0, 4));
   const groups: { title: string; actions: { id: string; label: string; run: (g: GameState) => GameState; off?: boolean }[] }[] = [
     {
@@ -103,6 +105,18 @@ export function DebugMenu({ game, update, onReload, onClose }: Props) {
             </div>
           </div>
         ))}
+        {onCutscene && (
+          <>
+            <h4 className="sub-head">Cutscenes</h4>
+            <div className="btn-row">
+              {Object.values(CUTSCENES).map((c) => (
+                <button key={c.id} id={`debug-cut-${c.id}`} className="hq-btn ghost small-btn" onClick={() => onCutscene(c.id)}>
+                  {c.title}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <h4 className="sub-head">Screens</h4>
         <div className="btn-row">
           <button id="debug-reload" className="hq-btn ghost small-btn" onClick={onReload}>

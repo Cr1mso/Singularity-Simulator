@@ -1,0 +1,20 @@
+<!doctype html><html><body><button id="go">go</button><pre id="out"></pre><script type="module">
+import { initAudio, setMusic, setMusicStress, audioDebug } from "/src/ui/audio.ts";
+initAudio();
+window.measure = async (track, stress, secs) => {
+  setMusic(track); setMusicStress(stress);
+  const { ctx, master } = audioDebug();
+  const an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  let peak = 0, sum = 0, n = 0;
+  await new Promise(r => setTimeout(r, 2500)); // let the crossfade finish
+  const end = performance.now() + secs * 1000;
+  while (performance.now() < end) {
+    an.getFloatTimeDomainData(buf);
+    for (const v of buf) { peak = Math.max(peak, Math.abs(v)); sum += v * v; n++; }
+    await new Promise(r => setTimeout(r, 50));
+  }
+  master.disconnect(an);
+  return { track, stress, peak: +peak.toFixed(3), rms: +Math.sqrt(sum / n).toFixed(4), state: ctx.state };
+};
+</script></body></html>

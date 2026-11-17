@@ -49,7 +49,7 @@ export function Scraping({ game, update }: { game: GameState; update: Update }) 
           <button className="hq-btn" disabled={!changed} onClick={() => update((g) => changeScrape(g, pickStaff))}>
             Apply
           </button>
-          <button className="hq-btn" onClick={() => update((g) => stopScrape(g))}>
+          <button id="stop-scraping" className="hq-btn" onClick={() => update((g) => stopScrape(g))}>
             Stop
           </button>
         </div>
@@ -82,7 +82,7 @@ export function Scraping({ game, update }: { game: GameState; update: Update }) 
         <span className="muted"> of {engineers}</span>
       </label>
       {pickLead && <Factors game={game} lead={pickLead} staff={pickStaff} />}
-      <button className="hq-btn" disabled={!!why} onClick={() => update((g) => startScrape(g, plan))}>
+      <button id="start-scraping" className="hq-btn" disabled={!!why} onClick={() => update((g) => startScrape(g, plan))}>
         Start scraping
       </button>
       {why && <span className="why small">{why}</span>}
