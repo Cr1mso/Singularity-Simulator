@@ -5,10 +5,15 @@ import "@fontsource/vt323/latin-400.css";
 import "@fontsource/press-start-2p/latin-400.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./ui/App";
+import { CrashGuard } from "./ui/CrashScreen";
 import { initAudio } from "./ui/audio";
 import { installButtonIcons } from "./ui/pixel/buttonIcons";
 import "./ui/styles.css";
 
 initAudio();
 installButtonIcons();
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <CrashGuard>
+    <App />
+  </CrashGuard>,
+);

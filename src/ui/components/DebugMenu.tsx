@@ -1,3 +1,4 @@
+import { TALENT_ON } from "../../content/elites";
 import {
   finishConstruction,
   finishTraining,
@@ -15,6 +16,9 @@ import {
 } from "../../engine/debug";
 import type { GameState } from "../../engine/game";
 import { CUTSCENES } from "../cinema/story";
+import { useState } from "react";
+import { storyHqDesigns } from "../campusPlots";
+import { HqDesignBrowser } from "./hqDesigns";
 
 interface Props {
   game: GameState;
@@ -27,6 +31,7 @@ interface Props {
 /** Cheats for testing the game. */
 export function DebugMenu({ game, update, onReload, onClose, onCutscene }: Props) {
   const year = Number(game.date.slice(0, 4));
+  const [hqs, setHqs] = useState(false);
   const groups: { title: string; actions: { id: string; label: string; run: (g: GameState) => GameState; off?: boolean }[] }[] = [
     {
       title: "Money",
@@ -75,7 +80,7 @@ export function DebugMenu({ game, update, onReload, onClose, onCutscene }: Props
     {
       title: "People and reputation",
       actions: [
-        { id: "elite", label: "Hire random talent", run: giveElite },
+        ...(TALENT_ON ? [{ id: "elite", label: "Hire random talent", run: giveElite }] : []),
         { id: "rep", label: "Max approval, no scrutiny", run: maxReputation },
         { id: "si", label: "A superintelligence (2,000)", run: (g) => giveSuperintelligence(g, 2_000) },
         { id: "si-max", label: "A superintelligence (600,000)", run: (g) => giveSuperintelligence(g, 600_000) },
@@ -122,9 +127,13 @@ export function DebugMenu({ game, update, onReload, onClose, onCutscene }: Props
           <button id="debug-reload" className="hq-btn ghost small-btn" onClick={onReload}>
             Back to the loading screen
           </button>
+          <button id="debug-hq-designs" className="hq-btn ghost small-btn" onClick={() => setHqs(true)}>
+            HQ designs
+          </button>
         </div>
         <p className="muted small">Open this with the ` key (left of 1), or Cmd+Shift+D on a Mac (Ctrl+Shift+D on Windows).</p>
       </section>
+      {hqs && <HqDesignBrowser name={game.companyName || "Your lab"} accent="#b5452f" mine={game.arena ? undefined : storyHqDesigns(game).you} onClose={() => setHqs(false)} />}
     </div>
   );
 }

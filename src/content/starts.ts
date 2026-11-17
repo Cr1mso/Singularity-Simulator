@@ -1,3 +1,4 @@
+import { TALENT_ON } from "./elites";
 // Start conditions shown on the "Choose your start" screen.
 // Briefing text can use {founder} and {company}, which are filled in from the setup screen.
 
@@ -15,7 +16,7 @@ export interface StartCondition {
   hq: { city: string; lon: number; lat: number };
   unlocked: boolean; // only unlocked starts can be played
   cash: number; // dollars
-  overhead: number; // fixed monthly costs (rent, legal, etc.) on top of salaries and upkeep
+  overhead: number; // fixed monthly costs (rent, legal, etc.) on top of salaries and upkeep; 0 everywhere for now (no costs at the start)
   land: number; // plots owned at HQ
   buildings: BuildingType[]; // the first is always your headquarters (or the apartment or storage unit that stands in for one)
   team: Partial<Record<TaskId, number[]>>; // employees per kind of work: [basic, intermediate, advanced]
@@ -37,6 +38,7 @@ export interface StartCondition {
   bootstrap?: boolean; // you start with nothing: extra first objectives, and the later ones wait for your seed round
   firstJob?: string; // what the briefing tells you to do first
   data?: number; // TB of training data you start with (default 5)
+  startModel?: { iq: number; alignment: number }; // a small model you start with, trained but not released
   placeholderCompany?: string; // you have no company yet: what you're called until you found one ({founder} is your first name)
   campusCardUntil?: string; // your old university card works until this date: steal GPUs and data before then
 }
@@ -81,10 +83,12 @@ export const STARTS: StartCondition[] = [
     briefing: [
       "In June, a team at Moodol published a paper called \"Attention Is All You Need.\" {founder} read it twice, stopped going to class, and hasn't been back since. Something big is coming, and you want to be on the ground floor.",
       "The university has noticed. It has also stopped paying for your apartment in Pittsburgh, which now costs you $1,000 a month.",
-      "Wes Kaminski, your old roommate and the smartest person you know, has agreed to work for a fifth of a company that doesn't exist yet. You have no GPUs and no data. The university's GPU lab has plenty of both, and your campus card works until New Year.",
+      TALENT_ON
+        ? "Wes Kaminski, your old roommate and the smartest person you know, has agreed to work for a fifth of a company that doesn't exist yet. You have no GPUs and no data. The university's GPU lab has plenty of both, and your campus card works until New Year."
+        : "You have no GPUs and no data. The university's GPU lab has plenty of both, and your campus card works until New Year.",
       "Your bank balance is $5.13. There are two letters on the doormat.",
     ],
-    strengths: ["You count as talent yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for stock", "A campus card that still opens the GPU lab"],
+    strengths: TALENT_ON ? ["You count as talent yourself, with perfect loyalty", "Wes Kaminski, a prodigy who works for stock", "A campus card that still opens the GPU lab"] : ["A campus card that still opens the GPU lab", "Nothing to lose"],
     weaknesses: ["$10,000 to your name", "No company, no GPUs, no data", "Anything you take, someone will come looking for"],
     letters: [
       {
@@ -124,26 +128,30 @@ export const STARTS: StartCondition[] = [
     hq: { city: "San Francisco", lon: -122.42, lat: 37.77 },
     cash: 3_000_000,
     unlocked: true,
-    overhead: 20_000,
+    overhead: 0,
     land: 2,
     buildings: ["hq"],
-    team: { ml: [1], data: [1], training: [1], alignment: [1] },
+    team: { ml: [1], data: [1], alignment: [1] },
     elites: ["noor", "daniel"],
     positions: { noor: "chief_scientist", daniel: "president" },
     work: { noor: "ml", daniel: "recruiting" },
-    gpus: 16,
+    gpus: 32,
     approval: 48,
     scrutiny: 0,
     companyNameSuggestion: "Lantern Labs",
     briefingTitle: "A paper nobody is talking about",
     briefing: [
       "This morning Moodol, the search giant, quietly published a paper describing a new neural network design it calls the transformer. Most of the industry has filed it under 'interesting'. {founder} read it three times before breakfast.",
-      "{company} is a six-person lab working out of a cramped startup office in San Francisco. You have a small seed round, sixteen GPUs and roughly two years of runway if nothing goes wrong.",
-      "Your secret weapon is Ivan Sevinchi, your chief scientist and the most gifted ML researcher {founder} has ever met. He has been sketching on the whiteboard since dawn and won't say what he's seen.",
-      "Daniel Markovich, your president, runs everything else: the pitch decks, the press and the hiring. Your first job together is simple. Train a model, release it, and show the world what this paper can do.",
+      "{company} is a six-person lab working out of a cramped startup office in San Francisco. You have a small seed round, a full rack of 32 GPUs and roughly two years of runway if nothing goes wrong.",
+      ...(TALENT_ON
+        ? [
+            "Your secret weapon is Ivan Sevinchi, your chief scientist and the most gifted ML researcher {founder} has ever met. He has been sketching on the whiteboard since dawn and won't say what he's seen.",
+            "Daniel Markovich, your president, runs everything else: the pitch decks, the press and the hiring. Your first job together is simple. Train a model, release it, and show the world what this paper can do.",
+          ]
+        : ["Your first job is simple. Train a model, release it, and show the world what this paper can do."]),
       "Nobody in government knows your name. Nobody in the press does either. That will not last if you are right about what comes next.",
     ],
-    strengths: ["Ivan Sevinchi, a prodigy chief scientist", "Daniel Markovich, a natural president", "Invisible to regulators"],
+    strengths: TALENT_ON ? ["Ivan Sevinchi, a prodigy chief scientist", "Daniel Markovich, a natural president", "Invisible to regulators"] : ["A small, cheap team", "Invisible to regulators"],
     weaknesses: ["Tiny budget", "Almost no compute"],
   },
   {
@@ -155,9 +163,9 @@ export const STARTS: StartCondition[] = [
     hq: { city: "London", lon: -0.12, lat: 51.51 },
     cash: 12_000_000,
     unlocked: false,
-    overhead: 60_000,
+    overhead: 0,
     land: 3,
-    buildings: ["hq", "alignment_center"],
+    buildings: ["hq"],
     team: { ml: [3, 1], alignment: [4, 2], pr: [2] },
     elites: [],
     gpus: 48,
@@ -182,12 +190,12 @@ export const STARTS: StartCondition[] = [
     hq: { city: "Toronto", lon: -79.38, lat: 43.65 },
     cash: 1_500_000,
     unlocked: false,
-    overhead: 15_000,
+    overhead: 0,
     land: 2,
     buildings: ["hq"],
-    team: { ml: [0, 2, 1], training: [1] },
+    team: { ml: [0, 2, 1] },
     elites: ["felix"],
-    gpus: 8,
+    gpus: 32,
     approval: 48,
     scrutiny: 5,
     companyNameSuggestion: "Attention Works",
@@ -197,7 +205,7 @@ export const STARTS: StartCondition[] = [
       "{company} is a five-person lab in Toronto with almost no money and almost no hardware. Moodol's lawyers have already sent a letter reminding you of your old employment contracts.",
       "Investors will take your calls. Moodol will be watching every move you make.",
     ],
-    strengths: ["A team of top talent", "Investors are interested"],
+    strengths: [TALENT_ON ? "A team of top talent" : "You know the transformer better than anyone", "Investors are interested"],
     weaknesses: ["Very little cash and compute", "Moodol is hostile from day one"],
   },
   {
@@ -209,10 +217,10 @@ export const STARTS: StartCondition[] = [
     hq: { city: "Seattle", lon: -122.33, lat: 47.61 },
     cash: 400_000_000,
     unlocked: false,
-    overhead: 1_500_000,
+    overhead: 0,
     land: 8,
-    buildings: ["hq", "ml_lab", "marketing_pod", "recruiting_office"],
-    team: { ml: [5, 1], data: [4], pr: [4], fundraising: [3] },
+    buildings: ["hq"],
+    team: { ml: [5, 1], data: [4], pr: [4] },
     elites: [],
     gpus: 600,
     approval: 50,
@@ -236,9 +244,9 @@ export const STARTS: StartCondition[] = [
     hq: { city: "Paris", lon: 2.35, lat: 48.86 },
     cash: 105_000_000,
     unlocked: false,
-    overhead: 300_000,
+    overhead: 0,
     land: 4,
-    buildings: ["hq", "ml_lab", "alignment_center", "marketing_pod"],
+    buildings: ["hq"],
     team: { ml: [4, 4, 2], data: [2], alignment: [2, 2], pr: [2, 2] },
     elites: ["mara"],
     gpus: 1_000,
@@ -260,26 +268,26 @@ export const STARTS: StartCondition[] = [
 export const ARENA_START: StartCondition = {
   id: "arena",
   name: "Vanilla",
-  tagline: "Every lab starts with the same money, people and GPUs. Envy's chips arrive on schedule. The rest is up to you.",
+  tagline: "Every lab starts with the same money and GPUs, no model, and nobody but its founder. Envy's chips arrive on schedule. The rest is up to you.",
   difficulty: "Normal",
   startDate: "2017-06-12",
   hq: { city: "San Francisco", lon: -122.42, lat: 37.77 },
   cash: 5_000_000,
   unlocked: true,
-  overhead: 20_000,
+  overhead: 0,
   land: 2,
   buildings: ["hq"],
-  team: { ml: [1], data: [1], training: [1], alignment: [1] },
+  team: {},
   elites: ["you"],
   work: { you: "training" },
-  gpus: 16,
+  gpus: 32,
   approval: 50,
   scrutiny: 0,
   companyNameSuggestion: "Lantern Labs",
   briefingTitle: "Everyone starts equal",
   briefing: [
     "This morning Moodol's researchers published the transformer paper. Every lab in this game read it at the same moment.",
-    "{company} has what every other lab has: $5 million, sixteen GPUs, four employees and you. There is no history to lean on. The other labs are run by AI players that learned this game by playing it against themselves, and they will not wait for you.",
+    "{company} has what every other lab has: $5 million, a full rack of 32 GPUs, and you. No models yet. Nobody else works here yet. There is no history to lean on. The other labs are run by AI players that learned this game by playing it against themselves, and they will not wait for you.",
     "Envy releases its chips on schedule. The first lab whose AI ascends wins.",
   ],
   strengths: ["Exactly what everyone else has", "Play against AI labs of your chosen difficulty, or just watch them"],

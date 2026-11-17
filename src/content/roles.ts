@@ -14,15 +14,15 @@ export interface Role {
 }
 
 export const ROLES: Role[] = [
-  { id: "ml", name: "ML researcher", plural: "ML researchers", task: "ml", aspect: "research", level: 2, hireCost: 30_000, salary: 18_000 },
-  { id: "al", name: "Alignment researcher", plural: "Alignment researchers", task: "alignment", aspect: "safety", level: 2, hireCost: 30_000, salary: 18_000 },
+  { id: "researcher", name: "Researcher", plural: "Researchers", task: "research", aspect: "research", level: 2, hireCost: 30_000, salary: 18_000 },
   { id: "data", name: "Data engineer", plural: "Data engineers", task: "data", aspect: "data", level: 2, hireCost: 20_000, salary: 16_000 },
-  { id: "tech", name: "Data center technician", plural: "Data center technicians", task: "training", aspect: "infra", level: 2, hireCost: 20_000, salary: 16_000 },
   { id: "pr", name: "PR specialist", plural: "PR specialists", task: "pr", aspect: "charisma", level: 2, hireCost: 20_000, salary: 15_000 },
+  { id: "product", name: "Product manager", plural: "Product managers", task: "product", aspect: "negotiation", level: 2, hireCost: 25_000, salary: 17_000 },
   { id: "fund", name: "Financial manager", plural: "Financial managers", task: "fundraising", aspect: "negotiation", level: 2, hireCost: 25_000, salary: 18_000 },
   { id: "recruiter", name: "Recruiter", plural: "Recruiters", task: "recruiting", aspect: "networking", level: 2, hireCost: 20_000, salary: 15_000 },
   { id: "lawyer", name: "Lawyer", plural: "Lawyers", task: "law", aspect: "negotiation", level: 2, hireCost: 40_000, salary: 25_000 },
-  { id: "operator", name: "Secret operator", plural: "Secret operators", task: "recon", aspect: "networking", level: 2, hireCost: 50_000, salary: 22_000 },
+  { id: "policy", name: "Policy adviser", plural: "Policy advisers", task: "policy", aspect: "negotiation", level: 2, hireCost: 35_000, salary: 22_000 },
+  { id: "operator", name: "Secret operator", plural: "Secret operators", task: "recon", aspect: "networking", level: 2, hireCost: 25_000, salary: 11_000 },
   { id: "security", name: "Security specialist", plural: "Security specialists", task: "security", aspect: "infra", level: 2, hireCost: 20_000, salary: 16_000 },
 ];
 
@@ -34,5 +34,5 @@ export const GRADED_TASKS: TaskId[] = [];
 /** The role an employee fills, from their work. */
 export function roleFor(task: TaskId | null, level = 2): Role {
   void level;
-  return ROLES.find((r) => r.task === task) ?? ROLES[0];
+  return ROLES.find((r) => r.task === task) ?? ROLE_BY_ID.data;
 }

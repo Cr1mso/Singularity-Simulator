@@ -1,5 +1,5 @@
 // Data centers: server halls on your campus plots, built full of server racks. Fill the racks with Envy GPUs.
-// Each takes time to build. Hire technicians to run them and security to guard them.
+// Each takes time to build. Data engineers work at their desks and security guards them.
 export type FarmKind = "small" | "medium" | "large" | "hyperscale" | "gigawatt";
 
 export interface FarmDef {
@@ -9,13 +9,13 @@ export interface FarmDef {
   buildCost: number; // land, power, cooling and wiring
   days: number; // build time
   upkeep: number; // no longer charged
-  desks: number; // for technicians
+  desks: number; // for data engineers
   posts: number; // for security
   description: string;
 }
 
 export const FARMS: FarmDef[] = [
-  { kind: "small", name: "Small data center", racks: 10, buildCost: 2_000_000, days: 45, upkeep: 0, desks: 4, posts: 2, description: "A converted warehouse near a substation." },
+  { kind: "small", name: "Small data center", racks: 10, buildCost: 2_000_000, days: 45, upkeep: 0, desks: 10, posts: 2, description: "A converted warehouse near a substation." },
   { kind: "medium", name: "Medium data center", racks: 30, buildCost: 8_000_000, days: 90, upkeep: 0, desks: 10, posts: 4, description: "A purpose-built hall with its own cooling." },
   { kind: "large", name: "Large data center", racks: 100, buildCost: 30_000_000, days: 150, upkeep: 0, desks: 30, posts: 10, description: "Several halls and a private power line." },
   { kind: "hyperscale", name: "Hyperscale campus", racks: 1_000, buildCost: 400_000_000, days: 300, upkeep: 0, desks: 100, posts: 30, description: "Warehouses as far as you can see. For the late game." },

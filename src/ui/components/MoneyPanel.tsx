@@ -1,3 +1,4 @@
+import { HoldButton } from "./HoldButton";
 import { ELITE_BY_ID } from "../../content/elites";
 import { ROLES } from "../../content/roles";
 import {
@@ -12,6 +13,7 @@ import {
   runwayMonths,
   servingPower,
   setServing,
+  setAutoServe,
   eliteName,
   type GameState,
   eliteSalary,
@@ -89,8 +91,13 @@ export function MoneyPanel({ game, update, goTo, onOpenModels, onClose }: Props)
                       Serving on <strong className="mono">{flops(m.serving)}</strong> <span className="muted">(needs {flops(need)} for all its users)</span>
                     </span>
                     <span className="stepper">
-                      <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
-                      <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
+                      <button className="step-btn step-word" aria-label="No serving GPUs" disabled={m.serving === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, 0))}>0</button>
+                      <HoldButton aria-label="Fewer serving GPUs" disabled={m.serving === 0 || !!m.autoServe} onStep={() => update((g) => setServing(g, m.id, (g.models.find((x) => x.id === m.id)?.serving ?? 0) - step))}>−</HoldButton>
+                      <HoldButton aria-label="More serving GPUs" disabled={free === 0 || !!m.autoServe} onStep={() => update((g) => setServing(g, m.id, (g.models.find((x) => x.id === m.id)?.serving ?? 0) + step))}>+</HoldButton>
+                      <button className="step-btn step-word" aria-label="All free GPUs" disabled={free === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, Infinity))}>Max</button>
+                      <label className="small muted" title="Every day, give it exactly the compute its users need.">
+                        <input type="checkbox" checked={!!m.autoServe} onChange={(e) => update((g) => setAutoServe(g, m.id, e.target.checked))} /> Auto
+                      </label>
                     </span>
                   </div>
                 </li>
@@ -167,7 +174,7 @@ export function MoneyPanel({ game, update, goTo, onOpenModels, onClose }: Props)
           <span>Net per month</span>
           <span className={`mono ${net < 0 ? "bad" : "good"}`}>{net < 0 ? "−" : "+"}{money(Math.abs(net))}</span>
         </div>
-        <p className="muted small">Models earn every day. Salaries, upkeep and overhead are paid on the 1st of each month. Training runs are paid for when they start.</p>
+        <p className="muted small">Models earn every day, and every cost is paid a little each day too: salaries, upkeep, overhead, research compute, rentals and campaign budgets come out at a thirtieth of the monthly amount daily. Training runs are paid for when they start.</p>
         <button id="money-close" className="primary-btn" autoFocus onClick={onClose}>Close</button>
       </section>
     </div>

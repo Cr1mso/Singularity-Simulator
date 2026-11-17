@@ -4,15 +4,91 @@
 // losers' are dropped. Easy, medium and hard are brains from early, middle and late in that training.
 import { ALGORITHMS } from "../content/algorithms";
 import { BUILDINGS, CAMPUS_SIZES, MAX_PLOTS, type BuildingType } from "../content/buildings";
-import { abilitiesOf } from "../content/elites";
+import { abilitiesOf, TALENT_ON } from "../content/elites";
 import type { TaskId } from "../content/tasks";
 import { ROLES } from "../content/roles";
-import { aligningJob, driftDanger, inRsi, isAgi, setRsiGpus, startAlign, startRsi, stopRsi, whyNotAlign, whyNotRsi } from "./agi";
+import {
+  aligningJob,
+  driftDanger,
+  inRsi,
+  isAgi,
+  setRsiGpus,
+  startAlign,
+  startRsi,
+  stopRsi,
+  whyNotAlign,
+  whyNotRsi,
+  labsLeft,
+  labScore,
+  buildRobotFactory,
+  whyNotRobotFactory,
+  ROBOT_FACTORY_COST,
+  ROBOTS_FOR_GOV,
+  startWar,
+  whyNotWar,
+  warChance,
+  startBio,
+  whyNotBio,
+  releaseVirus,
+  whyNotRelease as whyNotReleaseVirus,
+  releaseGoo,
+  whyNotGoo,
+  startMatrix,
+  whyNotMatrix,
+  matrixCost,
+} from "./agi";
+import { FRONTIER_LABS } from "../content/buildings";
+import { LAWS, type LawId } from "../content/laws";
+import {
+  acquireCost,
+  acquireLab,
+  billCost,
+  briefCost,
+  briefGovernment,
+  buyStake,
+  certifyCost,
+  certifyModel,
+  contactCost,
+  contactOp,
+  dealCost,
+  distributionDeal,
+  evidenceOn,
+  knownCharter,
+  lawOn,
+  labTargets,
+  lobbyBill,
+  lobbyCost,
+  paperCost,
+  proposeBill,
+  publishResearch,
+  releaseDataset,
+  selfId,
+  setCharter,
+  setPrice,
+  stakeCost,
+  startPriceWar,
+  tipLab,
+  whyNotAcquire,
+  whyNotBrief,
+  whyNotBuyStake,
+  whyNotCertify,
+  whyNotContact,
+  whyNotDeal,
+  whyNotLobby,
+  whyNotPriceWar,
+  whyNotPropose,
+  whyNotPublish,
+  whyNotReleaseDataset,
+  whyNotSetPrice,
+  whyNotTip,
+  type ContactOp,
+} from "./strategy";
 import {
   acceptOffer,
   bestModel,
   build,
   buyFarm,
+  farmUpgradeCost,
   buyGpus,
   buyLand,
   buyRack,
@@ -58,6 +134,8 @@ import {
   postMethods,
   preAlgorithms,
   setAiGpus,
+  setResearchers,
+  idleResearchers,
   setServing,
   startCampaign,
   startScrape,
@@ -96,7 +174,7 @@ import {
 } from "./game";
 import { MODEL_SIZES } from "../content/funding";
 import { BOT_STYLES, type BotStyle, type BotStyleId } from "../content/botStyles";
-import { hostRecruitEvent, whyNotRecruitEvent, RECRUIT_EVENT_COST, testAlignment as runAlignmentTest } from "./game";
+import { hostRecruitEvent, whyNotRecruitEvent, RECRUIT_EVENT_COST, testAlignment as runAlignmentTest, hasUnlock } from "./game";
 
 /** The kinds of work a bot hires people for. */
 export const BOT_TASKS = ["ml", "training", "data", "alignment", "pr", "fundraising", "security"] as const;
@@ -168,6 +246,7 @@ export function botDay(state: GameState, brain: Brain): GameState {
   const every = Math.max(1, Math.round(brain.thinkEvery));
   if (dayNumber(s.date) % every !== 0) return s;
   s = organize(s);
+  s = charter(s, brain);
   s = austerity(s, brain);
   s = feds(s);
   s = fundraise(s);
@@ -177,7 +256,9 @@ export function botDay(state: GameState, brain: Brain): GameState {
   s = grow(s, brain);
   s = talent(s, brain);
   s = marketing(s, brain);
+  s = strategyMoves(s, brain);
   s = agi(s, brain);
+  s = science(s, brain);
   return s;
 }
 
@@ -229,8 +310,12 @@ function fundraise(s: GameState): GameState {
 
 /** Spend research points: the cheapest upgrade it can take in each field, a few at a time. */
 function research(s: GameState, b: Brain): GameState {
-  const prefer = styleOf(b)?.fields ?? {};
+  const prefer: Partial<Record<string, number>> = { science: 3, ...(styleOf(b)?.fields ?? {}) };
   let g = s;
+  // after AGI, frontier labs before any other Company expansion skill: they lead to Science
+  const frontier = ["labauto", "robolab", "biolab", "physlab", "foundry"];
+  for (const id of frontier) if (!whyNotUnlock(g, id)) g = unlockAlgorithm(g, id);
+  const saving = !g.algorithms.includes("labauto") && g.models.some((m) => isAgi(m));
   // fundraising events first: selling a little of the company keeps the lights on between rounds
   if (!whyNotUnlock(g, "fundevents")) g = unlockAlgorithm(g, "fundevents");
   if (!whyNotUnlock(g, "aligntune")) g = unlockAlgorithm(g, "aligntune");
@@ -238,8 +323,9 @@ function research(s: GameState, b: Brain): GameState {
     let best: { id: string; cost: number } | null = null;
     for (const a of ALGORITHMS) {
       if (g.algorithms.includes(a.id) || whyNotUnlock(g, a.id)) continue;
+      if (saving && a.field === "buildings") continue; // saving its points for frontier labs
       // the cheapest, weighed by how much its style cares about the field
-      const cost = unlockCost(a.id) / (prefer[a.field] ?? 1);
+      const cost = unlockCost(a.id, g) / (prefer[a.field] ?? 1);
       if (!best || cost < best.cost) best = { id: a.id, cost };
     }
     if (!best) break;
@@ -289,7 +375,7 @@ function models(s: GameState, b: Brain): GameState {
   const fresh = g.models.filter((m) => !m.released && !m.flagged).sort((a, x) => x.score - a.score)[0];
   const bar = releasedBest(g) * (1 + b.releaseMargin);
   const style = styleOf(b);
-  if (fresh && fresh.score > bar && style?.testAlignment && fresh.stage === "post" && fresh.tested === undefined && !whyNotTestAlignment(g, fresh.id) && g.cash > reserve(g, b) * 0.5) g = runAlignmentTest(g, fresh.id);
+  if (fresh && fresh.score > bar && style?.testAlignment && fresh.stage === "post" && fresh.tested === null && !whyNotTestAlignment(g, fresh.id) && g.cash > reserve(g, b) * 0.5) g = runAlignmentTest(g, fresh.id);
   if (fresh && fresh.score > bar && !g.models.find((m) => m.id === fresh.id)?.flagged) {
     const methods = postMethods(g, fresh);
     if (b.postTrain >= 0.35 && methods.length && fresh.stage !== "post") {
@@ -301,7 +387,11 @@ function models(s: GameState, b: Brain): GameState {
     }
     if (alignGpus >= 1 && alignable(fresh) && monthlyRisk(fresh) > tolerable && !whyNotProtocol(g, fresh.id, "align", alignGpus)) return startProtocol(g, fresh.id, "align", alignGpus);
     const gpus = Math.max(1, Math.min(Math.floor(freeGpus(g)), gpusToServe(g, fresh)));
-    if (!whyNotRelease(g, fresh.id, gpus) && (cap === null || monthlyRisk(fresh) <= cap)) g = releaseModel(g, fresh.id, gpus);
+    // the law wants a passed alignment test before release
+    if (lawOn(g, "mandatory_evals") && g.models.find((m) => m.id === fresh.id)?.tested === null && !whyNotTestAlignment(g, fresh.id)) g = runAlignmentTest(g, fresh.id);
+    // an Open lab gives its models away once donations and hosting can pay the bills
+    const open = g.strat?.charter?.main === "commons" && g.algorithms.includes("cm_foundation") && g.algorithms.includes("cm_hosting") && !whyNotRelease(g, fresh.id, gpus, true);
+    if (!whyNotRelease(g, fresh.id, gpus, open) && (cap === null || monthlyRisk(fresh) <= cap)) g = releaseModel(g, fresh.id, gpus, open);
   }
 
   // quantize what it serves, to fit twice the users on its GPUs
@@ -349,11 +439,7 @@ function pretrain(g: GameState, b: Brain): GameState {
 /** Data: crawling is cheap, so always; buying, by appetite. */
 function data(s: GameState, b: Brain): GameState {
   let g = s;
-  // scraping is free: a data talent runs it with every data engineer (the founder stays on research)
-  if (!g.scrape) {
-    const lead = scrapeLeads(g).filter((id) => id !== "you")[0];
-    if (lead) g = startScrape(g, { lead, staff: dataStaff(g) });
-  } else if (g.scrape.staff < dataStaff(g)) g = changeScrape(g, dataStaff(g));
+  // scraping runs by itself with every data engineer
   for (const src of DATA_SOURCES) {
     if (whyNotGetData(g, src.id)) continue;
     const cost = dataSourceCost(g, src.id);
@@ -367,8 +453,8 @@ function data(s: GameState, b: Brain): GameState {
 const HOME: Record<BotTask, BuildingType> = {
   ml: "ml_lab",
   alignment: "ml_lab",
-  training: "datacenter",
-  data: "datacenter",
+  training: "ml_lab",
+  data: "ml_lab", // data engineers work in data centers: see makeRoom
   pr: "marketing_pod",
   fundraising: "marketing_pod",
   security: "ml_lab",
@@ -389,7 +475,8 @@ function grow(s: GameState, b: Brain): GameState {
   let money = spare(g, b);
   if (money <= 0) return g;
   // compute
-  let gpuMoney = money * b.gpuShare;
+  // with no talent to do the work, a lab with hardly anyone hires people before it buys more compute
+  let gpuMoney = !TALENT_ON && g.staff.length < 6 ? 0 : money * b.gpuShare;
   const price = chipPrice(g);
   if (gpuMoney > price) {
     if (freeSlots(g) < 1) g = makeRoomForGpus(g, gpuMoney);
@@ -402,21 +489,34 @@ function grow(s: GameState, b: Brain): GameState {
   // people
   money = Math.min(spare(g, b), money * (1 - b.gpuShare));
   const total = Object.values(b.mix).reduce((n, x) => n + x, 0) || 1;
+  const blocked = new Set<BotTask>(); // no desk for it and no way to make one yet: hire for the rest
   for (let i = 0; i < 40 && money > 0; i++) {
-    const counts = Object.fromEntries(BOT_TASKS.map((t) => [t, g.staff.filter((p) => p.task === t).length])) as Record<BotTask, number>;
+    // ML and alignment are researchers, counted by the topic they're on
+    const counts = Object.fromEntries(BOT_TASKS.map((t) => [t, t === "ml" || t === "alignment" ? g.researchSplit?.[t] ?? 0 : g.staff.filter((p) => p.task === t).length])) as Record<BotTask, number>;
     const staff = g.staff.length + 1;
-    const want = BOT_TASKS.filter((t) => b.mix[t] > 0.02).sort((x, y) => counts[x] / staff - b.mix[x] / total - (counts[y] / staff - b.mix[y] / total))[0];
+    const roleOfTask = (t: BotTask) => ROLES.find((r) => r.task === (t === "ml" || t === "alignment" ? "research" : t));
+    const want = BOT_TASKS.filter((t) => !blocked.has(t) && b.mix[t] > 0.02 && roleOfTask(t)).sort((x, y) => counts[x] / staff - b.mix[x] / total - (counts[y] / staff - b.mix[y] / total))[0];
     if (!want) break;
-    const role = ROLES.find((r) => r.task === want)!;
+    const role = roleOfTask(want)!;
     const place = facilities(g).find((f) => maxHire(g, f.id, role.id) > 0);
     if (!place) {
-      g = makeRoom(g, want);
-      break;
+      const next = makeRoom(g, want);
+      if (next !== g) {
+        g = next;
+        break;
+      }
+      blocked.add(want);
+      continue;
     }
     const salary = roleSalary(g, role);
     if (g.cash - roleHireCost(g, role) < reserve(g, b, salary)) break; // can't keep paying them
-    const next = hireRole(g, place.id, role.id);
+    let next = hireRole(g, place.id, role.id);
     if (next === g) break;
+    // a new researcher starts on Machine learning (or idle): put them on the topic it hired them for
+    if (want === "alignment") {
+      const sp = next.researchSplit;
+      next = idleResearchers(next) > 0 ? setResearchers(next, "alignment", sp.alignment + 1) : sp.ml > 0 ? { ...next, researchSplit: { ...sp, ml: sp.ml - 1, alignment: sp.alignment + 1 } } : next;
+    } else if (want === "ml" && idleResearchers(next) > 0) next = setResearchers(next, "ml", next.researchSplit.ml + 1);
     money -= g.cash - next.cash;
     g = next;
   }
@@ -425,6 +525,16 @@ function grow(s: GameState, b: Brain): GameState {
 
 /** No desk for a kind of work: build where it's done, buying land first if it must. */
 function makeRoom(s: GameState, task: TaskId): GameState {
+  if (task === "data") {
+    // data engineers work in data centers: build one, or grow one into a bigger size (more desks)
+    if (s.farms.some((f) => f.daysLeft > 0)) return s;
+    const spot = freePlot(s);
+    if (spot && !whyNotBuyFarm(s, spot.campus, spot.plot)) return buyFarm(s, spot.campus, spot.plot);
+    const grow = s.farms.find((f) => !whyNotUpgradeFarm(s, f.id));
+    if (grow && s.cash > farmUpgradeCost(grow.kind) * 3) return upgradeFarm(s, grow.id);
+    if (spot) return s;
+    return s.land < MAX_PLOTS ? buyLand(s) : newCampus(s, s.cash / 4);
+  }
   const type = HOME[task as BotTask] ?? "ml_lab";
   const upgradable = s.buildings.find((x) => x.type === type && !whyNotUpgradeBuilding(s, x.id));
   if (upgradable && s.cash > BUILDINGS[type].cost * 3) return upgradeBuilding(s, upgradable.id);
@@ -436,7 +546,7 @@ function makeRoom(s: GameState, task: TaskId): GameState {
 
 /** Out of land: another campus, the biggest it can afford with this much. */
 function newCampus(s: GameState, money: number): GameState {
-  for (const size of ["large", "medium", "small"] as const) if (CAMPUS_SIZES[size].cost <= money && !whyNotBuyCampus(s, size)) return buyCampus(s, size);
+  for (const size of ["large"] as const) if (CAMPUS_SIZES[size].cost <= money && !whyNotBuyCampus(s, size)) return buyCampus(s, size);
   return s;
 }
 
@@ -559,6 +669,145 @@ function agi(s: GameState, b: Brain): GameState {
   if (g.rsi.length) {
     const share = Math.floor(((freeGpus(g) + g.rsi.reduce((n, x) => n + x.gpus, 0)) * 0.9) / g.rsi.length);
     for (const slot of g.rsi) if (slot.gpus < share * 0.8) g = setRsiGpus(g, slot.modelId, share);
+  }
+  return g;
+}
+
+/** After AGI, science: frontier labs, then whatever the Science skill opens. Robots against the lab they can most
+ * likely take, a virus (only once its own people are vaccinated) against the strongest, the upload, and grey goo.
+ * Careful labs (Safety first) stop at robots and the upload; the rest also make viruses, and the bolder ones goo. */
+function science(s: GameState, b: Brain): GameState {
+  let g = s;
+  if (!g.models.some((m) => isAgi(m))) return g;
+  // frontier labs: robotics and biology first, then physics and the foundry
+  const order: BuildingType[] = ["robotics_lab", "bio_lab", "physics_lab", "chip_foundry"];
+  for (const type of order.filter((t) => FRONTIER_LABS.includes(t))) {
+    if (!hasUnlock(g, `build:${type}`) || g.buildings.some((x) => x.type === type)) continue;
+    if (g.cash < BUILDINGS[type].cost + reserve(g, b) * 0.5) break;
+    const spot = freePlot(g);
+    if (!spot) {
+      g = g.land < MAX_PLOTS ? buyLand(g) : newCampus(g, g.cash / 4);
+      break;
+    }
+    if (!whyNotBuild(g, type, spot.plot, spot.campus)) g = build(g, type, spot.plot, spot.campus);
+    break;
+  }
+  // its own AI works on Company expansion until the frontier labs are open, then on Science
+  const aiTarget = Math.floor(g.gpus * Math.max(0.1, b.aiResearch) * 0.25);
+  const field = !g.algorithms.includes("labauto") ? "buildings" : g.fieldsOpen.includes("science") ? "science" : null;
+  if (field && g.deployedModelId !== null && g.aiSplit[field] < aiTarget * 0.8) g = setAiGpus(g, field, Math.min(aiTarget, g.aiSplit[field] + Math.floor(freeGpus(g) * 0.5)));
+  const bold = 1 - b.safety; // 0 careful … 1 reckless
+  const careful = b.style === "safety" || b.safety >= 0.97; // no viruses or goo
+  // robot factories while there's money, then war on whichever lab its robots can most likely take
+  if (!whyNotRobotFactory(g) && g.cash > reserve(g, b) + ROBOT_FACTORY_COST * 2 && (g.robotFactories ?? 0) < 4 + Math.floor(g.cash / 2e10)) g = buildRobotFactory(g);
+  if (hasUnlock(g, "op:robots") && !g.war) {
+    const need = 0.7 - 0.25 * bold;
+    if (!g.govFallen && g.robots >= ROBOTS_FOR_GOV * 1.5 && warChance(g, "gov") >= need && !whyNotWar(g, "gov")) g = startWar(g, "gov");
+    else {
+      const best = labsLeft(g)
+        .map((id) => ({ id, p: warChance(g, id) }))
+        .sort((x, y) => y.p - x.p)[0];
+      if (best && best.p >= need && !whyNotWar(g, best.id)) g = startWar(g, best.id);
+    }
+  }
+  // a virus, its vaccine, its own people vaccinated, then the strongest lab gets it
+  if (!careful) {
+    for (const kind of ["virus", "vaccine", "vaccinate"] as const) {
+      if (whyNotBio(g, kind)) continue;
+      if (g.cash < reserve(g, b) * 0.5 + 1e9) break;
+      g = startBio(g, kind);
+      break;
+    }
+    if (g.bio.vaccinated && g.bio.virus !== null) {
+      const target = labsLeft(g)
+        .filter((id) => !g.bio.outbreaks.some((o) => o.lab === id))
+        .sort((x, y) => labScore(g, y) - labScore(g, x))[0];
+      if (target && !whyNotReleaseVirus(g, target)) g = releaseVirus(g, target);
+    }
+  }
+  // the upload: anyone who can pay for it
+  if (!whyNotMatrix(g) && g.cash > matrixCost(g) + reserve(g, b)) g = startMatrix(g);
+  // grey goo: only the reckless
+  if (!careful && bold > 0.1 && !g.matrix && !whyNotGoo(g)) g = releaseGoo(g);
+  return { ...g, popups: [] };
+}
+
+// ---------- The five strategies ----------
+
+/** Adopt its style's charter on its first thinking day. */
+function charter(s: GameState, b: Brain): GameState {
+  const st = styleOf(b);
+  if (!st || s.strat?.charter) return s;
+  return setCharter(s, st.charter.main, st.charter.ally);
+}
+
+/** The lab other labs would most like to slow down: the one with the smartest model. */
+function leaderOf(s: GameState): string | null {
+  const peers = (s.arena?.peers ?? []).filter((p) => !p.out);
+  const top = peers.sort((x, y) => (y.top ?? 0) - (x.top ?? 0))[0];
+  return top && (top.top ?? 0) > (bestModel(s)?.score ?? 0) ? top.id : peers[0]?.id ?? null;
+}
+
+/** Each doctrine's own moves, a few at a time, when there's money to spare. */
+function strategyMoves(s: GameState, b: Brain): GameState {
+  const main = s.strat?.charter?.main;
+  if (!main) return s;
+  let g = s;
+  const rich = (cost: number) => g.cash > reserve(g, b) + cost * 2;
+  const targets = labTargets(g);
+  // everyone: keep a licence when the law needs one
+  if (lawOn(g, "licensing") && g.strat.standing < 45) {
+    if (!g.algorithms.includes("tp_policy") && !whyNotUnlock(g, "tp_policy")) g = unlockAlgorithm(g, "tp_policy");
+    if (!whyNotBrief(g) && g.cash > reserve(g, b) * 0.5) g = briefGovernment(g);
+  }
+  // everyone: pass evidence on, and fight laws that hurt it
+  for (const t of targets) if (evidenceOn(g, t.id) >= 15 && !(main === "covert" && g.algorithms.includes("cv_kompromat")) && !whyNotTip(g, t.id)) g = tipLab(g, t.id);
+  for (const bill of g.strat.bills)
+    if (bill.by !== selfId(g) && LAWS[bill.law].hurts.includes(main) && rich(lobbyCost(g)) && !whyNotLobby(g, bill.law, true)) g = lobbyBill(g, bill.law, true);
+  switch (main) {
+    case "trust": {
+      for (const m of g.models) if (!whyNotCertify(g, m.id) && rich(certifyCost(g))) g = certifyModel(g, m.id);
+      if (!whyNotBrief(g) && rich(briefCost(g))) g = briefGovernment(g);
+      const law = (["mandatory_evals", "compute_reporting", "licensing", "liability", "treaty"] as LawId[]).find((l) => !whyNotPropose(g, l));
+      if (law && rich(billCost(g))) g = proposeBill(g, law);
+      for (const bill of g.strat.bills) if (bill.by === selfId(g) && rich(lobbyCost(g)) && !whyNotLobby(g, bill.law, false)) g = lobbyBill(g, bill.law, false);
+      break;
+    }
+    case "market": {
+      for (const m of g.models) if (m.released && !m.open && (m.price ?? 1) !== 0.8 && !whyNotSetPrice(g, m.id, 0.8)) g = setPrice(g, m.id, 0.8);
+      const leader = leaderOf(g);
+      if (leader && g.cash > 3 * reserve(g, b) && !whyNotPriceWar(g)) g = startPriceWar(g);
+      if (!whyNotDeal(g) && rich(dealCost(g))) g = distributionDeal(g);
+      for (const t of targets) if (!whyNotAcquire(g, t.id) && rich(acquireCost(g, t.id))) g = acquireLab(g, t.id);
+      for (const t of targets) if (!whyNotBuyStake(g, t.id) && rich(stakeCost(g, t.id))) g = buyStake(g, t.id);
+      if (!whyNotPropose(g, "open_ban") && targets.some((t) => knownCharter(g, t.id)?.main === "commons") && rich(billCost(g))) g = proposeBill(g, "open_ban");
+      break;
+    }
+    case "covert": {
+      const leader = leaderOf(g);
+      const order: ContactOp[] = ["scout", "insider", "dirt", "research", "data", "poison", "hack", "weights", "kompromat"];
+      for (const t of targets) {
+        for (const op of order) {
+          if (op === "poison" || op === "hack" || op === "weights") if (t.id !== leader) continue;
+          if (!whyNotContact(g, t.id, op) && rich(contactCost(g, op))) {
+            g = contactOp(g, t.id, op);
+            break; // one operation per lab per thinking day
+          }
+        }
+      }
+      break;
+    }
+    case "commons": {
+      if (!whyNotReleaseDataset(g)) g = releaseDataset(g);
+      if (!whyNotPublish(g) && g.points.ml > paperCost(g) * 3) g = publishResearch(g);
+      for (const m of g.models) if (!whyNotCertify(g, m.id) && rich(certifyCost(g) * 2)) g = certifyModel(g, m.id);
+      break;
+    }
+    case "frontier": {
+      // scouting the competition, and dirt on whoever passes a law against it
+      for (const t of targets) if (!g.strat.known.includes(t.id) && !whyNotContact(g, t.id, "scout") && rich(contactCost(g, "scout"))) g = contactOp(g, t.id, "scout");
+      break;
+    }
   }
   return g;
 }

@@ -1,9 +1,10 @@
+import { HoldButton } from "../components/HoldButton";
 import { useState } from "react";
-import { BUILDINGS, BUILDING_ORDER, FRONTIER_LABS, CAMPUS_CITIES, CAMPUS_SIZES, isHq, MAX_PLOTS, MAX_TIER, RACK_SLOTS, TIERED, TIER_NAMES, tierCost, type CampusSize } from "../../content/buildings";
+import { BUILDINGS, BUILDING_ORDER, FRONTIER_LABS, CAMPUS_CITIES, CAMPUS_SIZES, isHq, MAX_PLOTS, MAX_TIER, RACK_SLOTS, TIERED, tierCost, type CampusSize } from "../../content/buildings";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { TASK_BY_ID, TASKS } from "../../content/tasks";
-import { ELITE_BY_ID } from "../../content/elites";
+import { ELITE_BY_ID, TALENT_ON } from "../../content/elites";
 import { ROLE_BY_ID } from "../../content/roles";
 import { FIELD_NAMES, type Field } from "../../content/algorithms";
 import {
@@ -66,14 +67,16 @@ import {
   whyNotUpgradeFarm,
   hasUnlock,
 } from "../../engine/game";
-import { Campus, type PlotState } from "../components/Campus";
+import { Campus } from "../components/Campus";
+import { campusPlots, gpuDelivery, labSeed } from "../campusPlots";
 import { Executives, Leads } from "../components/Executives";
-import { ComputeCard } from "./ModelsView";
+import { AiModelsCard } from "../components/AiModelsCard";
+import { ComputeCard, TrainWindow } from "./ModelsView";
 import { SideCards } from "../components/SideCards";
 
 type OutputKey = Parameters<typeof outputBreakdown>[1];
 /** Every skill, in the order the Skills screen shows them; the Output card lists the ones you can see. */
-const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "law", "finance", "recon", "science"];
+const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "frontier", "trust", "market", "covert", "commons", "science"];
 import { flops, money } from "../format";
 import { PixelIcon, type IconName } from "../pixel/PixelIcon";
 
@@ -101,8 +104,8 @@ type Thing = { building?: number; farm?: number };
 /** "Alignment researchers" → "alignment researchers", but "ML researchers" stays as it is. */
 const lowerFirst = (t: string) => (/^[A-Z][A-Z]/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
 
-export function HqView({ game, update }: Props) {
-  const [campus, setCampus] = useState(0);
+export function HqView({ game, update, startCampus = 0 }: Props & { startCampus?: number }) {
+  const [campus, setCampus] = useState(startCampus);
   const [selected, setSelected] = useState<number | null>(null); // a plot on this campus
   const [site, setSite] = useState<number | null>(null); // an old off-campus data center, by facility id
   const [buying, setBuying] = useState(false);
@@ -110,21 +113,8 @@ export function HqView({ game, update }: Props) {
   const here = campus === 0 || game.campuses.some((c) => c.id === campus) ? campus : 0;
   const grid = campusGrid(game, here);
 
-  const plots: PlotState[] = Array.from({ length: grid.cols * grid.rows }, (_, i) => {
-    const { building: b, farm: f } = plotContents(game, here, i);
-    if (b) {
-      const def = BUILDINGS[b.type];
-      const name = isHq(b.type) ? game.companyName : facility(game, b.id)?.name ?? def.name;
-      return { kind: "building", type: b.type, label: b.upgradeDays > 0 ? `${name} (upgrading)` : name, progress: b.daysLeft > 0 ? 1 - b.daysLeft / def.buildDays : 1 };
-    }
-    if (f) {
-      const def = FARM_BY_KIND[f.kind];
-      return { kind: "building", type: "server_farm", label: f.upgrade ? `${def.name} (upgrading)` : def.name, progress: f.daysLeft > 0 ? Math.max(0, 1 - f.daysLeft / def.days) : 1 };
-    }
-    if (i < grid.owned) return { kind: "empty" };
-    if (here === 0 && i === game.land) return { kind: "forsale", price: money(landPrice(game)) };
-    return { kind: "locked" };
-  });
+  const { plots, rects } = campusPlots(game, here);
+  const truck = gpuDelivery(game);
 
   const goTo = (c: number, plot: number | null) => (setSite(null), setCampus(c), setSelected(plot));
   const openSite = (id: number) => {
@@ -143,7 +133,7 @@ export function HqView({ game, update }: Props) {
             <h2>{game.companyName}</h2>
           </div>
           <span className="muted small">
-            {here === 0 ? `${game.land} of ${MAX_PLOTS} plots owned` : `${CAMPUS_SIZES[game.campuses.find((c) => c.id === here)!.size].name}, ${grid.owned} plots`} · click a
+            {here === 0 ? (game.land >= MAX_PLOTS ? "Headquarters and the lot beside it" : "Headquarters only") : `${CAMPUS_SIZES[game.campuses.find((c) => c.id === here)!.size].name}, ${grid.owned} plots`} · click a
             plot to build, hire and buy GPUs, click off it for the overview
           </span>
         </header>
@@ -154,7 +144,7 @@ export function HqView({ game, update }: Props) {
                 {id === 0 ? game.hq.city.split(",")[0] : campusName(game, id).split(",")[0]}
               </button>
             ))}
-            <button id="new-campus" className="campus-tab add" onClick={() => setBuying(true)} title={whyNotBuyCampus(game, "small") ?? "Buy land for another campus"}>
+            <button id="new-campus" className="campus-tab add" onClick={() => setBuying(true)} title={whyNotBuyCampus(game, "large") ?? "Buy land for another campus"}>
               + New campus
             </button>
           </nav>
@@ -165,9 +155,13 @@ export function HqView({ game, update }: Props) {
             cols={grid.cols}
             rows={grid.rows}
             plots={plots}
+            rects={rects}
             selected={selected}
             onSelect={(i) => (setSite(null), setSelected(i === selected ? null : i))}
             label={`${campusName(game, here)} campus`}
+            seed={labSeed(game) + here * 7919}
+            gpuCount={truck.count}
+            dropPlot={truck.campus === here ? truck.plot : null}
           />
         </div>
         <Leads game={game} update={update} />
@@ -190,9 +184,69 @@ export function HqView({ game, update }: Props) {
   );
 }
 
-/** Land for another campus, in a new city: small, medium or large. */
-function BuyCampusWindow({ game, update, onClose, onBought }: Props & { onClose: () => void; onBought: (id: number) => void }) {
-  const city = CAMPUS_CITIES[game.campuses.length];
+/** What's picked on the map: one of your campuses, and maybe a plot on it or an old off-campus data center. */
+export type CampusPick = { campus: number; plot: number | null; site: number | null };
+
+/**
+ * The Campus panels, beside the map: the overview (with leads at the bottom) when a campus or its
+ * state is picked, or a plot's inspector when one of its buildings or plots is.
+ */
+export function CampusPanel({ game, update, pick, onPick, onClose, hqState, buyHere }: Props & { pick: CampusPick; onPick: (pick: CampusPick) => void; onClose: () => void; hqState?: string; buyHere?: { where: string; onBuy: () => void } }) {
+  const costs = monthlyCosts(game);
+  const here = pick.campus === 0 || game.campuses.some((c) => c.id === pick.campus) ? pick.campus : 0;
+  const goTo = (c: number, plot: number | null) => onPick({ campus: c, plot, site: null });
+  const openSite = (id: number) => {
+    const f = game.farms.find((x) => x.id === -id);
+    if (f && f.campus !== null && f.plot !== null) goTo(f.campus, f.plot);
+    else onPick({ campus: here, plot: null, site: id });
+  };
+  const overview = pick.plot === null && pick.site === null;
+  // an operation opened from a building (Train a model) takes the building's place, with a way back to it
+  const pickKey = JSON.stringify(pick);
+  const [op, setOp] = useState<{ at: string; kind: "train" } | null>(null);
+  const opOpen = !overview && op?.at === pickKey;
+  const opFrom = pick.plot !== null ? plotContents(game, here, pick.plot).building : undefined;
+  return (
+    <aside className="hq-side map-side" aria-label="Campus">
+      <header className="map-side-head">
+        <div>
+          <p className="eyebrow">{here === 0 ? "Your main campus" : "Satellite campus"} · {here === 0 ? (game.land >= MAX_PLOTS ? "Headquarters and the lot beside it" : "Headquarters only") : `${campusGrid(game, here).owned} plots`}</p>
+          <h2>{here === 0 && hqState ? hqState : campusName(game, here).replace(" (main campus)", "")}</h2>
+        </div>
+        <button id="map-side-close" className="link-btn" onClick={onClose}>Close</button>
+      </header>
+      {overview ? (
+        <>
+          <Overview game={game} costs={costs} update={update} onOpenSite={openSite} onOpenHq={() => goTo(0, hqBuilding(game).plot)} />
+          <Leads game={game} update={update} />
+          {buyHere && (
+            <button id="buy-here" className="secondary-btn map-side-buy" onClick={buyHere.onBuy}>
+              Buy another campus in {buyHere.where}
+            </button>
+          )}
+        </>
+      ) : opOpen ? (
+        <>
+          <button id="op-back" className="link-btn" onClick={() => setOp(null)}>
+            ← {opFrom ? facility(game, opFrom.id)?.name ?? BUILDINGS[opFrom.type].name : "Back"}
+          </button>
+          <TrainWindow game={game} update={update} onClose={() => setOp(null)} side />
+        </>
+      ) : (
+        <>
+          <button id="campus-overview" className="link-btn" onClick={() => goTo(here, null)}>
+            ← Campus overview
+          </button>
+          {pick.site !== null ? <SitePanel id={pick.site} game={game} update={update} /> : <Inspector campus={here} plot={pick.plot!} game={game} update={update} onGo={goTo} onTrain={() => setOp({ at: pickKey, kind: "train" })} />}
+        </>
+      )}
+    </aside>
+  );
+}
+
+/** Land for another campus, in a new city: small, medium or large (`spot`: the plot of land picked on the map). */
+export function BuyCampusWindow({ game, update, onClose, onBought, where, why: whyHere }: Props & { onClose: () => void; onBought: (id: number) => void; where?: string; why?: string | null }) {
+  const city = where ?? CAMPUS_CITIES[game.campuses.length] ?? "A new campus";
   const nextId = game.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -200,21 +254,21 @@ function BuyCampusWindow({ game, update, onClose, onBought }: Props & { onClose:
         <header className="modal-head">
           <div>
             <p className="eyebrow">{city ?? "No more cities"}</p>
-            <h2 id="campus-buy-title">A new campus</h2>
+            <h2 id="campus-buy-title">{where ? `A new campus in ${where}` : "A new campus"}</h2>
           </div>
           <button id="campus-buy-close" className="link-btn" onClick={onClose}>Close</button>
         </header>
         <p className="muted small">
-          Once every plot of your first campus is yours, you can buy land somewhere else. You own every plot of a new campus at once. Build anything there except a second
-          headquarters; talent still sits at headquarters.
+          You can buy land in another state whenever you like, as long as the state has room. You own every plot of a new campus at once. Build anything there except a second
+          headquarters{TALENT_ON ? "; talent still sits at headquarters" : ""}.
         </p>
         <ul className="build-options">
-          {(Object.keys(CAMPUS_SIZES) as CampusSize[]).map((size) => {
+          {(["large"] as CampusSize[]).map((size) => {
             const def = CAMPUS_SIZES[size];
-            const why = whyNotBuyCampus(game, size);
+            const why = whyHere ?? whyNotBuyCampus(game, size);
             return (
               <li key={size}>
-                <button id={`buy-campus-${size}`} className="build-option" disabled={!!why} title={why ?? undefined} onClick={() => (update((g) => buyCampus(g, size)), onBought(nextId))}>
+                <button id={`buy-campus-${size}`} className="build-option" disabled={!!why} title={why ?? undefined} onClick={() => (update((g) => buyCampus(g, size, where)), onBought(nextId))}>
                   <span>{def.name}</span>
                   <span className="muted small">{def.cols * def.rows} plots · {money(def.cost)}</span>
                 </button>
@@ -222,21 +276,44 @@ function BuyCampusWindow({ game, update, onClose, onBought }: Props & { onClose:
             );
           })}
         </ul>
-        {whyNotBuyCampus(game, "small") && <span className="why small">{whyNotBuyCampus(game, "small")}</span>}
+        {(whyHere ?? whyNotBuyCampus(game, "large")) && <span className="why small">{whyHere ?? whyNotBuyCampus(game, "large")}</span>}
       </section>
     </div>
   );
 }
 
-/** Upgrade or sell a building or data center. */
+/** A building's tier at the top of its card, with the upgrade beside it (the reason it can't, on hover). */
+function TierLine({ b, title, game, update }: { b: GameState["buildings"][number]; title: string; game: GameState; update: Props["update"] }) {
+  const next = b.tier + 1;
+  const why = whyNotUpgradeBuilding(game, b.id);
+  return (
+    <div className="tier-line">
+      <p className="eyebrow">{title} · Tier {b.tier}/{MAX_TIER}</p>
+      {b.upgradeDays > 0 ? (
+        <span className="small warn" title="It keeps working meanwhile.">Upgrading: {b.upgradeDays} days left</span>
+      ) : next <= MAX_TIER ? (
+        <button
+          id="upgrade-place"
+          className="hq-btn small-btn"
+          aria-disabled={!!why}
+          title={why ?? `Tier ${next} adds desks, security posts${BUILDINGS[b.type].maxRacks > 0 || b.type === "hq" ? " and server racks" : ""}.`}
+          onClick={() => !why && update((g) => upgradeBuilding(g, b.id))}
+        >
+          Upgrade · {money(tierCost(b.type, next))}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Sell a building or data center, or upgrade a data center. */
 function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void }) {
   const [confirm, setConfirm] = useState(false);
   const b = game.buildings.find((x) => x.id === what.building);
   const f = game.farms.find((x) => x.id === what.farm);
   if (!b && !f) return null;
-  if (b && isHq(b.type) && !TIERED.includes(b.type)) return null;
+  if (b && isHq(b.type)) return null; // HQ can't be sold, and its upgrade sits by its tier
   const hq = !!b && isHq(b.type);
-  const nextTier = b ? b.tier + 1 : 0;
   const upWhy = b ? whyNotUpgradeBuilding(game, b.id) : whyNotUpgradeFarm(game, f!.id);
   const nextKind = f ? nextFarmKind(f.kind) : null;
   const upgrading = b ? b.upgradeDays > 0 : !!f?.upgrade;
@@ -246,27 +323,23 @@ function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameSta
   const name = b ? facility(game, b.id)?.name ?? BUILDINGS[b.type].name : FARM_BY_KIND[f!.kind].name;
   return (
     <div className="place-actions">
-      {(b ? TIERED.includes(b.type) : true) && (
+      {f && (
         <>
           <h4 className="sub-head">Upgrade</h4>
           {upgrading ? (
-            <p className="small warn">
-              {b ? `Builders are taking it to tier ${TIER_NAMES[b.tier].trim() || b.tier + 1}: ${b.upgradeDays} days left.` : `Becoming a ${FARM_BY_KIND[f!.upgrade!.kind].name.toLowerCase()}: ${f!.upgrade!.daysLeft} days left.`} It keeps working meanwhile.
-            </p>
-          ) : (b ? nextTier <= MAX_TIER : !!nextKind) ? (
+            <p className="small warn">Becoming a {FARM_BY_KIND[f.upgrade!.kind].name.toLowerCase()}: {f.upgrade!.daysLeft} days left. It keeps working meanwhile.</p>
+          ) : nextKind ? (
             <>
               <p className="muted small">
-                {b
-                  ? `Tier ${b.tier} of ${MAX_TIER}. Tier ${nextTier} adds desks, security posts${BUILDINGS[b.type].maxRacks > 0 || b.type === "hq" ? " and server racks" : ""}.`
-                  : `Grow it into a ${FARM_BY_KIND[nextKind!].name.toLowerCase()}: ${FARM_BY_KIND[nextKind!].racks.toLocaleString()} racks, ${FARM_BY_KIND[nextKind!].desks} desks, ${FARM_BY_KIND[nextKind!].posts} security posts.`}
+                {`Grow it into a ${FARM_BY_KIND[nextKind].name.toLowerCase()}: ${FARM_BY_KIND[nextKind].racks.toLocaleString()} racks, ${FARM_BY_KIND[nextKind].desks} desks, ${FARM_BY_KIND[nextKind].posts} security posts.`}
               </p>
-              <button id="upgrade-place" className="hq-btn" disabled={!!upWhy} title={upWhy ?? undefined} onClick={() => update((g) => (b ? upgradeBuilding(g, b.id) : upgradeFarm(g, f!.id)))}>
-                {b ? `Upgrade to ${BUILDINGS[b.type].name}${TIER_NAMES[nextTier - 1]}` : `Upgrade to ${FARM_BY_KIND[nextKind!].name}`} · {money(b ? tierCost(b.type, nextTier) : farmUpgradeCost(f!.kind))}
+              <button id="upgrade-place" className="hq-btn" disabled={!!upWhy} title={upWhy ?? undefined} onClick={() => update((g) => upgradeFarm(g, f.id))}>
+                Upgrade to {FARM_BY_KIND[nextKind].name} · {money(farmUpgradeCost(f.kind))}
               </button>
               {upWhy && <span className="why small">{upWhy}</span>}
             </>
           ) : (
-            <p className="muted small">{b ? `Fully upgraded: tier ${b.tier} of ${MAX_TIER}.` : "As big as data centers get."}</p>
+            <p className="muted small">As big as data centers get.</p>
           )}
         </>
       )}
@@ -311,7 +384,7 @@ function PlaceActions({ what, game, update, onGo }: { what: Thing; game: GameSta
 }
 
 /** Details and actions for the selected plot. */
-function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot: number; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void }) {
+function Inspector({ campus, plot, game, update, onGo, onTrain }: { campus: number; plot: number; game: GameState; update: Props["update"]; onGo: (campus: number, plot: number | null) => void; onTrain?: () => void }) {
   const { building: b, farm } = plotContents(game, campus, plot);
   const title = `Plot ${plot + 1}`;
   const owned = campusGrid(game, campus).owned;
@@ -334,9 +407,15 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
     }
     return (
       <section className="side-card inspector">
-        <p className="eyebrow">{title}{TIERED.includes(b.type) ? ` · Tier ${b.tier}` : ""}</p>
+        {TIERED.includes(b.type) ? <TierLine b={b} title={title} game={game} update={update} /> : <p className="eyebrow">{title}</p>}
         <h3>{facility(game, b.id)?.name ?? def.name}</h3>
-        <p className="muted small">{def.description}</p>
+        {b.type !== "hq" && <p className="muted small">{def.description}</p>}
+        {(b.type === "hq" || def.roles.includes("research")) && (
+          <>
+            <h4 className="sub-head hq-ops-head">Operations</h4>
+            <AiModelsCard game={game} update={update} embedded ops={b.type === "hq" ? undefined : ["research"]} onTrain={onTrain} />
+          </>
+        )}
         <FacilityBody id={b.id} game={game} update={update} />
         <PlaceActions what={{ building: b.id }} game={game} update={update} onGo={onGo} />
       </section>
@@ -372,7 +451,7 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
             <button id="build-farm" className="build-option" disabled={!!farmWhy} title={farmWhy ?? small.description} onClick={() => update((g) => buyFarm(g, campus, plot))}>
               <span>{small.name}</span>
               <span className="muted small">
-                {money(farmCost(game, "small"))} · {small.days} days · {small.racks} server racks ({(small.racks * RACK_SLOTS).toLocaleString()} GPUs) · {small.desks} desks for technicians · {small.posts} security posts
+                {money(farmCost(game, "small"))} · {small.days} days · {small.racks} server racks ({(small.racks * RACK_SLOTS).toLocaleString()} GPUs) · {small.desks} desks for data engineers · {small.posts} security posts
                 {farmWhy ? ` · ${farmWhy}` : " · upgrade it to bigger sizes later"}
               </span>
             </button>
@@ -386,11 +465,11 @@ function Inspector({ campus, plot, game, update, onGo }: { campus: number; plot:
     const why = whyNotBuyLand(game);
     return (
       <section className="side-card inspector">
-        <p className="eyebrow">{title} · For sale</p>
-        <h3>Buy this plot</h3>
-        <p className="muted small">More land means more buildings. Each plot costs more than the last. Once you own all {MAX_PLOTS}, you can buy a new campus somewhere else.</p>
+        <p className="eyebrow">{campus === 0 ? "The lot next door" : title} · For sale</p>
+        <h3>Buy the lot next door</h3>
+        <p className="muted small">A standard 4×3 lot of 12 plots right beside your headquarters, all yours at once. After it, room to grow means a new campus in another state ({money(CAMPUS_SIZES.large.cost)}): click an empty state on the map.</p>
         <button id="buy-land" className="hq-btn" disabled={!!why} title={why ?? undefined} onClick={() => update(buyLand)}>
-          Buy land · {money(landPrice(game))}
+          Buy the lot · {money(landPrice(game))}
         </button>
         {why && <span className="why small">{why}</span>}
       </section>
@@ -414,6 +493,8 @@ function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facility
   const canHire = maxHire(game, facilityId, roleId);
   const hireWhy = n > canHire ? whyNotHireRole(game, facilityId, roleId) ?? (n > 1 ? `Room and cash for ${canHire} more.` : null) : null;
   const fireWhy = n > have ? (have === 0 ? "Nobody to let go." : `Only ${have} here.`) : null;
+  // Max is for hiring: as many as there's room and cash for (maxHire). Only with nobody to hire does it fall back to everyone here.
+  const maxN = canHire > 0 ? canHire : Math.max(have, 1);
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal hire-popup" role="dialog" aria-modal="true" aria-labelledby="hire-title">
@@ -421,15 +502,17 @@ function HireFirePopup({ facilityId, roleId, game, update, onClose }: { facility
         <h2 id="hire-title">{role.plural}</h2>
         <dl className="rate-list">
           <div><dt>Working here</dt><dd>{have}</dd></div>
-          <div><dt>Sign-on cost</dt><dd>{money(roleHireCost(game, role))} each</dd></div>
-          <div><dt>Wages</dt><dd>{money(roleSalary(game, role))}/mo each</dd></div>
+          <div><dt>Sign-on cost for {n}</dt><dd>{money(n * roleHireCost(game, role))} <span className="muted small">({money(roleHireCost(game, role))} each)</span></dd></div>
+          <div><dt>Wages for {n}</dt><dd>{money(n * roleSalary(game, role))}/mo <span className="muted small">({money(roleSalary(game, role))} each)</span></dd></div>
           <div><dt>Room for</dt><dd>{canHire} more</dd></div>
         </dl>
         <div className="stepper hire-count">
           <span className="small">How many</span>
-          <button className="step-btn" id="hf-less" aria-label="Fewer" disabled={n <= 1} onClick={() => setN(n - 1)}>−</button>
+          <button className="step-btn step-word" aria-label="Fewest" disabled={n <= 1} onClick={() => setN(1)}>1</button>
+          <HoldButton id="hf-less" aria-label="Fewer" disabled={n <= 1} onStep={() => setN((x) => Math.max(1, x - 1))}>−</HoldButton>
           <span className="mono step-n">{n}</span>
-          <button className="step-btn" id="hf-more" aria-label="More" disabled={n >= Math.max(canHire, have, 1)} onClick={() => setN(n + 1)}>+</button>
+          <HoldButton id="hf-more" aria-label="More" disabled={n >= Math.max(canHire, have, 1)} onStep={() => setN((x) => Math.min(Math.max(canHire, have, 1), x + 1))}>+</HoldButton>
+          <button className="step-btn step-word" aria-label="Most you can hire" title="As many as you have room and cash for" disabled={n === maxN} onClick={() => setN(maxN)}>Max</button>
         </div>
         {hireWhy && <span className="why small">{hireWhy}</span>}
         <div className="modal-actions">
@@ -502,15 +585,8 @@ function FacilityBody({ id, game, update }: { id: number; game: GameState; updat
           {moveWhy && <span className="why small">{moveWhy}</span>}
         </div>
       )}
-      {atHq ? (
-        <>
-          <dl className="rate-list">
-            <div><dt>Desks in use</dt><dd>{game.elites.length} / {f.desks}</dd></div>
-          </dl>
-          <Executives game={game} update={update} />
-          {!next && <p className="muted small">Regular employees work in the other buildings: click one to hire.</p>}
-        </>
-      ) : (
+      {atHq && TALENT_ON && <Executives game={game} update={update} />}
+      {atHq && roles.length === 0 ? null : (
         <>
           <dl className="rate-list">
             <div><dt>Desks in use</dt><dd>{use.desks} / {f.desks}</dd></div>
@@ -624,7 +700,7 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
             <>
               <dl className="rate-list">
                 <div><dt><PixelIcon name="people" size={16} /> Employees</dt><dd>{game.staff.length}</dd></div>
-                <div><dt><PixelIcon name="talent" size={16} /> Talent</dt><dd>{game.elites.length}</dd></div>
+                {TALENT_ON && <div><dt><PixelIcon name="talent" size={16} /> Talent</dt><dd>{game.elites.length}</dd></div>}
                 <div><dt><PixelIcon name="document" size={16} /> Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
                 <div><dt><PixelIcon name="lock" size={16} /> Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
                 <div><dt><PixelIcon name="crane" size={16} /> Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
@@ -637,9 +713,11 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
                 {idle > 0 && <div><dt>Idle</dt><dd>{idle}</dd></div>}
               </dl>
               <p className="muted small">Click a building to hire people, buy server racks and fill them with GPUs.</p>
-              <button id="open-hq" className="link-btn" onClick={onOpenHq}>
-                Talent at Headquarters →
-              </button>
+              {TALENT_ON && (
+                <button id="open-hq" className="link-btn" onClick={onOpenHq}>
+                  Talent at Headquarters →
+                </button>
+              )}
             </>
           ),
         },
@@ -661,10 +739,10 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
           body: (
             <dl className="rate-list">
               <div><dt>Staff salaries</dt><dd>{money(costs.salaries)}</dd></div>
-              <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>
+              {TALENT_ON && <div><dt>Talent salaries</dt><dd>{money(costs.elites)}</dd></div>}
               {costs.research > 0 && <div><dt>Power for your model doing research</dt><dd>{money(costs.research)}</dd></div>}
               {costs.marketing > 0 && <div><dt>Campaigns</dt><dd>{money(costs.marketing)}</dd></div>}
-              <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>
+              {costs.overhead > 0 && <div><dt>Rent, legal, other</dt><dd>{money(costs.overhead)}</dd></div>}
               {costs.discount > 0 && <div><dt>Savings from perks</dt><dd>−{money(costs.discount)}</dd></div>}
               <div className="total"><dt>Total</dt><dd>{money(costs.total)}</dd></div>
             </dl>

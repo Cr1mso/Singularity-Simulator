@@ -1,26 +1,33 @@
 import { BOT_STYLES } from "../../content/botStyles";
 import { MoveHistoryButton } from "../components/MoveHistory";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { TWID_RATES } from "../../content/twids";
 import { saveArena, saveGame } from "../save";
 import { labScore, updateLab, worldTick, YOU, type World } from "../../engine/arena";
 import { useSettings } from "../settings";
 import type { StartCondition } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
-import { ELITE_BY_ID } from "../../content/elites";
+import { ELITE_BY_ID, TALENT_ON } from "../../content/elites";
 import { ALGORITHM_BY_ID } from "../../content/algorithms";
 import { playSfx } from "../audio";
 import { FARM_BY_KIND, FARM_SITES } from "../../content/farms";
 import { DIFFICULTY_BY_ID, toIq, type DifficultyId } from "../../content/difficulty";
 import { TASKS } from "../../content/tasks";
-import { dismissPopup, logMoves, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
-import { WorldMap, type Marker } from "../components/WorldMap";
+import { dismissPopup, logMoves, renameFounder, eliteName, aiUseShare, raceLeader, rivalModel, iqText, bestModel, bestKnownModel, currentObjective, founderStake, pctText, raceProgress, taskLevel, objectives, rewardText, monthlyCosts, monthlyNet, runwayMonths, tick, totalStaff, visibleRivals, type GameState } from "../../engine/game";
+import { GlobeMap } from "../components/GlobeMap";
+
+/** The world map, kept mounted on other tabs: hidden, it skips re-rendering on each game tick. */
+const KeptMap = memo(GlobeMap, (prev, next) => !!prev.hidden && !!next.hidden);
+import { mapSites } from "../mapSites";
 import { SettingsModal } from "../components/SettingsModal";
+import { ProfileModal } from "../components/ProfileModal";
+import { Avatar } from "../components/Avatar";
+import { useProfile } from "../profile";
 import { MoneyPanel } from "../components/MoneyPanel";
 import { DebugMenu } from "../components/DebugMenu";
 import { TwiddlePhone } from "../components/Twiddle";
 import { fill, longDate, money } from "../format";
-import { HqView } from "./HqView";
+import { BuyCampusWindow, CampusPanel, type CampusPick } from "./HqView";
 import { RivalView } from "./RivalView";
 import { ResearchView } from "./ResearchView";
 import { OperationsView } from "./OperationsView";
@@ -36,7 +43,7 @@ import { ERAS, inCollapse } from "../cinema/story";
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "hq" } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
+type View = { kind: "map" } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
 
 interface Props {
   start: StartCondition;
@@ -62,11 +69,21 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const setGame = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && !watching ? updateLab(w, viewLab, fn) : w)) : setSolo(fn));
   const setMe = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && human ? updateLab(w, human.id, fn) : w)) : setSolo(fn));
   const [view, setView] = useState<View>({ kind: "map" });
+  const [pick, setPick] = useState<CampusPick | null>(null); // the campus panel beside the map: what's open in it
+  const [hqState, setHqState] = useState<string | undefined>(); // the US state your main campus stands in
+  const [here, setHere] = useState<{ where: string; why: string | null } | null>(null); // the state whose campus is open in the panel
+  const [buyIn, setBuyIn] = useState<{ where: string; why: string | null } | null>(null); // a state picked on the map for a new campus
+  const [fly, setFly] = useState<{ slot: string; n: number } | null>(null);
+  const flyTo = (slot: string) => setFly((f) => ({ slot, n: (f?.n ?? 0) + 1 }));
+  const campusSlot = (campus: number) => (campus === 0 ? `lab:${world ? viewLab : "you"}` : `campus:${world ? viewLab : "you"}:${campus}`);
+  const openCampus = (campus: number, plot: number | null = null) => (setView({ kind: "map" }), setPick({ campus, plot, site: null }));
   const [speed, setSpeed] = useState(1); // 1–5
   const [paused, setPaused] = useState(true);
   const [briefingOpen, setBriefingOpen] = useState(!resumed && (!world || !!human));
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profile = useProfile();
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState(false);
@@ -79,7 +96,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   // eras, cutscenes, achievements and music: about your lab (when you're only watching, just the music, from the lab on screen)
   const cinema = useCinema({ game: world && !human ? game : me, active: !world || !!human, resumed, ready: !briefingOpen });
   const era = inCollapse(world && !human ? game : me) ? ERAS[5] : ERAS[Math.min(5, cinema.save.maxEra) - 1];
-  const blocked = briefingOpen || menuOpen || settingsOpen || moneyOpen || modelsOpen || debugOpen || chronicleOpen || !!cinema.playing || !!popup || !!over;
+  const blocked = briefingOpen || menuOpen || settingsOpen || profileOpen || moneyOpen || modelsOpen || debugOpen || chronicleOpen || !!cinema.playing || !!popup || !!over;
   const running = !paused && !blocked;
 
   // Autosave (unless turned off in Settings): after every action you take, at the start of each game
@@ -186,7 +203,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         setDebugOpen((d) => !d);
         return;
       }
-      if (settingsOpen || briefingOpen || chronicleOpen || cinema.playing) return;
+      if (settingsOpen || profileOpen || briefingOpen || chronicleOpen || cinema.playing) return;
       if (e.key === "Escape") {
         if (debugOpen) setDebugOpen(false);
         else if (modelsOpen) setModelsOpen(false); // it can sit in front of the Money window
@@ -202,7 +219,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       else if (e.key === "+" || e.key === "=") setSpeed((s) => Math.min(5, s + 1));
       else if (e.key === "-") setSpeed((s) => Math.max(1, s - 1));
     },
-    [blocked, briefingOpen, settingsOpen, moneyOpen, modelsOpen, debugOpen, chronicleOpen, cinema.playing],
+    [blocked, briefingOpen, settingsOpen, profileOpen, moneyOpen, modelsOpen, debugOpen, chronicleOpen, cinema.playing],
   );
 
   useEffect(() => {
@@ -214,28 +231,14 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const objective = currentObjective(game);
   const best = bestModel(game);
   const vars = { founder: game.founderName, company: game.companyName };
-  const markers: Marker[] = [
-    ...game.farms
-      .filter((f) => f.site !== null)
-      .map((f): Marker => {
-        const site = FARM_SITES[f.site!];
-        return { id: `farm-${f.id}`, lon: site.lon, lat: site.lat, label: `${game.companyName} ${FARM_BY_KIND[f.kind].name.toLowerCase()} · ${site.city}${f.daysLeft ? " (being set up)" : ""}`, kind: "farm" };
-      }),
-    { id: "gsm", lon: GSM.hq.lon, lat: GSM.hq.lat, label: "GSM", kind: "place", color: "#7bd389", onClick: () => setView({ kind: "place", id: "gsm" }) },
-    ...GOVERNMENTS.map(
-      (g): Marker => ({ id: g.id, lon: g.seat.lon, lat: g.seat.lat, label: g.id === "us" ? "The Pentagon" : "Zhongnanhai", kind: "place", color: "#b0b8c4", onClick: () => setView({ kind: "place", id: g.id }) }),
-    ),
-    ...(world
-      ? world.labs.map(
-          (l): Marker => ({ id: `lab-${l.id}`, lon: l.state.hq.lon, lat: l.state.hq.lat, label: l.name, kind: l.id === viewLab ? "player" : "rival", color: l.color, onClick: () => (l.id === viewLab ? setView({ kind: "hq" }) : setViewLab(l.id)) }),
-        )
-      : [{ id: "hq", lon: game.hq.lon, lat: game.hq.lat, label: game.companyName, kind: "player", onClick: () => setView({ kind: "hq" }) } as Marker]),
-    ...visibleRivals(game).map(
-      (r): Marker => ({ id: r.id, lon: r.hq.lon, lat: r.hq.lat, label: r.name, kind: "rival", color: r.color, onClick: () => setView({ kind: "rival", id: r.id }) }),
-    ),
-    // drawn last so its dot sits on top of the Bay Area labs' (Santa Clara is right next to them)
-    { id: "envy", lon: ENVY.hq.lon, lat: ENVY.hq.lat, label: ENVY.name, kind: "place", color: "#7bd389", labelBelow: true, onClick: () => setView({ kind: "place", id: "envy" }) },
-  ];
+  const land = mapSites(game, world, viewLab, watching, {
+    openCampus: (campus) => openCampus(campus),
+    pickPlot: (campus, plot) => setPick((p) => (p && p.campus === campus && p.plot === plot ? { campus, plot: null, site: null } : { campus, plot, site: null })),
+    selected: pick && view.kind === "map" ? { campus: pick.campus, plot: pick.plot } : null,
+    openRival: (id) => setView({ kind: "rival", id }),
+    openLab: (id) => setViewLab(id),
+    openPlace: (id) => setView({ kind: "place", id }),
+  });
   const rival = view.kind === "rival" ? RIVAL_BY_ID[view.id] : null;
 
   return (
@@ -243,10 +246,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
 
       <nav className="viewtabs" aria-label="Views">
         <button id="tab-map" className={`viewtab ${view.kind === "map" || view.kind === "rival" ? "is-active" : ""}`} onClick={() => setView({ kind: "map" })}>
-          <PixelIcon name="globe" size={22} /> World map
-        </button>
-        <button id="tab-hq" className={`viewtab ${view.kind === "hq" ? "is-active" : ""}`} onClick={() => setView({ kind: "hq" })}>
-          <PixelIcon name="campus" size={22} /> Campus{game.candidates.length ? ` (${game.candidates.length})` : ""}
+          <PixelIcon name="globe" size={22} /> World map{game.candidates.length ? ` (${game.candidates.length})` : ""}
         </button>
         <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
           <PixelIcon name="brain" size={22} /> Skills
@@ -272,7 +272,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             .map((l) => {
               const b = bestModel(l.state, true);
               return (
-                <button key={l.id} id={`lab-${l.id}`} className={`arena-lab ${l.id === viewLab ? "is-on" : ""} ${l.state.gameOver && !l.state.gameOver.won ? "is-out" : ""}`} onClick={() => setViewLab(l.id)} title={l.seat === "human" ? "Your lab" : `AI lab (${l.seat}${l.brain?.style ? `, ${BOT_STYLES[l.brain.style].name}: ${BOT_STYLES[l.brain.style].description}` : ""}). Click to see it from their side.`}>
+                <button key={l.id} id={`lab-${l.id}`} className={`arena-lab ${l.id === viewLab ? "is-on" : ""} ${l.state.gameOver && !l.state.gameOver.won ? "is-out" : ""}`} onClick={() => (setViewLab(l.id), view.kind === "map" && flyTo(`lab:${l.id}`))} title={l.seat === "human" ? "Your lab" : `AI lab (${l.seat}${l.brain?.style ? `, ${BOT_STYLES[l.brain.style].name}: ${BOT_STYLES[l.brain.style].description}` : ""}). Click to see it from their side.`}>
                   <span className="arena-dot" style={{ background: l.color }} aria-hidden="true" />
                   <span className="arena-name">
                     {l.name}
@@ -289,8 +289,36 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       )}
       <div className="view">
         {watching && viewed && <div className="watch-banner">Watching {viewed.name} ({viewed.seat} AI). You can look around but not change anything{human ? "; click your lab above to go back" : ""}.</div>}
-        {view.kind === "map" && <WorldMap markers={markers} />}
-        {view.kind === "hq" && <HqView game={game} update={act} />}
+        {/* the map stays mounted when you switch tabs, so coming back to it is instant */}
+        {(
+          <KeptMap
+            hidden={view.kind !== "map"}
+            seed={land.seed}
+            slots={land.slots}
+            sites={land.sites}
+            focus={land.focus}
+            fly={fly}
+            panelOpen={!!pick}
+            onPlaced={(spots) => setHqState(spots.get(land.focus)?.state)}
+            onState={(name, mine, room) => {
+              const why = room.count >= room.capacity ? `${name} is full: it has room for ${room.capacity === 1 ? "one campus" : `${room.capacity} campuses`}.` : null;
+              if (mine?.campus !== undefined) (openCampus(mine.campus), setHere({ where: name, why }));
+              else if (!watching) setBuyIn({ where: name, why });
+            }}
+          />
+        )}
+        {view.kind === "map" && pick && (
+          <CampusPanel
+            game={game}
+            update={act}
+            pick={pick}
+            onPick={(p) => (p.campus !== pick.campus && flyTo(campusSlot(p.campus)), setPick(p))}
+            onClose={() => (setPick(null), setHere(null))}
+            buyHere={here && pick?.plot === null && pick.site === null && !watching ? { where: here.where, onBuy: () => setBuyIn(here) } : undefined}
+            hqState={hqState}
+          />
+        )}
+        {buyIn && <BuyCampusWindow game={game} update={act} where={buyIn.where} why={buyIn.why} onClose={() => setBuyIn(null)} onBought={(id) => (setBuyIn(null), openCampus(id), window.setTimeout(() => flyTo(campusSlot(id)), 60))} />}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
         {view.kind === "ops" && <OperationsView game={game} update={act} onOpenModels={() => setModelsOpen(true)} onOpenMoney={() => setMoneyOpen(true)} />}
         {view.kind === "place" && <PlaceView id={view.id} game={game} onBack={() => setView({ kind: "map" })} />}
@@ -322,6 +350,11 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       </div>
 
       <header className="topbar">
+        {!watching && (
+          <button id="tb-profile" className="tb-avatar" onClick={() => setProfileOpen(true)} aria-label="Profile" title="Profile">
+            <Avatar id="you" look={profile.look} size={40} />
+          </button>
+        )}
         <div className="tb-company">
           <span className="tb-co"><PixelIcon name="campus" size={22} /> {game.companyName}</span>
           <span className="tb-founder">{game.founderName}</span>
@@ -480,7 +513,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
               <div><dt>Cash</dt><dd>{money(game.cash)}</dd></div>
               <div><dt>Monthly costs</dt><dd>{money(monthlyCosts(game).total)}</dd></div>
               <div><dt>Staff</dt><dd>{totalStaff(game).toLocaleString()}</dd></div>
-              <div><dt>Talent</dt><dd>{game.elites.map((id) => eliteName(game, id).split(" ")[0]).join(", ") || "None"}</dd></div>
+              {TALENT_ON && <div><dt>Talent</dt><dd>{game.elites.map((id) => eliteName(game, id).split(" ")[0]).join(", ") || "None"}</dd></div>}
             </dl>
             <p className="briefing-goal">
               <strong>Your goal:</strong> build an aligned superintelligence before anyone else builds one at all. Don't go bankrupt, don't
@@ -493,7 +526,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         </div>
       )}
 
-      {menuOpen && !settingsOpen && (
+      {menuOpen && !settingsOpen && !profileOpen && (
         <div className="modal-scrim">
           <section className="modal pause-menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
             <h2 id="menu-title">Game menu</h2>
@@ -503,6 +536,11 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             <button id="menu-settings-ingame" className="secondary-btn" onClick={() => setSettingsOpen(true)}>
               Settings
             </button>
+            {human || !world ? (
+              <button id="menu-profile-ingame" className="secondary-btn" onClick={() => setProfileOpen(true)}>
+                Profile
+              </button>
+            ) : null}
             {confirmRestart ? (
               <div className="confirm-box">
                 <p className="small">Start this run over from the beginning{world && !human ? "" : `, as ${me.founderName} at ${me.companyName}`}? Your current progress will be lost.</p>
@@ -531,8 +569,9 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         </div>
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {profileOpen && <ProfileModal onClose={() => setProfileOpen(false)} onRename={human || !world ? (name) => setMe((g) => renameFounder(g, name)) : undefined} />}
       {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current, latestWorld.current)} onClose={() => setDebugOpen(false)} onCutscene={(id) => (setDebugOpen(false), cinema.replay(id))} />}
-      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => setView({ kind })} onOpenModels={() => setModelsOpen(true)} onClose={() => setMoneyOpen(false)} />}
+      {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => (kind === "hq" ? openCampus(0) : setView({ kind }))} onOpenModels={() => setModelsOpen(true)} onClose={() => setMoneyOpen(false)} />}
       {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
       {chronicleOpen && <Chronicle game={me} save={cinema.save} onReplay={(id) => (setChronicleOpen(false), cinema.replay(id))} onClose={() => setChronicleOpen(false)} />}
       {cinema.playing && <CutscenePlayer key={cinema.playing.key} playing={cinema.playing} game={me} onDone={cinema.finish} />}

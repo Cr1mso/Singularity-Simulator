@@ -9,7 +9,7 @@ Everything here is in `src/engine/agi.ts` (rules) and `src/ui/screens/AgiSection
   - `RSI_RATE = ln(ascension / AGI) / 900`: 150 to 1,000,000 in about two and a half years at full speed. Intelligence doubles about every 72 days.
   - `computeMult = min(2, √(compute / 250 EFLOPS))` (`RSI_REF_GPUS` = 2,000,000 compute units, about 26,000 of 2027's GPUs).
   - `boost`: ×1.5 with the Recursive self-improvement skill, +25% per chip design skill, ×1.3 with Quantum computing.
-- A model that reaches 1,000,000 ascends: you win if it's aligned, and lose if it's secretly misaligned.
+- A model that reaches 1,000,000 ascends: you lose if it's secretly misaligned. If it's aligned, you win only under the international treaty with Provable corrigibility (`ASCENSION_NEEDS_TREATY`, the Safety ascension); otherwise it stops at 1,000,000 and you win another way.
 - The leading rival reaches AGI on its difficulty's date (Medium: May to August 2027) and ascends `ascendDays` later (Easy 1,100, Medium 900, Hard 640, Extreme 450).
 
 ## Alignment holds only so far
@@ -41,7 +41,7 @@ Everything here is in `src/engine/agi.ts` (rules) and `src/ui/screens/AgiSection
 
 ## What your AGI will do
 
-Solve open problems and prove theorems always. Brief the government (−15 scrutiny, +5 approval) only if your best AGI looks 70% aligned or more. Manipulation, infiltration and sabotage only if it doesn't.
+Manipulation, infiltration and sabotage, only if your best AGI looks less than 70% aligned: an aligned one won't do them.
 
 ## Robots
 
@@ -62,7 +62,7 @@ Self-replicating assemblers (Physics) let you release them. Each day, each lab s
 
 ## Upload humanity (the Matrix)
 
-Full-dive virtual reality (Biology, after Mind uploading) lets you upload everyone, for $100B over 30 days. Each day, each lab stops it with chance `(1.2% with an AGI, else 0.3%) × clamp(2 × their iq / yours, 0.1, 1)`. If one does, approval falls 40 and it counts as big harm. After 30 days, you win.
+Full-dive virtual reality (Biology, after Mind uploading) lets you upload everyone, for $100B over 30 days (half for a lab whose main doctrine is Commons). Each day, each lab stops it with chance `(1.2% with an AGI, else 0.3%) × clamp(2 × their iq / yours, 0.1, 1)`. If one does, approval falls 40 and it counts as big harm. After 30 days, you win.
 
 ## Three victories
 
@@ -76,3 +76,7 @@ Ascending (a model reaching 1,000,000 while aligned) still wins too.
 
 - With Mind uploading, losing your lab to a rogue, a virus or robots isn't the end. You keep your models and half your cash, and lose your campus, GPUs and staff.
 - Taking out every rival lab (robots, virus, rogues) wins.
+
+## Strategy limits
+
+- Grey goo needs Frontier in your charter; designing a virus needs Covert (`VIRUS_ON` turns viruses off). AGI manipulation, infiltration and sabotage show for a Covert lab even when its AGI looks aligned. See `docs/strategies.md` for each strategy's own victory.

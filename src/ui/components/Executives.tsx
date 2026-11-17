@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ELITE_BY_ID, eliteEquity } from "../../content/elites";
+import { ELITE_BY_ID, eliteEquity, TALENT_ON } from "../../content/elites";
 import { POSITION_BY_ID } from "../../content/positions";
 import { roleFor } from "../../content/roles";
 import { tasksFor } from "../../content/aspects";
@@ -52,13 +52,14 @@ export function Executives({ game, update }: Props) {
 export function Leads({ game, update }: Props) {
   const [card, setCard] = useState<string | null>(null);
   const r = rates(game);
+  if (!TALENT_ON && !game.candidates.length) return null; // with talent off, leads are only rare employees from poaching
   return (
     <section className="side-card leads-card">
       {card && <ExecutiveCard id={card} game={game} update={game.elites.includes(card) ? update : undefined} onClose={() => setCard(null)} />}
       <h3 id="leads">Leads{game.candidates.length ? ` (${game.candidates.length})` : ""}</h3>
-      <p className="muted small">
+      {TALENT_ON && <p className="muted small">
         Recruiting hunts for talent: this week, a {(r.recruit * 100).toFixed(1)}% chance of a find. Objectives and poaching from rival labs are other ways to land one.
-      </p>
+      </p>}
       {game.candidates.length === 0 && <p className="muted small">No leads right now.</p>}
       {game.candidates.length > 0 && (
         <ul className="elite-list">

@@ -1,8 +1,10 @@
+import { HoldButton } from "../components/HoldButton";
+import { certifyCost, certifyModel, setPrice, whyNotCertify } from "../../engine/strategy";
 import { useState } from "react";
 import { TalentSlot } from "../components/TalentSlot";
 import { FARM_BY_KIND, FARM_SITES, FARMS } from "../../content/farms";
 import { RACK_SLOTS } from "../../content/buildings";
-import { GPU_DAYS_PER_TB, GRID_NAME, MAX_PASSES, MODEL_SIZES } from "../../content/funding";
+import { GPU_DAYS_PER_TB, GRID_NAME, MODEL_SIZES } from "../../content/funding";
 import { ALGORITHM_BY_ID, FIELD_NAMES } from "../../content/algorithms";
 import { CHIP_GENS, chipGenAt } from "../../content/chips";
 import { SUPERINTELLIGENCE, toIq } from "../../content/difficulty";
@@ -13,6 +15,7 @@ import {
   canPredict,
   postCost,
   postDays,
+  postDaysEquation,
   postMethods,
   preAlgorithms,
   SCORE_SPREAD,
@@ -31,7 +34,6 @@ import {
   whyNotProtocol,
   type Protocol,
   deployModel,
-  effort,
   estimateScore,
   freeGpus,
   incidentChanceMonthly,
@@ -42,6 +44,10 @@ import {
   gpusForCopies,
   iqText,
   setAiGpus,
+  setResearchers,
+  researchEffort,
+  researcherCount,
+  idleResearchers,
   AI_APTITUDE,
   AI_FIELDS,
   type AiField,
@@ -56,6 +62,7 @@ import {
   revenuePerUser,
   usersPerGpu,
   setServing,
+  setAutoServe,
   whyNotRelease,
   type Model,
   gpuPower,
@@ -65,11 +72,12 @@ import {
   mlLevel,
   planCost,
   planDays,
+  planDaysEquation,
+  usersEquation,
   powerPrice,
   releaseModel,
   marketModels,
   startTraining,
-  teamBonus,
   visibleRivals,
   gpuSlots,
   slotsComing,
@@ -115,12 +123,16 @@ function useDraft<K extends keyof typeof draft>(key: K) {
   return [value, set] as const;
 }
 
-/** The training run window: start a pretraining run, or post-train any model you have. */
-export function TrainWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+/**
+ * The training run window: start a pretraining run, or post-train any model you have. In the campus side panel
+ * (`side`) it is a panel with two tabs, Pretraining run and Post-training, instead of a window with both side by side.
+ */
+export function TrainWindow({ game, update, onClose, side = false }: Props & { onClose: () => void; side?: boolean }) {
+  const [tab, setTab] = useState<"pre" | "post">("pre");
   const [size, setSize] = useDraft("size");
   const [gpuPick, setGpuPick] = useDraft("gpuPick"); // null = all
   const [dataPick, setDataPick] = useDraft("dataPick"); // null = about 45 days' worth
-  const [passes, setPasses] = useDraft("passes");
+  const passes = 1; // passes over the data are off for now: always one
   const [algosOff, setAlgosOff] = useDraft("algosOff"); // algorithms left out; new discoveries start in
   const [postFor, setPostFor] = useState<number | null>(null);
   const run = game.training;
@@ -143,21 +155,10 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
   const risk = misalignRisk(game, plan.algorithms);
   const est = estimateScore(game, plan);
   const postModel = game.models.find((m) => m.id === postFor);
-  if (postModel) return <PostTrainPanel m={postModel} game={game} update={update} onClose={() => setPostFor(null)} />;
+  if (postModel) return <PostTrainPanel m={postModel} game={game} update={update} onClose={() => setPostFor(null)} inline={side} />;
 
-  return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="train-title">
-        <header className="modal-head">
-          <div>
-            <p className="eyebrow">AI models</p>
-            <h2 id="train-title">Train a model</h2>
-          </div>
-          <button id="train-close" className="link-btn" onClick={onClose}>Close</button>
-        </header>
-        <div className="pv-grid">
-        <section className="side-card">
-          <h3>Pretraining run</h3>
+  const pre = (
+        <>
           <TalentSlot game={game} update={update} task="training" label="model training" auto />
           {run ? (
             <>
@@ -176,7 +177,6 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
               </div>
               <p className="muted small">
                 {Math.ceil(run.daysLeft)} days left. You'll find out how smart it is when it's done.
-                {effort(game).training <= 0 && <span className="why"> Paused: nobody is on model training.</span>}
               </p>
             </>
           ) : (
@@ -229,18 +229,8 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
                   })}
                 </div>
               </label>
-              <label>
-                Passes over the data
-                <div className="seg" role="radiogroup" aria-label="Passes over the data">
-                  {Array.from({ length: MAX_PASSES }, (_, i) => i + 1).map((n) => (
-                    <button key={n} role="radio" aria-checked={n === passes} className={`seg-btn ${n === passes ? "is-on" : ""}`} onClick={() => setPasses(n)}>
-                      {n}×
-                    </button>
-                  ))}
-                </div>
-              </label>
               <dl className="rate-list plan-summary">
-                <div><dt>Takes</dt><dd>{planDays(game, plan).toLocaleString()} days</dd></div>
+                <div title={planDaysEquation(game, plan)} style={{ cursor: "help" }}><dt>Takes</dt><dd>{planDays(game, plan).toLocaleString()} days</dd></div>
                 <div><dt>Power bill</dt><dd>{money(planCost(game, plan))}</dd></div>
                 <div>
                   <dt>Intelligence</dt>
@@ -249,29 +239,18 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
                 <div><dt>Misalignment risk</dt><dd className={risk > 0.25 ? "why" : ""}>{Math.round(risk * 100)}%</dd></div>
               </dl>
               <button id="start-training" className="hq-btn" disabled={!!why} onClick={() => update((g) => startTraining(g, plan))}>
-                Train · {planDays(game, plan)} days · {money(planCost(game, plan))}
+                <span title={planDaysEquation(game, plan)}>Train · {planDays(game, plan)} days</span> · {money(planCost(game, plan))}
               </button>
               {why && <span className="why small">{why}</span>}
             </div>
           )}
           <dl className="rate-list">
             <div><dt>ML level / alignment level</dt><dd>{mlLevel(game)} / {alignLevel(game)}</dd></div>
-            <div><dt>Training team bonus</dt><dd>×{teamBonus(effort(game).training).toFixed(2)}</dd></div>
           </dl>
-          <p className="muted small">
-            Bigger models, more data, more passes, a higher ML level, the algorithms you build in and a skilled training team all raise intelligence, with some luck on top. More
-            compute just makes it faster. {canPredict(game) ? "Scaling laws let you predict a range." : "Discover scaling laws to predict how smart a run will be."} A run gives you a base
-            model: post-train it to make it useful and safer before you release it.
-          </p>
-        </section>
-
-
-        <section className="side-card">
-          <h3>Post-training</h3>
-          <p className="muted small">
-            Post-training uses reinforcement learning to teach a model to be useful and safe. A base model needs it before release. You can post-train any model again later
-            with methods it hasn't had yet. Some skills add other kinds of training: more rounds, alignment post-training, distillation and quantization.
-          </p>
+        </>
+  );
+  const post = (
+        <>
           {game.models.length === 0 ? (
             <p className="muted small">No models yet. Finish a pretraining run first.</p>
           ) : (
@@ -305,7 +284,35 @@ export function TrainWindow({ game, update, onClose }: Props & { onClose: () => 
               })}
             </ul>
           )}
-        </section>
+        </>
+  );
+
+  if (side)
+    return (
+      <section className="side-card train-side" aria-label="Train a model">
+        <p className="eyebrow">AI models</p>
+        <h3>Train a model</h3>
+        <div className="train-tabs" role="tablist">
+          <button id="train-tab-pre" role="tab" aria-selected={tab === "pre"} className={`train-tab ${tab === "pre" ? "is-on" : ""}`} onClick={() => setTab("pre")}>Pretraining run</button>
+          <button id="train-tab-post" role="tab" aria-selected={tab === "post"} className={`train-tab ${tab === "post" ? "is-on" : ""}`} onClick={() => setTab("post")}>Post-training</button>
+        </div>
+        <div role="tabpanel">{tab === "pre" ? pre : post}</div>
+      </section>
+    );
+
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="train-title">
+        <header className="modal-head">
+          <div>
+            <p className="eyebrow">AI models</p>
+            <h2 id="train-title">Train a model</h2>
+          </div>
+          <button id="train-close" className="link-btn" onClick={onClose}>Close</button>
+        </header>
+        <div className="pv-grid">
+          <section className="side-card"><h3>Pretraining run</h3>{pre}</section>
+          <section className="side-card"><h3>Post-training</h3>{post}</section>
         </div>
       </section>
     </div>
@@ -351,6 +358,57 @@ export function DeployWindow({ game, update, onClose }: Props & { onClose: () =>
             {topRival && ` The smartest rival model is ${topRival.name} from ${topRival.owner}, at intelligence ${iqText(topRival.score)}.`}
           </p>
         </section>
+      </section>
+    </div>
+  );
+}
+
+/** The Research operation (at Headquarters or a Research Lab): put researchers, and your own AI, on each skill. */
+export function ResearchWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+  const total = researcherCount(game);
+  const idle = idleResearchers(game);
+  const FIELD_NAME: Record<AiField, string> = { ...FIELD_NAMES, ml: "Machine learning" };
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="research-title">
+        <header className="modal-head">
+          <div>
+            <p className="eyebrow">Operations</p>
+            <h2 id="research-title">Research</h2>
+          </div>
+          <button id="research-close" className="link-btn" onClick={onClose}>Close</button>
+        </header>
+        <section className="side-card" id="research-people">
+          <h3>Researchers</h3>
+          <p className="muted small">
+            {total === 0
+              ? "No researchers yet. Hire them at your headquarters or a Research Lab."
+              : `${total} ${total === 1 ? "researcher" : "researchers"}${idle > 0 ? `, ${idle} on nothing` : ""}. Each earns points in the skill you put them on; on Machine learning and Alignment they also raise your ML and alignment levels.`}
+          </p>
+          {total > 0 && (
+            <ul className="farm-list owned">
+              {AI_FIELDS.filter((f) => fieldOpen(game, f)).map((f) => {
+                const n = game.researchSplit?.[f] ?? 0;
+                return (
+                  <li key={f}>
+                    <span>
+                      {FIELD_NAME[f]}
+                      <br />
+                      <span className="muted small">+{researchEffort(game, f).toFixed(1)} effort</span>
+                    </span>
+                    <span className="stepper">
+                      <button className="step-btn step-word" aria-label={`No researchers on ${FIELD_NAME[f]}`} disabled={n <= 0} onClick={() => update((g) => setResearchers(g, f, 0))}>0</button>
+                      <HoldButton id={`res-less-${f}`} aria-label={`Fewer researchers on ${FIELD_NAME[f]}`} disabled={n <= 0} onStep={() => update((g) => setResearchers(g, f, (g.researchSplit?.[f] ?? 0) - 1))}>−</HoldButton>
+                      <span className="mono small">{n}</span>
+                      <HoldButton id={`res-more-${f}`} aria-label={`More researchers on ${FIELD_NAME[f]}`} disabled={idle === 0} onStep={() => update((g) => setResearchers(g, f, (g.researchSplit?.[f] ?? 0) + 1))}>+</HoldButton>
+                      <button className="step-btn step-word" aria-label={`Every free researcher on ${FIELD_NAME[f]}`} disabled={idle === 0} onClick={() => update((g) => setResearchers(g, f, Infinity))}>Max</button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
         <ResearchUse game={game} update={update} />
       </section>
     </div>
@@ -368,12 +426,8 @@ function ResearchUse({ game, update }: Props) {
   const deployWhy = chosen ? whyNotDeploy(game, chosen.id) : "No models yet.";
   return (
     <section className="side-card" id="research-use">
-      <h3>Use a model for research</h3>
-      <p className="muted small">
-        Copies of your model work alongside your researchers. Each copy is as skilled as its intelligence allows (an average-human model at 100 works like a postdoc), and more
-        compute runs more copies. Split its compute between skills: it earns their points, and does the work where there is some (data, security, public relations,
-        fundraising). It's best at work done on a computer and worst at company expansion and spying. With Recursive self-improvement, a model on ML research rewrites itself: slowly at first, then exponentially past intelligence 150, all the way to 1,000,000.
-      </p>
+      <h3>Your AI on research</h3>
+      <p className="muted small">Copies of one of your models work alongside your researchers, as skilled as its intelligence allows. More compute runs more copies.</p>
       {game.models.length === 0 ? (
         <p className="muted small">No models yet.</p>
       ) : (
@@ -413,9 +467,11 @@ function ResearchUse({ game, update }: Props) {
                     </span>
                   </span>
                   <span className="stepper">
-                    <button className="step-btn" id={`ai-less-${f}`} aria-label={`Less compute on ${FIELD_NAME[f]}`} disabled={game.aiSplit[f] <= 0} onClick={() => update((g) => setAiGpus(g, f, g.aiSplit[f] - step))}>−</button>
+                    <button className="step-btn step-word" aria-label={`No compute on ${FIELD_NAME[f]}`} disabled={game.aiSplit[f] <= 0} onClick={() => update((g) => setAiGpus(g, f, 0))}>0</button>
+                    <HoldButton id={`ai-less-${f}`} aria-label={`Less compute on ${FIELD_NAME[f]}`} disabled={game.aiSplit[f] <= 0} onStep={() => update((g) => setAiGpus(g, f, g.aiSplit[f] - step))}>−</HoldButton>
                     <span className="mono small">{flops(game.aiSplit[f])}</span>
-                    <button className="step-btn" id={`ai-more-${f}`} aria-label={`More compute on ${FIELD_NAME[f]}`} disabled={free === 0} onClick={() => update((g) => setAiGpus(g, f, g.aiSplit[f] + step))}>+</button>
+                    <HoldButton id={`ai-more-${f}`} aria-label={`More compute on ${FIELD_NAME[f]}`} disabled={free === 0} onStep={() => update((g) => setAiGpus(g, f, g.aiSplit[f] + step))}>+</HoldButton>
+                    <button className="step-btn step-word" aria-label={`All free compute on ${FIELD_NAME[f]}`} disabled={free === 0} onClick={() => update((g) => setAiGpus(g, f, Infinity))}>Max</button>
                   </span>
                 </li>
               );
@@ -522,7 +578,10 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
   const need = gpusToServe(game, m);
   const typed = pick === null ? Math.max(1, need) : Math.floor(Number(pick)) || 0;
   const releaseGpus = Math.min(free, typed);
-  const why = whyNotRelease(game, m.id, releaseGpus);
+  const [open, setOpen] = useState(false);
+  const canOpen = game.algorithms.includes("cm_weights");
+  const why = whyNotRelease(game, m.id, releaseGpus, open && canOpen);
+  const certWhy = whyNotCertify(game, m.id);
   const step = Math.max(1, Math.round(Math.max(m.serving, need) / 10));
   const profit = modelProfit(game, m);
   return (
@@ -533,6 +592,8 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
         <span className="muted small">{SIZE_NAME[m.size] ?? ""}</span>
         {m.stage === "base" && <span className="badge-base">Base model</span>}
         {m.flagged && <span className="badge-bad">Red flags</span>}
+        {m.open && <span className="badge-on">Open weights</span>}
+        {m.certified && <span className="badge-on">Certified</span>}
         {game.deployedModelId === m.id && <span className="badge-on">In research</span>}
         {m.features.length > 0 && (
           <span className="feature-chips">
@@ -555,6 +616,14 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
         <button className="link-btn small" id={`test-${m.id}`} disabled={!!testWhy} title={testWhy ?? "Run alignment tests. They show how aligned it looks, and sometimes catch a model hiding its goals."} onClick={() => update((g) => testAlignment(g, m.id))}>
           Test · {money(alignmentTestCost(m))}
         </button>
+        {game.algorithms.includes("tp_audits") && !m.certified && (
+          <>
+            <br />
+            <button className="link-btn small" id={`certify-${m.id}`} disabled={!!certWhy} title={certWhy ?? "An audit on top of a passed test: it can sell to enterprise, and to the government once a law passes."} onClick={() => update((g) => certifyModel(g, m.id))}>
+              Certify · {money(certifyCost(game))}
+            </button>
+          </>
+        )}
         {m.released && (
           <>
             <br />
@@ -568,7 +637,7 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
       <td className="mono small">
         {m.released ? (
           <>
-            <span title={`People using it now. They trickle in towards its share of the market (${fmtUsers(demand)}), as far as its serving GPUs can hold. With more than it can hold, they drift away; retention slows that down.`}>
+            <span title={usersEquation(game, m)} style={{ cursor: "help" }}>
               {fmtUsers(m.users)} users {m.users < goal * 0.99 ? `→ ${fmtUsers(goal)}` : m.users > goal * 1.01 ? `↓ ${fmtUsers(goal)}` : ""}
             </span>
             {modelServed(game, m) < m.users * 0.99 && <span className="warn"> · serving {fmtUsers(modelServed(game, m))}</span>}
@@ -578,8 +647,21 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
             </span>
             <br />
             <span className="muted" title={tier.detail}>
-              {tier.name} · {cents(revenuePerUser(game, m))}/user a day · keeps {Math.round(retention(m) * 100)}%
+              {m.open ? "Open weights" : tier.name} · {cents(revenuePerUser(game, m))}/user a day · keeps {Math.round(retention(m) * 100)}%
             </span>
+            {!m.open && game.algorithms.includes("mk_pricing") && (
+              <>
+                <br />
+                <label className="muted">
+                  Price{" "}
+                  <select aria-label={`Price of ${m.name}`} value={m.price ?? 1} onChange={(e) => update((g) => setPrice(g, m.id, Number(e.target.value)))}>
+                    {[0.5, 0.65, 0.8, 1, 1.25, 1.5, 2].map((x) => (
+                      <option key={x} value={x}>×{x}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
           </>
         ) : (
           <span className="muted">
@@ -593,14 +675,24 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
       <td className="row-actions">
         {m.released ? (
           <span className="stepper">
-            <button className="step-btn" aria-label="Fewer serving GPUs" disabled={m.serving === 0} onClick={() => update((g) => setServing(g, m.id, m.serving - step))}>−</button>
+            <button className="step-btn step-word" aria-label="No serving GPUs" title="0: take it offline" disabled={m.serving === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, 0))}>0</button>
+            <HoldButton aria-label="Fewer serving GPUs" disabled={m.serving === 0 || !!m.autoServe} onStep={() => update((g) => setServing(g, m.id, (g.models.find((x) => x.id === m.id)?.serving ?? 0) - step))}>−</HoldButton>
             <span className="mono small">{flops(m.serving)}</span>
-            <button className="step-btn" aria-label="More serving GPUs" disabled={free === 0} onClick={() => update((g) => setServing(g, m.id, m.serving + step))}>+</button>
+            <HoldButton aria-label="More serving GPUs" disabled={free === 0 || !!m.autoServe} onStep={() => update((g) => setServing(g, m.id, (g.models.find((x) => x.id === m.id)?.serving ?? 0) + step))}>+</HoldButton>
+            <button className="step-btn step-word" aria-label="All free GPUs" title="Max: every free GPU" disabled={free === 0 || !!m.autoServe} onClick={() => update((g) => setServing(g, m.id, Infinity))}>Max</button>
+            <label className="small muted" title="Every day, give it exactly the compute its users need: free compute when it needs more, and back to the pool when it needs less.">
+              <input type="checkbox" checked={!!m.autoServe} onChange={(e) => update((g) => setAutoServe(g, m.id, e.target.checked))} /> Auto
+            </label>
           </span>
         ) : (
           <span className="release-box">
             <input type="range" min={1} max={Math.max(1, free)} value={releaseGpus} aria-label="Compute to serve it" onChange={(e) => setPick(e.target.value)} />
-            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus))}>
+            {canOpen && (
+              <label className="small muted" title="Open weights: anyone can use it for free. It earns little, sets a price floor for closed models, and wins developers.">
+                <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Open weights
+              </label>
+            )}
+            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus, open && canOpen))}>
               Release on {flops(releaseGpus)}
             </button>
           </span>
@@ -618,7 +710,7 @@ function fmtUsers(n: number): string {
 }
 
 /** Choose post-training methods for a base model and how far to lean towards capability or safety. */
-function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameState; update: Props["update"]; onClose: () => void }) {
+function PostTrainPanel({ m, game, update, onClose, inline = false }: { m: Model; game: GameState; update: Props["update"]; onClose: () => void; inline?: boolean }) {
   const known = postMethods(game, m);
   const free = Math.max(0, freeGpus(game));
   const [methods, setMethods] = useState<string[]>(known);
@@ -627,9 +719,9 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
   const plan: PostPlan = { methods, focus: focus / 100, gpus: Math.max(1, Math.min(free, gpus)) };
   const why = whyNotPostTrain(game, m.id, plan);
   const toggle = (id: string) => setMethods(methods.includes(id) ? methods.filter((x) => x !== id) : [...methods, id]);
-  return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal post-train" role="dialog" aria-modal="true" aria-labelledby="post-title">
+  const body = (
+    <>
+        {inline && <button id="post-back" className="link-btn" onClick={onClose}>← Post-training</button>}
         <p className="eyebrow">Post-training</p>
         <h2 id="post-title">{m.name}</h2>
         <TalentSlot game={game} update={update} task="training" label="model training" auto />
@@ -670,7 +762,7 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
           <input type="range" min={1} max={Math.max(1, free)} value={plan.gpus} onChange={(e) => setGpus(Number(e.target.value))} />
         </label>
         <p className="small">
-          Takes {postDays(m, plan).toLocaleString()} days · power bill {money(postCost(game, m, plan))}
+          <span title={postDaysEquation(m, plan)} style={{ cursor: "help" }}>Takes {postDays(m, plan).toLocaleString()} days</span> · power bill {money(postCost(game, m, plan))}
         </p>
         {why && <span className="why small">{why}</span>}
         <Protocols m={m} game={game} update={update} gpus={plan.gpus} onDone={onClose} />
@@ -688,7 +780,12 @@ function PostTrainPanel({ m, game, update, onClose }: { m: Model; game: GameStat
             Start post-training
           </button>
         </div>
-      </section>
+    </>
+  );
+  if (inline) return <section className="side-card train-side post-train">{body}</section>;
+  return (
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal post-train" role="dialog" aria-modal="true" aria-labelledby="post-title">{body}</section>
     </div>
   );
 }

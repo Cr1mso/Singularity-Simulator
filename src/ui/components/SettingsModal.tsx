@@ -8,6 +8,7 @@ const TABS = ["General", "Audio", "Visual", "Controls", "Mods", "Credits", "Debu
 const CREDITS: [string, string][] = [
   ["Founder", "Philip Crichton"],
   ["Cofounder", "Mo Rakah"],
+  ["Codesigner", "Mirlet"],
   ["Programming", "Claude Opus 5.5 High"],
   ["Design", "Claude Opus 5.5 High"],
   ["Music", "Claude Opus 5.5 High"],
@@ -35,7 +36,7 @@ function Row({ label, hint, children, htmlFor }: { label: string; hint?: string;
   );
 }
 
-function Toggle({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <button id={id} role="switch" aria-checked={checked} className={`toggle ${checked ? "on" : ""}`} onClick={() => onChange(!checked)}>
       <span className="toggle-knob" />
@@ -175,6 +176,15 @@ export function SettingsModal({ onClose, onShowLoading, onBrowseQuotes }: Props)
                 </Row>
                 <Row label="Country names on hover" hint="On the world map." htmlFor="set-hover">
                   <Toggle id="set-hover" checked={s.visual.countryNamesOnHover} onChange={(v) => updateSettings("visual", { countryNamesOnHover: v })} />
+                </Row>
+                <Row label="Land colours" hint="Colour states and countries by their land: desert, prairie, farmland, forest and more." htmlFor="set-map-colors">
+                  <Toggle id="set-map-colors" checked={s.visual.mapColors} onChange={(v) => updateSettings("visual", { mapColors: v })} />
+                </Row>
+                <Row label="Name labels under labs" hint="The bubbles with a lab's name and its best model on the world map." htmlFor="set-lab-labels">
+                  <Toggle id="set-lab-labels" checked={s.visual.labLabels} onChange={(v) => updateSettings("visual", { labLabels: v })} />
+                </Row>
+                <Row label="Distance guides" hint="The bubbles at the top right saying how far other labs are, and which way." htmlFor="set-lab-guides">
+                  <Toggle id="set-lab-guides" checked={s.visual.labGuides} onChange={(v) => updateSettings("visual", { labGuides: v })} />
                 </Row>
               </>
             )}

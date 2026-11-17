@@ -1,14 +1,16 @@
-// Play styles for AI labs in Vanilla. Every AI lab gets one, so no two play the same way: a style bends its brain's
-// knobs, says which skill fields it researches first, and adds moves of its own. On top of that each lab's knobs
+// Play styles for AI labs in Vanilla: the five strategies. Every AI lab gets one (with five labs, one of each): a style
+// picks its charter, bends its brain's knobs, says which skill fields it researches first, and adds moves of its own. On top of that each lab's knobs
 // are jittered a little (see styleBrain in bot.ts).
-import type { Field } from "./algorithms";
+import type { Doctrine, Field } from "./algorithms";
 
-export type BotStyleId = "scaler" | "shipper" | "safety" | "spin" | "data" | "lean" | "fortress";
+export type BotStyleId = "race" | "product" | "safety" | "shadow" | "open";
 
 export interface BotStyle {
   id: BotStyleId;
   name: string;
   description: string;
+  /** The charter it adopts on day one (content/doctrines.ts). */
+  charter: { main: Doctrine; ally: Doctrine | null };
   /** Knobs set outright (before jitter). */
   knobs: Partial<Record<"reserveMonths" | "gpuShare" | "trainDays" | "dataBuy" | "releaseMargin" | "postTrain" | "focus" | "aiResearch" | "marketing" | "safety", number>>;
   /** Hiring mix multipliers. */
@@ -23,68 +25,57 @@ export interface BotStyle {
   testAlignment?: boolean; // tests its released models for hidden misalignment
 }
 
+// Five strategies, one per doctrine (docs/strategies.md). Each plays its doctrine's moves in bot.ts (strategyMoves).
 export const BOT_STYLES: Record<BotStyleId, BotStyle> = {
-  scaler: {
-    id: "scaler",
-    name: "Big bets",
-    description: "Pours money into GPUs and long training runs, and only releases when a model is a big step up.",
-    knobs: { gpuShare: 0.65, trainDays: 150, releaseMargin: 0.3, marketing: 0.2 },
+  race: {
+    id: "race",
+    name: "Race",
+    description: "Frontier with Market: big GPU bets, long training runs, the smartest model first, and grey goo at the end.",
+    charter: { main: "frontier", ally: "market" },
+    knobs: { gpuShare: 0.65, trainDays: 150, releaseMargin: 0.2, marketing: 0.25, safety: 0.3 },
     mix: { ml: 1.4, training: 1.5, pr: 0.5 },
-    fields: { ml: 2.5, buildings: 1.8 },
+    fields: { frontier: 3, ml: 2.2, buildings: 1.6, market: 1.2 },
   },
-  shipper: {
-    id: "shipper",
-    name: "Ship fast",
-    description: "Short training runs and a release every time a model is even a little better. Quantizes to serve more users.",
-    knobs: { trainDays: 40, releaseMargin: 0.03, postTrain: 0.4, focus: 0.85 },
-    mix: { training: 1.5, pr: 1.2 },
-    fields: { ml: 1.8, marketing: 1.4 },
+  product: {
+    id: "product",
+    name: "Product",
+    description: "Market with Trust and Policy: good-enough models, cheap and everywhere, then price wars, lobbying and buyouts.",
+    charter: { main: "market", ally: "trust" },
+    knobs: { trainDays: 50, releaseMargin: 0.05, postTrain: 0.6, focus: 0.7, marketing: 0.7, reserveMonths: 8 },
+    mix: { training: 1.3, pr: 1.3, fundraising: 1.5 },
+    fields: { market: 3.5, marketing: 1.5, ml: 1.3 },
     quantize: true,
+    recruitEvents: true,
   },
   safety: {
     id: "safety",
-    name: "Safety first",
-    description: "Hires alignment researchers, post-trains for safety, tests its models and pulls risky ones.",
-    knobs: { safety: 1, focus: 0.15, postTrain: 0.95, releaseMargin: 0.15 },
-    mix: { alignment: 3.5, security: 1.5 },
-    fields: { alignment: 3.5, security: 1.5 },
+    name: "Safety",
+    description: "Trust and Policy with Commons: tests and certifies its models, briefs the government and pushes laws that hurt reckless labs.",
+    charter: { main: "trust", ally: "commons" },
+    knobs: { safety: 1, focus: 0.2, postTrain: 0.95, releaseMargin: 0.15 },
+    mix: { alignment: 2.5, ml: 1.1 },
+    fields: { trust: 3.5, alignment: 2.5, security: 1.2 },
     testAlignment: true,
   },
-  spin: {
-    id: "spin",
-    name: "Spin doctors",
-    description: "Big on marketing: image campaigns, smears against whoever is strongest, and recruiting events.",
-    knobs: { marketing: 0.95, reserveMonths: 6 },
-    mix: { pr: 3, fundraising: 1.5 },
-    fields: { marketing: 3.5, finance: 1.3 },
+  shadow: {
+    id: "shadow",
+    name: "Shadow",
+    description: "Covert with Frontier: scouts, steals research and data, poisons the leader's runs and holds kompromat on everyone.",
+    charter: { main: "covert", ally: "frontier" },
+    knobs: { marketing: 0.9, reserveMonths: 6 },
+    mix: { security: 1.5, ml: 1.2 },
+    fields: { covert: 3.5, security: 1.5, ml: 1.3 },
     smearAlways: true,
-    recruitEvents: true,
-  },
-  data: {
-    id: "data",
-    name: "Data hoarders",
-    description: "Buys every dataset it can, scrapes with a big data team and trains on more data than anyone.",
-    knobs: { dataBuy: 1, trainDays: 110 },
-    mix: { data: 3.5 },
-    fields: { data: 3.5, ml: 1.3 },
-  },
-  lean: {
-    id: "lean",
-    name: "Lean",
-    description: "Keeps a big cash cushion, grows slowly, leans on fundraising and finance, and lets its own AI do much of the research.",
-    knobs: { reserveMonths: 14, gpuShare: 0.4, aiResearch: 0.85 },
-    mix: { fundraising: 3, ml: 1.2 },
-    fields: { finance: 3, ml: 1.3 },
-  },
-  fortress: {
-    id: "fortress",
-    name: "Talent fortress",
-    description: "Courts star talent, pays what it takes, throws recruiting events and guards its lab with security and lawyers.",
-    knobs: {},
-    mix: { security: 3, ml: 1.3 },
-    fields: { security: 2.5, law: 2.5, buildings: 1.5 },
-    recruitEvents: true,
     hireAnyTalent: true,
+  },
+  open: {
+    id: "open",
+    name: "Open",
+    description: "Commons with Market: gives its models away, sets a price floor for everyone, and lives on donations and grants.",
+    charter: { main: "commons", ally: "market" },
+    knobs: { releaseMargin: 0.08, aiResearch: 0.7, reserveMonths: 10 },
+    mix: { ml: 1.3, data: 1.3 },
+    fields: { commons: 3.5, ml: 1.8, data: 1.3 },
   },
 };
 

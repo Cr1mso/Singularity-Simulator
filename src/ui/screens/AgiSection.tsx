@@ -1,5 +1,5 @@
+import { HoldButton } from "../components/HoldButton";
 import { useState } from "react";
-import { RIVAL_BY_ID } from "../../content/rivals";
 import {
   agiModels,
   alignDays,
@@ -16,7 +16,8 @@ import {
   inRsi,
   iqDoublingDays,
   labsLeft,
-  MATRIX_COST,
+  labName,
+  matrixCost,
   MATRIX_DAYS,
   startMatrix,
   whyNotMatrix,
@@ -103,7 +104,7 @@ export function AgiSection({ game, update }: Props) {
       {hasUnlock(game, "op:matrix") && <MatrixPart game={game} update={update} />}
       {hasUnlock(game, "op:ecophagy") && <GooPart game={game} update={update} />}
       {(game.takenLabs ?? []).length > 0 && (
-        <p className="small muted">Out of the game: {game.takenLabs.map((id) => RIVAL_BY_ID[id]?.name ?? id).join(", ")}.</p>
+        <p className="small muted">Out of the game: {game.takenLabs.map((id) => labName(game, id)).join(", ")}.</p>
       )}
     </section>
   );
@@ -142,9 +143,10 @@ function RsiPart({ game, update, agis }: Props & { agis: Model[] }) {
               {d >= 1 && <span className="why small">Past where its alignment holds. Take it out and align it again before it gets loose.</span>}
               {slot ? (
                 <div className="btn-row">
-                  <button className="step-btn" id={`rsi-less-${m.id}`} aria-label={`Less compute for ${m.name}`} onClick={() => update((g) => setRsiGpus(g, m.id, slot.gpus - step))}>−</button>
+                  <HoldButton id={`rsi-less-${m.id}`} aria-label={`Less compute for ${m.name}`} onStep={() => update((g) => setRsiGpus(g, m.id, (g.rsi.find((s) => s.modelId === m.id)?.gpus ?? 1) - step))}>−</HoldButton>
                   <span className="mono small">{flops(slot.gpus)} · ×{rsiComputeMult(slot.gpus).toFixed(2)} · doubles every {Math.round(iqDoublingDays(rsiRate(game, slot)))} days</span>
-                  <button className="step-btn" id={`rsi-more-${m.id}`} aria-label={`More compute for ${m.name}`} disabled={free <= 0} onClick={() => update((g) => setRsiGpus(g, m.id, slot.gpus + step))}>+</button>
+                  <HoldButton id={`rsi-more-${m.id}`} aria-label={`More compute for ${m.name}`} disabled={free <= 0} onStep={() => update((g) => setRsiGpus(g, m.id, (g.rsi.find((s) => s.modelId === m.id)?.gpus ?? 1) + step))}>+</HoldButton>
+                  <button className="step-btn step-word" aria-label={`All free compute for ${m.name}`} disabled={free <= 0} onClick={() => update((g) => setRsiGpus(g, m.id, Infinity))}>Max</button>
                   <button className="hq-btn ghost small-btn" id={`rsi-stop-${m.id}`} onClick={() => update((g) => stopRsi(g, m.id))}>Stop</button>
                 </div>
               ) : (
@@ -230,7 +232,7 @@ function RoguePart({ game, update }: Props) {
         return (
           <div className="op-action" key={r.id}>
             <strong className="small">
-              {r.name} · intelligence {iqText(r.score)} · {r.good ? "means well" : "hostile"} · from {r.from === "you" ? "your lab" : RIVAL_BY_ID[r.from]?.name ?? r.from}
+              {r.name} · intelligence {iqText(r.score)} · {r.good ? "means well" : "hostile"} · from {r.from === "you" ? "your lab" : labName(game, r.from)}
             </strong>
             <span className="muted small">
               Caught {Math.round(r.caught)}% · +{(h.you + h.rivals).toFixed(1)} a day ({h.you.toFixed(1)} from you, {h.rivals.toFixed(1)} from the other labs)
@@ -256,10 +258,10 @@ function JobsPart({ game, update }: Props) {
       <h4 className="sub-head">What {m.name} will do</h4>
       <p className="muted small">
         {aligned
-          ? `${m.name} is aligned (${Math.round(m.facade)}%), so it only takes honest work. A less aligned AGI would do the dirty jobs too.`
-          : `${m.name} is only ${Math.round(m.facade)}% aligned. It'll do the dirty jobs, and it won't brief anyone honestly.`}
+          ? `${m.name} is aligned (${Math.round(m.facade)}%), so it won't do dirty jobs. A less aligned AGI would.`
+          : `${m.name} is only ${Math.round(m.facade)}% aligned. It'll do the dirty jobs.`}
       </p>
-      <div className="op-row">
+      {ops.length > 0 && <div className="op-row">
         {ops.map((o) => {
           const risk = siCaughtChance(game, o.id);
           return (
@@ -268,7 +270,7 @@ function JobsPart({ game, update }: Props) {
             </Action>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }
@@ -286,8 +288,8 @@ function RobotPart({ game, update }: Props) {
       {w && (
         <div className="op-action">
           <strong className="small">
-            At war with {w.target === "gov" ? "the government" : RIVAL_BY_ID[w.target].name}
-            {w.helpers.length ? `, helped by ${w.helpers.map((id) => RIVAL_BY_ID[id].name).join(" and ")}` : ""}
+            At war with {w.target === "gov" ? "the government" : labName(game, w.target)}
+            {w.helpers.length ? `, helped by ${w.helpers.map((id) => labName(game, id)).join(" and ")}` : ""}
           </strong>
           <span className="muted small">
             {w.daysLeft} days left · {pct(warChance(game, w.target, game.robots, w.helpers.length))} chance you win as things stand
@@ -305,7 +307,7 @@ function RobotPart({ game, update }: Props) {
           </Action>
         )}
         {labs.map((id) => (
-          <Action key={id} id={`war-${id}`} why={whyNotWar(game, id)} onClick={() => update((g) => startWar(g, id))} label={`Attack ${RIVAL_BY_ID[id].name}`}>
+          <Action key={id} id={`war-${id}`} why={whyNotWar(game, id)} onClick={() => update((g) => startWar(g, id))} label={`Attack ${labName(game, id)}`}>
             About a month. {pct(warChance(game, id))} chance to win now.
           </Action>
         ))}
@@ -342,7 +344,7 @@ function BioPart({ game, update }: Props) {
       {b.virus !== null && (
         <div className="op-row">
           {labs.map((id) => (
-            <Action key={id} id={`virus-${id}`} why={whyNotRelease(game, id)} onClick={() => update((g) => releaseVirus(g, id))} label={`Send it to ${RIVAL_BY_ID[id].name}`}>
+            <Action key={id} id={`virus-${id}`} why={whyNotRelease(game, id)} onClick={() => update((g) => releaseVirus(g, id))} label={`Send it to ${labName(game, id)}`}>
               They'll have weeks to make a vaccine. It may spread.
             </Action>
           ))}
@@ -350,7 +352,7 @@ function BioPart({ game, update }: Props) {
       )}
       {b.outbreaks.map((o) => (
         <div className="op-action" key={o.lab}>
-          <strong className="small">Outbreak at {RIVAL_BY_ID[o.lab]?.name}</strong>
+          <strong className="small">Outbreak at {labName(game, o.lab)}</strong>
           <span className="muted small">{o.daysLeft} days until it's decided.</span>
           <Meter value={o.days - o.daysLeft} max={o.days} danger />
         </div>
@@ -371,7 +373,7 @@ function MatrixPart({ game, update }: Props) {
           <Meter value={m.days - m.daysLeft} max={m.days} />
         </div>
       ) : (
-        <Action id="matrix" why={whyNotMatrix(game)} onClick={() => update(startMatrix)} label={`Upload humanity · ${money(MATRIX_COST)}`}>
+        <Action id="matrix" why={whyNotMatrix(game)} onClick={() => update(startMatrix)} label={`Upload humanity · ${money(matrixCost(game))}`}>
           Everyone goes into a world your AGI builds. It takes {MATRIX_DAYS} days, and the other labs will try to stop it, harder if they have an AGI. If nobody does, you win.
         </Action>
       )}

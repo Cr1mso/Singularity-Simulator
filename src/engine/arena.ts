@@ -8,7 +8,10 @@ import type { DifficultyId } from "../content/difficulty";
 import { botDay, styleBrain, type Brain } from "./bot";
 import { BOT_STYLE_IDS } from "../content/botStyles";
 import { BRAINS, type BrainLevel } from "../content/brains";
-import { addNews, logMoves, bestModel, campaignFactors, companyValuation, createGame, modelPull, modelServed, tick, type GameState, type PeerLab } from "./game";
+import { addNews, logMoves, bestModel, campaignFactors, companyValuation, createGame, modelPull, modelSegPulls, modelServed, securityDefense, tick, type GameState, type PeerLab } from "./game";
+import { receiveMsg, settleBills, SEGMENTS, type Bill, type Segment } from "./strategy";
+import { LAWS, type LawId } from "../content/laws";
+import { toIq } from "../content/difficulty";
 
 /** The labs an equal-start game can have, after yours. Names and colours from the rival labs; their founders run them. */
 export const ARENA_LABS = ["openintel", "infini", "humane", "farseek", "bastion"];
@@ -96,6 +99,29 @@ function peerOf(lab: ArenaLab): PeerLab {
     approval: s.approval,
     valuation: companyValuation(s),
     out: !!s.gameOver,
+    top: Math.max(0, ...s.models.map((m) => m.score)),
+    robots: Math.floor(s.robots ?? 0),
+    charter: s.strat?.charter ?? null,
+    shown: live.some((m) => m.open) || (s.strat?.bills ?? []).some((b) => b.by === lab.id),
+    pulls: live.reduce(
+      (acc, m) => {
+        const p = modelSegPulls(s, m);
+        for (const k of SEGMENTS) acc[k] += p[k];
+        return acc;
+      },
+      Object.fromEntries(SEGMENTS.map((k) => [k, 0])) as Record<Segment, number>,
+    ),
+    openBest: live.filter((m) => m.open).reduce((n, m) => Math.max(n, toIq(m.score)), 0),
+    commonsFloor: s.algorithms.includes("cm_commons") && live.some((m) => m.open && toIq(m.score) >= 150),
+    openUsers: live.filter((m) => m.open).reduce((n, m) => n + modelServed(s, m), 0),
+    standing: s.strat?.standing ?? 30,
+    scrutiny: s.scrutiny,
+    security: securityDefense(s),
+    points: s.points.ml ?? 0,
+    data: s.data,
+    cash: s.cash,
+    training: !!s.training && s.training.kind !== "post",
+    honeypot: s.algorithms.includes("tp_honeypot"),
   };
 }
 
@@ -106,7 +132,7 @@ function sync(w: World): World {
   const hiredBy: Record<string, string> = {};
   for (const l of w.labs) for (const id of l.state.elites) if (id !== "you") hiredBy[id] = l.id;
   const labs = w.labs.map((l) => {
-    const taken = Object.keys(hiredBy).filter((id) => hiredBy[id] !== l.id);
+    const taken = Object.keys(hiredBy).filter((id) => hiredBy[id] !== l.id && id !== "pond"); // every covert lab gets its own Pond
     const candidates = l.state.candidates.filter((c) => c.kind !== "elite" || !taken.includes(c.eliteId));
     // other labs' smear campaigns make this lab's incidents more frequent
     let smear = 1;
@@ -137,17 +163,87 @@ export function worldTick(w: World): World {
     if (!clash.length) return l;
     return { ...l, state: { ...l.state, elites: l.state.elites.filter((id) => !clash.includes(id)), news: addNews(l.state, `${clash.map((id) => ELITE_BY_ID[id]?.name ?? id).join(" and ")} signed with another lab first.`) } };
   });
+  // robots, viruses and rogue AIs that took out another lab today: that lab is out
+  const hits = labs.flatMap((l) => (l.state.arenaHits ?? []).map((h) => ({ ...h, by: l.id })));
+  if (hits.length) {
+    labs = labs.map((l) => {
+      const hit = hits.find((h) => h.lab === l.id && h.by !== l.id);
+      const own = l.state.arenaHits?.length ? { ...l.state, arenaHits: [] } : l.state;
+      if (!hit || own.gameOver) return own === l.state ? l : { ...l, state: own };
+      return { ...l, state: { ...own, gameOver: { date: own.date, text: hit.text, won: false }, news: addNews(own, hit.text) } };
+    });
+  }
+  // what labs did to each other today: evidence, tip-offs, theft, sabotage, payments
+  labs = deliver(labs);
+  // Congress: every lab sees the same bills and laws; each lab's lobbying adds up
+  labs = congress(labs);
   // labs that are out keep the world's date, so the clock never stops while anyone is still running
   const date = labs.reduce((d, l) => (l.state.date > d ? l.state.date : d), labs[0].state.date);
   labs = labs.map((l) => (l.state.gameOver && l.state.date !== date ? { ...l, state: { ...l.state, date } } : l));
   let next = sync({ ...w, labs });
   // the race: the first lab whose AI ascends wins; if every lab is out, nobody does
+  // the last lab standing wins: everyone else went bankrupt, was seized or was destroyed
+  const alive = next.labs.filter((l) => !l.state.gameOver);
+  if (next.labs.length > 1 && alive.length === 1 && !next.labs.some((l) => l.state.gameOver?.won)) {
+    const last = alive[0];
+    const text = `Every other lab is out of the race. ${last.name} is the last lab standing.`;
+    next = { ...next, labs: next.labs.map((l) => (l.id === last.id ? { ...l, state: { ...l.state, gameOver: { date, text, won: true }, news: addNews(l.state, text) } } : l)) };
+  }
   const winner = next.labs.find((l) => l.state.gameOver?.won);
   if (winner) {
-    const text = `${winner.name}'s AI ascended first, on ${date}.`;
-    next = { ...next, over: { date, winner: winner.id, text }, labs: next.labs.map((l) => (l.id === winner.id || l.state.gameOver ? l : { ...l, state: { ...l.state, gameOver: { date, text: `${text} ${l.name} didn't get there first.`, won: false } } })) };
+    const how = winner.state.gameOver!.text;
+    const text = alive.length === 1 && alive[0].id === winner.id ? how : `${winner.name} won on ${date}: ${how}`;
+    next = { ...next, over: { date, winner: winner.id, text }, labs: next.labs.map((l) => (l.id === winner.id || l.state.gameOver ? l : { ...l, state: { ...l.state, gameOver: { date, text: `${text} ${l.name} lost.`, won: false } } })) };
   } else if (next.labs.every((l) => l.state.gameOver)) next = { ...next, over: { date, winner: null, text: "Every lab is out of the race." } };
   return next;
+}
+
+/** Hand each lab the messages other labs sent it today. */
+function deliver(labs: ArenaLab[]): ArenaLab[] {
+  const sent = labs.flatMap((l) => l.state.strat?.outbox ?? []);
+  if (!sent.length) return labs;
+  return labs.map((l) => {
+    let s = l.state.strat?.outbox?.length ? { ...l.state, strat: { ...l.state.strat, outbox: [] } } : l.state;
+    if (!s.gameOver) for (const m of sent) if (m.to === l.id) s = receiveMsg(s, m);
+    return s === l.state ? l : { ...l, state: s };
+  });
+}
+
+/** One Congress for every lab: bills merge by law, each lab's push adds up, and votes come out the same for all. */
+function congress(labs: ArenaLab[]): ArenaLab[] {
+  const live = labs.filter((l) => l.state.strat);
+  if (!live.length) return labs;
+  const date = live.reduce((d, l) => (l.state.date > d ? l.state.date : d), live[0].state.date);
+  const laws = [...new Set(live.flatMap((l) => l.state.strat.laws))] as LawId[];
+  const byLaw = new Map<LawId, Bill>();
+  for (const l of live) for (const b of l.state.strat.bills) if (!byLaw.has(b.law)) byLaw.set(b.law, { ...b });
+  // bots and people lobby; labs a law hurts push back a little on their own
+  for (const l of live) {
+    const push = l.state.strat.billPush ?? {};
+    for (const [law, p] of Object.entries(push) as [LawId, { s: number; o: number }][]) {
+      const b = byLaw.get(law);
+      if (b) Object.assign(b, { support: b.support + p.s, opposition: b.opposition + p.o });
+    }
+    const main = l.state.strat.charter?.main;
+    if (main && !l.state.gameOver) for (const b of byLaw.values()) if (b.by !== l.id && LAWS[b.law].hurts.includes(main)) b.opposition += 0.25;
+  }
+  const { bills, passed, failed } = settleBills([...byLaw.values()], laws, date);
+  const lawDates: Partial<Record<LawId, string>> = Object.assign({}, ...live.map((l) => l.state.strat.lawDates));
+  const allLaws = [...laws];
+  let treatyBy = live.find((l) => l.state.strat.treatyBy)?.state.strat.treatyBy ?? null;
+  for (const b of passed) {
+    allLaws.push(b.law);
+    lawDates[b.law] = date;
+    if (b.law === "treaty") treatyBy = b.by;
+  }
+  return labs.map((l) => {
+    if (!l.state.strat) return l;
+    let news = l.state.news;
+    for (const b of passed) news = addNews({ ...l.state, news }, `Congress passed ${LAWS[b.law].name}, proposed by ${b.byName}. ${LAWS[b.law].text}`);
+    for (const b of failed) news = addNews({ ...l.state, news }, `${LAWS[b.law].name} failed in Congress.`);
+    const popups = l.seat === "human" && passed.length ? [...l.state.popups, ...passed.map((b) => ({ kind: "paper" as const, paper: "The Washington Ledger", title: `Congress passes ${LAWS[b.law].name}`, deck: `Proposed by ${b.byName}`, text: LAWS[b.law].text }))] : l.state.popups;
+    return { ...l, state: { ...l.state, news, popups, strat: { ...l.state.strat, bills: bills.map((b) => ({ ...b })), laws: allLaws, lawDates, treatyBy, billPush: {} } } };
+  });
 }
 
 /** Change your own lab (from the UI), keeping the world in step. */

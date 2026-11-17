@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { abilitiesOf } from "../../content/elites";
+import { abilitiesOf, TALENT_ON } from "../../content/elites";
 import { TASK_BY_ID, type TaskId } from "../../content/tasks";
 import { eliteName, lendElite, returnElite, taskSkill, type GameState } from "../../engine/game";
 
@@ -7,7 +7,11 @@ const lower = (t: string) => (/^[A-Z][A-Z]/.test(t) ? t : t.charAt(0).toLowerCas
 
 /** Who of your talent is on one kind of work, and a way to put someone else on it, right in the window that needs them.
  * Talent put on it here is lent: once the operation is done they go back to what they were doing. */
-export function TalentSlot({ game, update, task, label, auto }: { game: GameState; update: (fn: (g: GameState) => GameState) => void; task: TaskId; label?: string; auto?: boolean }) {
+export function TalentSlot(props: { game: GameState; update: (fn: (g: GameState) => GameState) => void; task: TaskId; label?: string; auto?: boolean }) {
+  return TALENT_ON ? <Slot {...props} /> : null; // talent is switched off for now
+}
+
+function Slot({ game, update, task, label, auto }: { game: GameState; update: (fn: (g: GameState) => GameState) => void; task: TaskId; label?: string; auto?: boolean }) {
   const on = game.elites.filter((id) => game.eliteTask[id] === task);
   const can = game.elites.filter((id) => abilitiesOf(id).includes(task) && game.eliteTask[id] !== task);
   const name = label ?? lower(TASK_BY_ID[task].name);

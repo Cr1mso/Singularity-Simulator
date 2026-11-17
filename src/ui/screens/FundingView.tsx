@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TALENT_ON } from "../../content/elites";
 import { TalentSlot } from "../components/TalentSlot";
 import { ROUNDS } from "../../content/funding";
 import { IPO_DAYS, IPO_STAKE } from "../../content/funding";
@@ -162,7 +163,7 @@ function InvestorsWindow({ game, update, onClose }: Props & { onClose: () => voi
               ))}
           </ul>
           <p className="muted small">
-            Talent takes stock from the pool when they join. Investors get new shares, so everyone's slice shrinks. Total raised:{" "}
+            {TALENT_ON ? "Talent takes stock from the pool when they join. " : ""}Investors get new shares, so everyone's slice shrinks. Total raised:{" "}
             {money(total)}. Best released intelligence: {best ? iqText(best.score) : "none"}.
           </p>
           <button id="grow-pool" className="hq-btn ghost" disabled={!!whyNotGrowPool(game)} onClick={() => update(growPool)}>

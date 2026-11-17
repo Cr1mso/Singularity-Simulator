@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { getProfile } from "../profile";
 import { ARENA_START } from "../../content/starts";
 import { RIVAL_BY_ID } from "../../content/rivals";
 import { BRAIN_LEVELS, type BrainLevel } from "../../content/brains";
@@ -21,8 +22,8 @@ const LEVEL_TEXT: Record<BrainLevel, string> = {
 /** Set up an equal-start game: you against AI labs, or just the AI labs while you watch. */
 export function ArenaSetupScreen({ saved, onBack, onResume, onStart }: Props) {
   const [mode, setMode] = useState<"play" | "watch">("play");
-  const [founder, setFounder] = useState("");
-  const [company, setCompany] = useState(ARENA_START.companyNameSuggestion);
+  const [founder, setFounder] = useState(() => getProfile().name);
+  const [company, setCompany] = useState(() => getProfile().company || ARENA_START.companyNameSuggestion);
   const [bots, setBots] = useState<BrainLevel[]>(["medium", "medium", "hard"]);
   const [touched, setTouched] = useState(false);
   const ok = mode === "watch" || (founder.trim() && company.trim());
@@ -105,7 +106,7 @@ export function ArenaSetupScreen({ saved, onBack, onResume, onStart }: Props) {
         </fieldset>
 
         <p className="muted small">
-          Every lab starts on {longDate(ARENA_START.startDate)} with {money(ARENA_START.cash)}, {ARENA_START.gpus} GPUs, four employees and its founder. Envy's chips come out on their real schedule; nothing
+          Every lab starts on {longDate(ARENA_START.startDate)} with {money(ARENA_START.cash)}, {ARENA_START.gpus} GPUs, no model and only its founder. Envy's chips come out on their real schedule; nothing
           else from history happens. The first lab whose AI ascends wins.
         </p>
         {saved && <p className="why small">Starting a new game here replaces your saved one.</p>}

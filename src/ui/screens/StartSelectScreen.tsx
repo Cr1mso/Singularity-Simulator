@@ -4,7 +4,7 @@ import { ARENA_START, STARTS, type StartCondition } from "../../content/starts";
 /** Vanilla (the equal-start game against AI labs) comes first, then the history starts. */
 const CHOICES = [ARENA_START, ...STARTS];
 import { BUILDINGS } from "../../content/buildings";
-import { ELITE_BY_ID } from "../../content/elites";
+import { ELITE_BY_ID, TALENT_ON } from "../../content/elites";
 import { createGame, monthlyCosts, totalStaff } from "../../engine/game";
 import { LockIcon } from "../components/Icons";
 import { longDate, money } from "../format";
@@ -87,7 +87,7 @@ export function StartSelectScreen({ initialId, onBack, onChoose }: Props) {
             <p className="start-hq">
               <span className="muted">Headquarters: </span>
               {selected.buildings.map((t) => BUILDINGS[t].name).join(", ")}
-              {selected.elites.length > 0 && (
+              {TALENT_ON && selected.elites.length > 0 && (
                 <>
                   <span className="muted"> · Talent: </span>
                   {selected.elites.map((id) => ELITE_BY_ID[id]?.name).join(", ")}

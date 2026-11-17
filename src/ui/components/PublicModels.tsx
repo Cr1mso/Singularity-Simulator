@@ -1,3 +1,4 @@
+import { HoldButton } from "./HoldButton";
 import { RIVALS } from "../../content/rivals";
 import { TASK_BY_ID } from "../../content/tasks";
 import { AI_TASKS, setAiTask, iqText, knownModels, rentalCostPerDay, rentalEffort, rentModel, rentPricePerCopy, rivalModel, whyNotRent, type GameState } from "../../engine/game";
@@ -71,8 +72,8 @@ export function PublicModels({ game, update, onClose }: Props) {
               ))}
             </select>
             <span className="stepper">
-              <button className="step-btn" aria-label="Fewer copies" onClick={() => update((g) => rentModel(g, rental.rivalId, rental.copies - step(rental.copies)))}>−</button>
-              <button className="step-btn" aria-label="More copies" onClick={() => update((g) => rentModel(g, rental.rivalId, rental.copies + step(rental.copies)))}>+</button>
+              <HoldButton aria-label="Fewer copies" onStep={() => update((g) => (g.rental ? rentModel(g, g.rental.rivalId, g.rental.copies - step(g.rental.copies)) : g))}>−</HoldButton>
+              <HoldButton aria-label="More copies" onStep={() => update((g) => (g.rental ? rentModel(g, g.rental.rivalId, g.rental.copies + step(g.rental.copies)) : g))}>+</HoldButton>
             </span>
             <button className="link-btn" onClick={() => update((g) => rentModel(g, rental.rivalId, 0))}>Stop renting</button>
           </div>

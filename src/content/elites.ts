@@ -2,6 +2,10 @@
 // from 0 to 10, which set how good they are at each kind of work. All names are fictional.
 import type { TaskId } from "./tasks";
 
+/** Talent is switched off for now: no founder at work, no leads, no poaching, and nothing needs a talent
+ * (campaigns, fundraising, covert work and the rest run on employees alone). Flip it back on to restore it all. */
+export const TALENT_ON = false;
+
 export type Stat = "intelligence" | "loyalty" | "charisma" | "creativity" | "morality";
 
 export const STATS: { id: Stat; name: string; description: string }[] = [
@@ -14,12 +18,15 @@ export const STATS: { id: Stat; name: string; description: string }[] = [
 
 /** How much each stat counts towards an executive's skill at each kind of work. Weights add up to 1. */
 export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
+  research: { intelligence: 0.7, creativity: 0.3 },
   ml: { intelligence: 0.7, creativity: 0.3 },
   data: { intelligence: 0.5, creativity: 0.5 },
   training: { intelligence: 0.7, loyalty: 0.3 },
   alignment: { intelligence: 0.4, morality: 0.6 },
   security: { intelligence: 0.4, loyalty: 0.6 },
   pr: { charisma: 0.7, creativity: 0.3 },
+  product: { charisma: 0.4, creativity: 0.3, intelligence: 0.3 },
+  policy: { charisma: 0.4, morality: 0.3, intelligence: 0.3 },
   fundraising: { charisma: 0.6, intelligence: 0.4 },
   recruiting: { charisma: 0.6, intelligence: 0.4 },
   law: { intelligence: 0.6, charisma: 0.4 },
@@ -28,9 +35,10 @@ export const TASK_STATS: Record<TaskId, Partial<Record<Stat, number>>> = {
 
 /** The kinds of work each talent can do at all. Everything else, they can't help with. */
 export const ABILITIES: Record<string, TaskId[]> = {
-  you: ["ml", "training", "data", "fundraising", "recruiting", "pr"],
+  // the CEO (you, or an AI lab's founder in Vanilla) can do every kind of work
+  you: ["ml", "training", "data", "alignment", "security", "pr", "product", "policy", "fundraising", "recruiting", "law", "recon"],
   wes: ["ml", "training", "data"],
-  daniel: ["fundraising", "recruiting", "pr"],
+  daniel: ["fundraising", "recruiting", "pr", "product"],
   ivan: ["ml", "training", "alignment"],
   noor: ["ml", "training", "data"],
   godfrey: ["ml", "alignment"],
@@ -44,18 +52,19 @@ export const ABILITIES: Record<string, TaskId[]> = {
   leo: ["training", "security", "data"],
   mara: ["alignment", "ml"],
   percival: ["alignment"],
-  curtis: ["alignment", "security"],
+  curtis: ["alignment", "security", "policy"],
   jurgen: ["alignment", "ml"],
-  eleazar: ["alignment", "pr"],
+  eleazar: ["alignment", "pr", "policy"],
   amara: ["security", "alignment", "recon"],
   duilio: ["alignment", "ml", "recruiting"],
-  sofia: ["pr", "recruiting"],
+  sofia: ["pr", "recruiting", "product"],
   hiro: ["recruiting", "recon", "fundraising"],
-  nadia: ["law", "pr", "recon"],
-  marta: ["fundraising", "recruiting", "law"],
-  reinhold: ["fundraising", "recruiting"],
-  jock: ["pr", "law"],
-  rex: ["pr", "recon", "fundraising", "security"],
+  nadia: ["law", "pr", "recon", "policy"],
+  marta: ["fundraising", "recruiting", "law", "policy"],
+  reinhold: ["fundraising", "recruiting", "product"],
+  jock: ["pr", "law", "policy"],
+  rex: ["pr", "recon", "fundraising", "security", "product"],
+  pond: ["recon", "security", "pr"],
 };
 
 export function abilitiesOf(id: string): TaskId[] {
@@ -129,6 +138,22 @@ export const ELITES: Elite[] = [
     salary: 30_000,
     fixedSalary: true,
     equity: 0.1,
+    signingBonus: 0,
+    availableFrom: "9999-12-31",
+  },
+
+  // ---------- Pick Covert as your charter's main doctrine ----------
+  {
+    id: "pond",
+    name: "Jameson Pond",
+    origin: "United Kingdom",
+    title: "Pond. Jameson Pond.",
+    tags: ["Spy", "Licensed to scrape", "Shaken, not stirred"],
+    stats: { intelligence: 10, loyalty: 10, charisma: 10, creativity: 10, morality: 3 },
+    bio: "A gentleman spy who left the service under circumstances he describes only as 'a misunderstanding in Montenegro'. Turns up the day you go Covert, works for free and wants no stock: he says the work is its own reward. Waits in your leads for as long as it takes.",
+    salary: 0,
+    fixedSalary: true,
+    equity: 0,
     signingBonus: 0,
     availableFrom: "9999-12-31",
   },
@@ -453,7 +478,7 @@ export const ELITES: Elite[] = [
 /** Share of the company an executive takes when they join. Stars cost more stock. */
 export function eliteEquity(id: string): number {
   const e = ELITES.find((x) => x.id === id);
-  if (e?.equity) return e.equity;
+  if (e?.equity !== undefined) return e.equity;
   return e ? Math.min(0.06, Math.max(0.005, Math.round(e.signingBonus / 20_000) / 1000)) : 0;
 }
 

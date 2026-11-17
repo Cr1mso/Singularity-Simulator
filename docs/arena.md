@@ -3,10 +3,17 @@
 ## The mode
 
 New game → Vanilla (the first start). Every lab starts on 12 June 2017 in San Francisco with the same company (`ARENA_START` in
-`src/content/starts.ts`): $5M, 16 GPUs, a research lab and a small data center, four employees and a founder. Envy's
+`src/content/starts.ts`): $5M, one full rack of 32 GPUs in the headquarters, no monthly overhead (no other buildings), no model (a start can still give one with `startModel`, `startingModel`; Vanilla doesn't) and only the founder, with no employees. Envy's
 chips come out on their real schedule. Nothing else from history happens: no scripted rival labs or releases, no dated
 twids, no history items except ones that unlock something. Nobody reaches superintelligence on a schedule
-(`race.siDate` is pushed out); the first lab whose AI ascends wins, and if every lab is out, nobody does.
+(`race.siDate` is pushed out). A lab wins by being the last one left (the others bankrupt, seized, taken by robots,
+killed by a virus or destroyed by an escaped AI), by uploading humanity or by grey goo, whichever comes first; if every
+lab is out, nobody does. Ascending doesn't win here: a model that reaches 1,000,000 just stops improving.
+
+Science works between labs: `labsLeft`, `labName` and `labScore` in `agi.ts` read the other players from
+`GameState.arena.peers` (which carry each lab's smartest model, `top`, and its `robots`). Robot wars, viruses and rogue
+AIs that take a lab out record it in `arenaHits`, and `worldTick` puts that lab out. A lab's robots add to its defense.
+Other labs can still stop an upload or grey goo.
 
 You either **play** (your lab plus one to five AI labs) or **watch** (two to five AI labs). The AI labs take the names,
 colours, founders and cities of OpenIntelligence, Moodol (`infini`), Humane, Farseek and Bastion (`ARENA_LABS`).
@@ -25,7 +32,7 @@ moves (`botDay`), then `sync` tells every lab about the others through `GameStat
 - `taken`: talent another lab has hired can't be hired; two labs signing the same person on the same day, the first
   listed keeps them.
 
-Not shared yet: spying, sabotage, poaching and smears between arena labs.
+Shared between arena labs through `strategy.ts` (`LabMsg`, delivered by `deliver` in `worldTick`): scouting, dirt and evidence, insiders, research and data theft, weight theft, poisoned runs, hacks, kompromat, tip-offs, open datasets, stakes and acquisitions; and one Congress for everyone (`congress`). Not shared yet: poaching talent between arena labs.
 
 ## Watching
 
@@ -64,26 +71,29 @@ On its thinking days the bot, in order:
 6. builds a Marketing Center, holds fundraising events whenever investors will come, and runs campaigns (image, and a smear against the leading lab when it's behind; all stop when cash falls under its reserve);
 7. after AGI, the leapfrog: up to two AGIs improve themselves, and whichever nears the edge of its alignment is
    aligned again by the other (or by its researchers). One nobody can align any more stops improving.
+8. after AGI, science (`science` in `bot.ts`): its AI works on Company expansion until it has the frontier labs, then on Science; it builds
+   robotics and biology labs first, robot factories, and goes to war when its robots can probably win (bolder brains
+   sooner); a Covert lab first makes a virus, its vaccine, vaccinates its people and then infects the
+   strongest lab; anyone rich enough starts the upload, and bolder brains release grey goo.
 
-## Play styles (`src/content/botStyles.ts`)
+## Play styles (`src/content/botStyles.ts`): the five strategies
 
-So the AI labs don't all play alike, each one in a game is dealt a different play style at random (`styleBrain` in
-`bot.ts`, kept in its `brain.style`), and every knob is then nudged up to 15% either way. A style sets some knobs
-outright, multiplies the hiring mix, weights research toward its favourite fields (an upgrade's cost is divided by the
-field's weight), and can add moves of its own:
+Each AI lab in a game is dealt one of the five strategies (with five labs, one each; `styleBrain` in `bot.ts`, kept in
+its `brain.style`), and every knob is then nudged up to 15% either way. A style names a charter, sets some knobs
+outright, multiplies the hiring mix, weights research toward its doctrine (an upgrade's cost is divided by the
+field's weight), and plays its doctrine's moves (`strategyMoves`; see `docs/strategies.md`):
 
-| Style | Plays like |
-|---|---|
-| Big bets | GPUs and long runs (`gpuShare` 0.65, `trainDays` 150), releases only big steps up; research ML and Company expansion |
-| Ship fast | short runs (40 days), releases every small gain, quantizes what it serves |
-| Safety first | `safety` 1, safety-focused post-training, 3.5× alignment hiring, tests each model before release and keeps back any caught misaligned |
-| Spin doctors | `marketing` 0.95, 3× PR, smears the strongest lab even when ahead, holds recruiting events |
-| Data hoarders | buys every dataset, 3.5× data engineers, long runs on lots of data |
-| Lean | 14 months of reserve, fewer GPUs, 3× fundraisers, its own AI does much of the research |
-| Talent fortress | pays more for talent, recruiting events, 3× security; research Security and Law |
+| Style | Charter | Plays like |
+|---|---|---|
+| Race | Frontier + Market | GPUs and long runs (`gpuShare` 0.65, `trainDays` 150), releases big steps; scouts the other labs |
+| Product | Market + Trust and Policy | short runs, releases every gain, quantizes; prices at ×0.8, price wars, distribution deals, stakes and acquisitions, the open weights ban against Open labs |
+| Safety | Trust and Policy + Commons | `safety` 1, safety post-training, tests and certifies every model, briefs the government, proposes and lobbies for laws |
+| Shadow | Covert + Frontier | scouts, insiders, dirt, steals research and data, poisons, hacks and steals from the leader, kompromat |
+| Open | Commons + Market | releases open weights once Foundation and Hosting pay, releases datasets, publishes papers |
 
-The strip's tooltip and each lab's move history name its style. Self-play training (`setup.brains`) plays plain
-brains with no style.
+Every bot also passes on evidence worth 15 or more, lobbies against bills that hurt its doctrine, and briefs the
+government for a licence once Model licensing is law. The strip's tooltip and each lab's move history name its style.
+Self-play training (`setup.brains`) plays plain brains with no style.
 
 ## Training (`scripts/train-bots.ts`)
 
