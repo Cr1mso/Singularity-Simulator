@@ -1048,7 +1048,7 @@ export type Assignments = Record<TaskId, number>;
 /** Employees per kind of work: [basic, intermediate, advanced]. */
 
 /** Bump this whenever GameState changes shape, so old saved games are not loaded into new code. */
-export const SAVE_VERSION = 59;
+export const SAVE_VERSION = 60;
 
 export type AiField = Field;
 
@@ -1433,7 +1433,7 @@ export function createGame(
   const farmPlot = Array.from({ length: MAX_PLOTS }, (_, i) => i).find((i) => !buildings.some((b) => b.plot === i)) ?? MAX_PLOTS - 1;
   homes.farms = startFarms(start.gpus - hqRacks * RACK_SLOTS, farmPlot); // first, so data engineers can sit in it
   settleStaff(homes);
-  const land = Math.max(homes.land, buildings.length + homes.farms.length) > 1 ? MAX_PLOTS : 1; // HQ alone, or the lot beside it too if anything had to go there
+  const land = Math.max(homes.land, buildings.length + homes.farms.length) > 1 ? MAX_PLOTS : 1; // HQ alone, or the expansion plot too if anything had to go there
   const eliteXp: GameState["eliteXp"] = {};
   for (const id of start.elites) eliteXp[id] = initialXp(id);
   // Executives start with their given title and task, or on what they're best at.
@@ -1695,9 +1695,9 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
     // version 55: scraping runs by itself; whoever was running a scrape goes back to their old work
     if (fromVersion < 55 && game.scrape) Object.assign(game, stopScrape(game, "Scraping runs by itself now: your scrapers keep going with every data engineer, no talent needed."));
     if (!game.algorithms.includes("farm_small")) game.algorithms = [...game.algorithms, "farm_small"];
-    // version 58: the main campus is the big headquarters block and one plot beside it. Anything on its other
+    // versions 58 and 60: the main campus is the big headquarters block and one expansion plot. Anything on its other
     // plots moves, as it stands, to new large campuses in other states (bought for it, nothing to pay).
-    if (fromVersion < 58) {
+    if (fromVersion < 60) {
       const movers = [
         ...game.buildings.filter((b) => (b.campus ?? 0) === 0 && b.plot !== null && b.plot >= MAX_PLOTS).map((b) => ({ kind: "b" as const, id: b.id })),
         ...game.farms.filter((f) => f.campus === 0 && f.plot !== null && f.plot >= MAX_PLOTS).map((f) => ({ kind: "f" as const, id: f.id })),
@@ -1706,7 +1706,9 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       movers.forEach((m, i) => {
         if (i % per === 0) {
           const id = game.campuses.reduce((n, c) => Math.max(n, c.id), 0) + 1;
-          game.campuses = [...game.campuses, { id, size: "large", city: CAMPUS_CITIES[game.campuses.length] ?? `Campus ${id}` }];
+          const city = CAMPUS_CITIES[game.campuses.length] ?? `Campus ${id}`;
+          const where = city.split(", ")[1]; // "Austin, Texas": it stands in Texas on the map
+          game.campuses = [...game.campuses, where ? { id, size: "large", city, state: where } : { id, size: "large", city }];
         }
         const campus = game.campuses[game.campuses.length - 1].id, plot = i % per;
         if (m.kind === "b") game.buildings = game.buildings.map((b) => (b.id === m.id ? { ...b, campus, plot } : b));
@@ -1715,7 +1717,7 @@ export function upgradeSave(start: StartCondition, saved: Partial<GameState>, fr
       game.land = Math.min(game.land, MAX_PLOTS);
     }
     // version 59: ML and alignment researchers are one kind, researchers, each on a topic (the Research operation);
-    // the main campus is HQ plus a 4×3 lot beside it, owned whole once any of it was
+    // the main campus is HQ plus its other plots, owned whole once any of them was
     if (fromVersion < 59) {
       const split = emptySplit();
       for (const p of game.staff) if (p.task === "ml" || p.task === "alignment") split[p.task]++;
@@ -1896,12 +1898,12 @@ function settleStaff(g: Pick<GameState, "buildings" | "farms" | "staff" | "land"
       // data engineers work in data centers: a small one goes up for them
       const id = g.farms.reduce((n, f) => Math.max(n, f.id), 0) + 1;
       g.farms.push({ id, kind: "small", site: null, campus: 0, plot, daysLeft: 0, upgrade: null });
-      g.land = MAX_PLOTS; // the whole lot comes with it
+      g.land = MAX_PLOTS; // the expansion plot comes with it
       seat = facility(g, -id);
     } else if (!seat && type && plot !== undefined) {
       const b: Building = { id: g.nextBuildingId++, type, plot, campus: 0, daysLeft: 0, racks: 0, tier: 1, upgradeDays: 0 };
       g.buildings.push(b);
-      g.land = MAX_PLOTS; // the whole lot comes with it
+      g.land = MAX_PLOTS; // the expansion plot comes with it
       seat = facility(g, b.id);
     }
     p.building = (seat ?? places.find((f) => facilityAllows(f, p.task) && f.id !== 0))?.id ?? 0;
@@ -2680,7 +2682,7 @@ export function landPrice(_state: GameState): number {
 
 /** Returns why the player can't buy land, or null if they can. */
 export function whyNotBuyLand(state: GameState): string | null {
-  if (state.land >= MAX_PLOTS) return "You own the lot already. Buy another campus in another state.";
+  if (state.land >= MAX_PLOTS) return "You own the expansion already. Buy another campus in another state.";
   if (hqBuilding(state).type !== "hq") return "Move into a real headquarters before you buy land.";
   if (state.cash < landPrice(state)) return "Not enough cash.";
   return null;
@@ -2688,7 +2690,7 @@ export function whyNotBuyLand(state: GameState): string | null {
 
 export function buyLand(state: GameState): GameState {
   if (whyNotBuyLand(state)) return state;
-  return { ...state, cash: state.cash - landPrice(state), land: MAX_PLOTS, news: addNews(state, `${state.companyName} bought the lot next to its headquarters: 12 plots.`) };
+  return { ...state, cash: state.cash - landPrice(state), land: MAX_PLOTS, news: addNews(state, `${state.companyName} bought an expansion plot near its headquarters.`) };
 }
 
 export function whyNotBuild(state: GameState, type: BuildingType, plot: number, campus = 0): string | null {
@@ -4319,7 +4321,7 @@ export function hasUnlock(state: Pick<GameState, "algorithms">, key: string): bo
 
 /** A campus's grid: columns, rows and how many of its plots you own. */
 export function campusGrid(state: GameState, campus: number): { cols: number; rows: number; owned: number } {
-  if (campus === 0) return { cols: 7, rows: 7, owned: state.land }; // the headquarters block (3×3) and, north of it, the 4×3 lot
+  if (campus === 0) return { cols: 5, rows: 4, owned: state.land }; // the headquarters block (3×3) and, apart from it, one expansion plot
   const c = state.campuses.find((x) => x.id === campus);
   const size = CAMPUS_SIZES[c?.size ?? "small"];
   return { cols: size.cols, rows: size.rows, owned: size.cols * size.rows };

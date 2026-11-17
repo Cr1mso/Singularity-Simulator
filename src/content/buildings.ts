@@ -261,11 +261,10 @@ export const BUILDING_BONUS = 0;
 export const HIRE_COST = 10_000;
 export const SALARY = 12_000; // per month
 
-/** Plots on your main campus: the big headquarters block (plot 0) and, beside it, a standard 4×3 lot of 12 plots
- * (1 to 12) bought all at once for `MAIN_PLOT_PRICE`. Room beyond that means a new campus in another state, at
- * `CAMPUS_SIZES.large`. */
-export const MAX_PLOTS = 13;
-export const MAIN_PLOT_PRICE = 6_000_000;
+/** Plots on your main campus: the big headquarters block (plot 0) and one expansion plot (plot 1), standing apart from
+ * it, bought for `MAIN_PLOT_PRICE`. Room beyond that means a new campus in another state, at `CAMPUS_SIZES.large`. */
+export const MAX_PLOTS = 2;
+export const MAIN_PLOT_PRICE = 3_000_000;
 
 /** GPUs one server rack holds, and what an empty rack costs. */
 export const RACK_SLOTS = 32;

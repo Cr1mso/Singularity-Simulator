@@ -118,7 +118,7 @@ export function HqView({ game, update, startCampus = 0 }: Props & { startCampus?
             <h2>{game.companyName}</h2>
           </div>
           <span className="muted small">
-            {here === 0 ? (game.land >= MAX_PLOTS ? "Headquarters and the lot beside it" : "Headquarters only") : `${CAMPUS_SIZES[game.campuses.find((c) => c.id === here)!.size].name}, ${grid.owned} plots`} · click a
+            {here === 0 ? (game.land >= MAX_PLOTS ? "Headquarters and its expansion" : "Headquarters only") : `${CAMPUS_SIZES[game.campuses.find((c) => c.id === here)!.size].name}, ${grid.owned} plots`} · click a
             plot to build, hire and buy GPUs, click off it for the overview
           </span>
         </header>
@@ -195,7 +195,7 @@ export function CampusPanel({ game, update, pick, onPick, onClose, hqState, buyH
     <aside className="hq-side map-side" aria-label="Campus">
       <header className="map-side-head">
         <div>
-          <p className="eyebrow">{here === 0 ? "Your main campus" : "Satellite campus"} · {here === 0 ? (game.land >= MAX_PLOTS ? "Headquarters and the lot beside it" : "Headquarters only") : `${campusGrid(game, here).owned} plots`}</p>
+          <p className="eyebrow">{here === 0 ? "Your main campus" : "Satellite campus"} · {here === 0 ? (game.land >= MAX_PLOTS ? "Headquarters and its expansion" : "Headquarters only") : `${campusGrid(game, here).owned} plots`}</p>
           <h2>{here === 0 && hqState ? hqState : campusName(game, here).replace(" (main campus)", "")}</h2>
         </div>
         <button id="map-side-close" className="link-btn" onClick={onClose}>Close</button>
@@ -450,11 +450,11 @@ function Inspector({ campus, plot, game, update, onGo, onTrain }: { campus: numb
     const why = whyNotBuyLand(game);
     return (
       <section className="side-card inspector">
-        <p className="eyebrow">{campus === 0 ? "The lot next door" : title} · For sale</p>
-        <h3>Buy the lot next door</h3>
-        <p className="muted small">A standard 4×3 lot of 12 plots right beside your headquarters, all yours at once. After it, room to grow means a new campus in another state ({money(CAMPUS_SIZES.large.cost)}): click an empty state on the map.</p>
+        <p className="eyebrow">{campus === 0 ? "Expansion" : title} · For sale</p>
+        <h3>Buy an expansion</h3>
+        <p className="muted small">One more plot near your headquarters, standing on its own, for one more building. After it, room to grow means a new campus in another state ({money(CAMPUS_SIZES.large.cost)}): click an empty state on the map.</p>
         <button id="buy-land" className="hq-btn" disabled={!!why} title={why ?? undefined} onClick={() => update(buyLand)}>
-          Buy the lot · {money(landPrice(game))}
+          Buy the expansion · {money(landPrice(game))}
         </button>
         {why && <span className="why small">{why}</span>}
       </section>

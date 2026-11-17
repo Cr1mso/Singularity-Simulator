@@ -9,12 +9,12 @@ import type { PlotRect, PlotState } from "./components/CampusScene";
 import { money } from "./format";
 
 /**
- * The main campus (7×7 plots of ground): the headquarters block, 3×3 plots, and to its north, apart from it across a strip
- * of trees, the 4×3 lot you can buy (plots 1 to 12).
+ * The main campus (5×4 plots of ground): the headquarters block, 3×3 plots, and to its west, apart from it with no road
+ * between, the one expansion plot you can buy (plot 1).
  */
 export const MAIN_RECTS: PlotRect[] = [
-  { c: 4, r: 4, w: 3, h: 3 },
-  ...Array.from({ length: 12 }, (_, i) => ({ c: i % 4, r: Math.floor(i / 4), w: 1, h: 1 })),
+  { c: 2, r: 0, w: 3, h: 3 },
+  { c: 0, r: 3, w: 1, h: 1, apart: true },
 ];
 
 /** A big headquarters at the top left of a grid `cols` wide, and `n` more plots filling the cells round it. */

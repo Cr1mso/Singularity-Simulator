@@ -533,7 +533,7 @@ function makeRoom(s: GameState, task: TaskId): GameState {
     const grow = s.farms.find((f) => !whyNotUpgradeFarm(s, f.id));
     if (grow && s.cash > farmUpgradeCost(grow.kind) * 3) return upgradeFarm(s, grow.id);
     if (spot) return s;
-    return s.land < MAX_PLOTS ? buyLand(s) : newCampus(s, s.cash / 4);
+    return s.land < MAX_PLOTS ? buyLand(s) : newCampus(s, s.cash / 1.5);
   }
   const type = HOME[task as BotTask] ?? "ml_lab";
   const upgradable = s.buildings.find((x) => x.type === type && !whyNotUpgradeBuilding(s, x.id));
@@ -541,7 +541,7 @@ function makeRoom(s: GameState, task: TaskId): GameState {
   if (s.buildings.some((x) => x.type === type && x.daysLeft > 0)) return s; // one is on its way
   const spot = freePlot(s);
   if (spot) return whyNotBuild(s, type, spot.plot, spot.campus) ? s : build(s, type, spot.plot, spot.campus);
-  return s.land < MAX_PLOTS ? buyLand(s) : newCampus(s, s.cash / 4);
+  return s.land < MAX_PLOTS ? buyLand(s) : newCampus(s, s.cash / 1.5);
 }
 
 /** Out of land: another campus, the biggest it can afford with this much. */
@@ -686,7 +686,7 @@ function science(s: GameState, b: Brain): GameState {
     if (g.cash < BUILDINGS[type].cost + reserve(g, b) * 0.5) break;
     const spot = freePlot(g);
     if (!spot) {
-      g = g.land < MAX_PLOTS ? buyLand(g) : newCampus(g, g.cash / 4);
+      g = g.land < MAX_PLOTS ? buyLand(g) : newCampus(g, g.cash / 1.5);
       break;
     }
     if (!whyNotBuild(g, type, spot.plot, spot.campus)) g = build(g, type, spot.plot, spot.campus);
