@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>body{background:#222;margin:8px;font:12px monospace;color:#ccc;display:flex;flex-wrap:wrap;gap:8px}canvas{width:512px;height:256px;image-rendering:pixelated;display:block}</style></head>
+<body><script type="module">
+import { SCENES, paintScene } from "/src/ui/cinema/scenes.ts";
+const q = new URLSearchParams(location.search);
+const t = Number(q.get("t") ?? 2);
+const only = q.get("only");
+for (const id of Object.keys(SCENES)) {
+  if (only && !only.split(",").includes(id)) continue;
+  const d = document.createElement("div");
+  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
+  d.append(c, id); document.body.append(d);
+  try { paintScene(c.getContext("2d"), id, t); } catch (e) { d.append(" ERR " + e); console.error(e); }
+}
+window.done = true;
+</script></body></html>

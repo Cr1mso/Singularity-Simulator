@@ -114,6 +114,12 @@ export function SettingsModal({ onClose, onShowLoading, onBrowseQuotes }: Props)
                     <option value="off">Off</option>
                   </select>
                 </Row>
+                <Row label="Cutscenes" hint="Pixel-art scenes when something big happens: a new era, an attack, an AI breaking loose." htmlFor="set-cutscenes">
+                  <Toggle id="set-cutscenes" checked={s.general.cutscenes} onChange={(v) => updateSettings("general", { cutscenes: v })} />
+                </Row>
+                <Row label="Milestone pop-ups" hint="Achievements, good and bad, slide in at the top right." htmlFor="set-achievements">
+                  <Toggle id="set-achievements" checked={s.general.achievements} onChange={(v) => updateSettings("general", { achievements: v })} />
+                </Row>
                 <Row label="Tutorial tips" htmlFor="set-tips">
                   <Toggle id="set-tips" checked={s.general.tutorialTips} onChange={(v) => updateSettings("general", { tutorialTips: v })} />
                 </Row>
@@ -142,7 +148,7 @@ export function SettingsModal({ onClose, onShowLoading, onBrowseQuotes }: Props)
                 <Row label="Mute when in the background" htmlFor="set-mutebg">
                   <Toggle id="set-mutebg" checked={s.audio.muteInBackground} onChange={(v) => updateSettings("audio", { muteInBackground: v })} />
                 </Row>
-                <p className="set-note">Music: "Latent Space", a 90-second loop. Sound starts after your first click.</p>
+                <p className="set-note">Music: "Latent Space" on the menus. In the game, each era has its own looping theme, and it gets tenser when you're in trouble. Sound starts after your first click.</p>
               </>
             )}
 
@@ -153,6 +159,7 @@ export function SettingsModal({ onClose, onShowLoading, onBrowseQuotes }: Props)
                 </Row>
                 <Row label="Theme" hint="Colours for the map and the whole game." htmlFor="set-theme">
                   <select id="set-theme" value={s.visual.theme} onChange={(e) => updateSettings("visual", { theme: e.target.value as Theme })}>
+                    <option value="arcade">Arcade (pixel art)</option>
                     <option value="dark">Situation room (dark)</option>
                     <option value="light">Daylight (light)</option>
                     <option value="color">Full colour</option>

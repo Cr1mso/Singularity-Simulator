@@ -6,7 +6,8 @@ import { AgiSection, agiOpen } from "./AgiSection";
 import { ApprovalStat } from "../components/PublicRecord";
 import { ScrutinyStat } from "../components/ScrutinyRecord";
 import { Campaigns } from "../components/Campaigns";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { PixelIcon, type IconName } from "../pixel/PixelIcon";
 import { AiModelsCard } from "../components/AiModelsCard";
 import { FoundCompanySection, InvestorsSection } from "./FundingView";
 import { GovernmentSection, LabsSection, MarketsSection } from "./StrategySections";
@@ -16,6 +17,8 @@ import {
   agentReconCost,
   bestCovert,
   reconCost,
+  bestModel,
+  iqText,
   bribeAgent,
   campusCardOpen,
   CASE_DAYS,
@@ -113,102 +116,291 @@ interface Props {
   game: GameState;
   update: (fn: (g: GameState) => GameState) => void;
   onOpenModels: () => void; // every known model, yours and your rivals'
+  onOpenMoney?: () => void; // where the money comes from and goes
 }
 
-// Some sections come and go: events open them, and they leave once they're over.
-const SECTIONS: [string, string, (g: GameState) => boolean][] = [
-  ["campus-card", "Your old campus card", campusCardOpen],
-  ["university-case", "University investigation", investigationActive],
-  ["gov-case", "Federal case", (g) => !!g.govCase],
-  ["superintelligence", "AGI", agiOpen],
-  ["ai-models", "AI models", () => true],
-  ["data", "Data", () => true],
-  ["company", "Found a company", (g) => !INVESTORS_ON && !g.incorporated],
-  ["investors", "Investors", () => INVESTORS_ON],
-  ["marketing", "Marketing", (g) => marketingCenterOpen(g)],
-  ["markets", "Markets", (g) => g.models.some((m) => m.released)],
-  ["government", "Government", () => true],
-  ["labs", "Other labs", (g) => labTargets(g).length > 0],
-  ["spies", "Spies", (g) => spiesOpen(g)],
+type TileId = "campus-card" | "university-case" | "gov-case" | "superintelligence" | "ai-models" | "data" | "company" | "investors" | "marketing" | "markets" | "government" | "labs" | "spies";
+
+interface Tile {
+  id: TileId;
+  label: string;
+  icon: IconName;
+  show: (g: GameState) => boolean; // whether the tile is there at all
+  locked?: (g: GameState) => string | null; // shown greyed out with this hint until it opens
+  status: (g: GameState) => string;
+  alert?: (g: GameState) => "urgent" | "busy" | "ready" | null;
+  wide?: boolean; // its window is wide
+}
+
+const tbText = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
+
+// Every kind of operation is a tile; events add tiles of their own (a federal case, the AGI) and take them away once they're over.
+const TILES: Tile[] = [
+  {
+    id: "gov-case",
+    label: "Federal case",
+    icon: "badge",
+    show: (g) => !!g.govCase,
+    status: (g) => `${caseDaysLeft(g)} days left · scrutiny ${Math.round(g.scrutiny)}/${SEIZE_SCRUTINY}`,
+    alert: () => "urgent",
+  },
+  {
+    id: "university-case",
+    label: "University case",
+    icon: "magnifier",
+    show: investigationActive,
+    status: (g) => (g.investigation?.trial ? `Trial in ${Math.ceil(g.investigation.trial.daysLeft)} days` : `${Math.round(g.investigation?.progress ?? 0)}% of the way to you`),
+    alert: () => "urgent",
+  },
+  {
+    id: "campus-card",
+    label: "Old campus card",
+    icon: "idcard",
+    show: campusCardOpen,
+    status: (g) => `Works for ${Math.max(0, Math.round((Date.parse(g.campusCardUntil!) - Date.parse(g.date)) / 86_400_000))} more days`,
+    alert: () => "ready",
+  },
+  {
+    id: "superintelligence",
+    label: "AGI",
+    icon: "eye",
+    show: agiOpen,
+    status: (g) => ((g.rogues ?? []).some((r) => !r.good) ? "An AI is loose" : (g.rsi ?? []).length ? "Improving itself" : "Awake"),
+    alert: (g) => ((g.rogues ?? []).some((r) => !r.good) ? "urgent" : "busy"),
+    wide: true,
+  },
+  {
+    id: "ai-models",
+    label: "AI models",
+    icon: "chip",
+    show: () => true,
+    status: (g) => {
+      const run = g.training;
+      if (run) return `${run.kind === "post" ? "Post-training" : "Training"} ${run.name} · ${Math.ceil(run.daysLeft)}d`;
+      const best = bestModel(g);
+      return best ? `Best: ${iqText(best.score)}` : "No models yet";
+    },
+    alert: (g) => (g.training ? "busy" : null),
+  },
+  {
+    id: "data",
+    label: "Data",
+    icon: "database",
+    show: () => true,
+    status: (g) => `${tbText(g.data)} TB · +${tbText(autoScrapeFactors(g).tbPerDay + gatherTbPerDay(g))}/day`,
+    alert: (g) => (g.dataGatherers ? "busy" : null),
+  },
+  {
+    id: "company",
+    label: "Found a company",
+    icon: "document",
+    show: (g) => !INVESTORS_ON && !g.incorporated,
+    status: () => "Name it and make it real",
+  },
+  {
+    id: "investors",
+    label: "Finance",
+    icon: "moneybag",
+    show: () => INVESTORS_ON,
+    status: (g) => (g.raising ? `Round closing in ${Math.ceil(g.raising.daysLeft)}d` : `Worth ${money(companyValuation(g))}`),
+    alert: (g) => (g.raising ? "busy" : null),
+    wide: true,
+  },
+  {
+    id: "marketing",
+    label: "Marketing",
+    icon: "megaphone",
+    show: () => true,
+    locked: (g) => (marketingCenterOpen(g) ? null : "Build a Marketing Center"),
+    status: (g) => `Approval ${Math.round(g.approval)}%${g.campaigns.length ? ` · ${g.campaigns.length} campaign${g.campaigns.length > 1 ? "s" : ""}` : ""}`,
+    alert: (g) => (g.campaigns.length ? "busy" : null),
+  },
+  {
+    id: "markets",
+    label: "Markets",
+    icon: "globe",
+    show: () => true,
+    locked: (g) => (g.models.some((m) => m.released) ? null : "Release a model"),
+    status: () => "Where your users come from",
+    wide: true,
+  },
+  {
+    id: "government",
+    label: "Government",
+    icon: "capitol",
+    show: () => true,
+    status: () => "Standing, laws and bills",
+    wide: true,
+  },
+  {
+    id: "labs",
+    label: "Other labs",
+    icon: "swords",
+    show: () => true,
+    locked: (g) => (labTargets(g).length > 0 ? null : "No other labs yet"),
+    status: (g) => `${labTargets(g).length} ${labTargets(g).length === 1 ? "lab" : "labs"} to deal with`,
+    wide: true,
+  },
+  {
+    id: "spies",
+    label: "Spies",
+    icon: "spy",
+    show: () => true,
+    locked: (g) => (spiesOpen(g) ? null : "Hire a secret operator"),
+    status: (g) => `${visibleRivals(g).length} rival labs${g.agents.length ? ` · ${g.agents.length} agent${g.agents.length > 1 ? "s" : ""} inside` : ""}`,
+  },
 ];
 
-/** Things you can do that aren't someone's daily job: models, data, marketing and spying. */
-export function OperationsView({ game, update, onOpenModels }: Props) {
-  const [ops, setOps] = useState<string | null>(null);
+/** Things you can do that aren't someone's daily job, as a board of tiles. Each opens its own small window, so nothing scrolls. */
+export function OperationsView({ game, update, onOpenModels, onOpenMoney }: Props) {
+  const [open, setOpen] = useState<TileId | null>(null);
+  const tiles = TILES.filter((t) => t.show(game));
+  const tile = open ? tiles.find((t) => t.id === open) ?? null : null;
   return (
-    <div className="panelview">
+    <div className="panelview ops-hub">
       <header className="hq-head">
         <div>
-          <p className="eyebrow">Models, data, marketing and spies</p>
+          <p className="eyebrow">Models, data, money, marketing and spies</p>
           <h2>Operations</h2>
         </div>
-        <nav className="ops-jump" aria-label="Sections">
-          {SECTIONS.filter(([, , show]) => show(game)).map(([id, label]) => (
-            <button key={id} id={`jump-${id}`} className="link-btn small" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
-              {label}
-            </button>
-          ))}
-        </nav>
+        <p className="muted small ops-hint">Pick a station to open it.</p>
       </header>
-      {ops && <RivalOpsWindow game={game} update={update} rivalId={ops} onClose={() => setOps(null)} />}
-
-      {campusCardOpen(game) && <CampusCard game={game} update={update} />}
-      {investigationActive(game) && <UniversityCase game={game} update={update} />}
-      {game.govCase && <GovCaseSection game={game} update={update} />}
-      {agiOpen(game) && <AgiSection game={game} update={update} />}
-
-      <AiModelsCard game={game} update={update} onOpenModels={onOpenModels} />
-
-      <DataSection game={game} update={update} />
-
-      {!INVESTORS_ON && !game.incorporated && <FoundCompanySection game={game} update={update} />}
-      {INVESTORS_ON && <InvestorsSection game={game} update={update} />}
-
-      {marketingCenterOpen(game) && <MarketingSection game={game} update={update} />}
-
-      {game.models.some((m) => m.released) && <MarketsSection game={game} update={update} />}
-      <GovernmentSection game={game} update={update} />
-      {labTargets(game).length > 0 && <LabsSection game={game} update={update} />}
-
-      {spiesOpen(game) && (
-      <section className="side-card" id="spies">
-        <h3>Spies</h3>
-        <p className="muted small">
-          Send spies after one thing at a time: a lab's plans, its research lab, its data centers{TALENT_ON ? " or its talent" : ""}. Each lab guards itself better as it grows. With Dirty tricks
-          from Covert, {TALENT_ON ? "talent" : "your secret operators"} can sabotage them. An agent undercover may smuggle out research every month, until they're caught.
-        </p>
-        <p className="muted small">
-          Rival labs come after you too, once you have a model out: your security stops {pctText(securityDefense(game))} of their sabotage, and catches each of their spies
-          with a {pctText(moleCatchChance(game))} chance a month.
-        </p>
-        <ul className="spy-list">
-          {visibleRivals(game).map((r) => {
-            const agent = game.agents.find((a) => a.rival === r.id);
-            const intel = game.rivalIntel[r.id];
-            return (
-              <li key={r.id} className="spy-row">
-                <span className="spy-name" style={{ "--rival": r.color } as React.CSSProperties}>
-                  <span className="swatch" style={{ background: r.color }} />
-                  <strong>{r.name}</strong>
-                  {intel?.evidence && !intel.tipped && <span className="badge-bad">Evidence</span>}
-                  {agent && <span className="muted small"> · your agent inside since {longDate(agent.since)}</span>}
-                </span>
-                <span className="spy-actions">
-                  <button id={`rival-ops-${r.id}`} className="hq-btn" onClick={() => setOps(r.id)}>Operations</button>
-                </span>
-              </li>
-            );
-          })}
-          {visibleRivals(game).length === 0 && <li className="muted small">No rival labs yet.</li>}
-        </ul>
-      </section>
+      <div className="ops-grid">
+        {tiles.map((t) => {
+          const lock = t.locked?.(game) ?? null;
+          const alert = lock ? null : (t.alert?.(game) ?? null);
+          return (
+            <button
+              key={t.id}
+              id={`jump-${t.id}`}
+              className={`ops-tile${lock ? " is-locked" : ""}${alert ? ` is-${alert}` : ""}`}
+              disabled={!!lock}
+              title={lock ?? undefined}
+              onClick={() => setOpen(t.id)}
+            >
+              <span className="ops-tile-art">
+                <PixelIcon name={t.icon} size={56} />
+                {lock && <span className="ops-tile-lock"><PixelIcon name="lock" size={22} /></span>}
+              </span>
+              <span className="ops-tile-label">{t.label}</span>
+              <span className="ops-tile-status">{lock ?? t.status(game)}</span>
+              {alert && <span className={`ops-tile-badge badge-${alert}`} aria-hidden="true">{alert === "urgent" ? "!" : alert === "ready" ? "★" : "●"}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {tile && (
+        <OpsWindow tile={tile} onClose={() => setOpen(null)}>
+          {tile.id === "gov-case" && <GovCaseSection game={game} update={update} />}
+          {tile.id === "university-case" && <UniversityCase game={game} update={update} />}
+          {tile.id === "campus-card" && <CampusCard game={game} update={update} />}
+          {tile.id === "superintelligence" && <AgiSection game={game} update={update} />}
+          {tile.id === "ai-models" && <AiModelsCard game={game} update={update} onOpenModels={onOpenModels} />}
+          {tile.id === "data" && <DataSection game={game} update={update} />}
+          {tile.id === "company" && <FoundCompanySection game={game} update={update} />}
+          {tile.id === "investors" && <FinanceStation game={game} update={update} onOpenMoney={onOpenMoney} />}
+          {tile.id === "marketing" && <MarketingSection game={game} update={update} />}
+          {tile.id === "markets" && <MarketsSection game={game} update={update} />}
+          {tile.id === "government" && <GovernmentSection game={game} update={update} />}
+          {tile.id === "labs" && <LabsSection game={game} update={update} />}
+          {tile.id === "spies" && <SpiesStation game={game} update={update} />}
+        </OpsWindow>
       )}
-
     </div>
   );
 }
 
-const tbText = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString("en-US"));
+/** A small window over the operations board. Escape or a click outside closes it. */
+function OpsWindow({ tile, onClose, children }: { tile: Tile; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // a window opened from this one (training, investors...) sits on top: let it close first
+      const scrims = document.querySelectorAll(".modal-scrim");
+      if (scrims[scrims.length - 1]?.classList.contains("ops-scrim")) {
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  return (
+    <div className="modal-scrim ops-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className={`modal ops-window${tile.wide ? " is-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="ops-window-title">
+        <header className="ops-window-head">
+          <span className="ops-window-icon"><PixelIcon name={tile.icon} size={40} /></span>
+          <div>
+            <p className="eyebrow">Operations</p>
+            <h2 id="ops-window-title">{tile.label}</h2>
+          </div>
+          <button id="ops-window-close" className="ops-close" onClick={onClose} aria-label="Close">
+            <PixelIcon name="crossmark" size={18} />
+          </button>
+        </header>
+        <div className="ops-window-body">{children}</div>
+      </section>
+    </div>
+  );
+}
+
+
+/** Investors, and the money window. */
+function FinanceStation({ game, update, onOpenMoney }: Pick<Props, "game" | "update" | "onOpenMoney">) {
+  return (
+    <div className="station-cols">
+      {!game.incorporated && !INVESTORS_ON ? <FoundCompanySection game={game} update={update} /> : <InvestorsSection game={game} update={update} />}
+      <section className="side-card">
+        <h3>Cash flow</h3>
+        <dl className="stat-grid compact">
+          <div><dt><PixelIcon name="coin" size={14} /> Cash</dt><dd>{money(game.cash)}</dd></div>
+          <div><dt><PixelIcon name="chart" size={14} /> Valuation</dt><dd>{money(companyValuation(game))}</dd></div>
+        </dl>
+        {onOpenMoney && (
+          <button id="open-money" className="station-btn" onClick={onOpenMoney}>
+            <PixelIcon name="chart" size={40} />
+            <strong>Where the money goes</strong>
+            <span className="muted small">Every model's earnings and every monthly cost.</span>
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Spies: one button per rival lab, each opening everything you can do to it. */
+function SpiesStation({ game, update }: Pick<Props, "game" | "update">) {
+  const [ops, setOps] = useState<string | null>(null);
+  return (
+    <section className="side-card" id="spies">
+      <h3>Spies</h3>
+      <p className="muted small">
+        Send spies after one thing at a time: a lab's plans, its research lab, its data centers{TALENT_ON ? " or its talent" : ""}. With Dirty tricks from Covert,{" "}
+        {TALENT_ON ? "talent" : "your secret operators"} can sabotage them.
+        Rival labs come after you too: your security stops {pctText(securityDefense(game))} of their sabotage, and catches each of their spies with a {pctText(moleCatchChance(game))} chance a month.
+      </p>
+      <div className="spy-board">
+        {visibleRivals(game).map((r) => {
+          const agent = game.agents.find((a) => a.rival === r.id);
+          const intel = game.rivalIntel[r.id];
+          return (
+            <button key={r.id} id={`rival-ops-${r.id}`} className="spy-target" style={{ "--rival": r.color } as React.CSSProperties} onClick={() => setOps(r.id)}>
+              <PixelIcon name="tower" size={36} />
+              <strong>{r.name}</strong>
+              <span className="muted small">
+                {agent ? `Agent inside since ${longDate(agent.since)}` : intel ? `Last report ${longDate(intel.date)}` : "Not looked at yet"}
+              </span>
+              {intel?.evidence && !intel.tipped && <span className="badge-bad">Evidence</span>}
+            </button>
+          );
+        })}
+        {visibleRivals(game).length === 0 && <p className="muted small">No rival labs yet.</p>}
+      </div>
+      {ops && <RivalOpsWindow game={game} update={update} rivalId={ops} onClose={() => setOps(null)} />}
+    </section>
+  );
+}
+
 
 /** Training data: researchers on data collection (the Get data window) and data engineers' scrapers bring it in. */
 function DataSection({ game, update }: Pick<Props, "game" | "update">) {
@@ -264,7 +456,6 @@ export function GetDataWindow({ game, update, onClose, side = false }: Pick<Prop
     </OpWindow>
   );
 }
-
 
 /** Until New Year, your card still opens the university's GPU lab and server room. It goes once you've taken everything. */
 function CampusCard({ game, update }: Pick<Props, "game" | "update">) {

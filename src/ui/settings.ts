@@ -3,29 +3,33 @@ import { useSyncExternalStore } from "react";
 import type { TwidRate } from "../content/twids";
 
 export type DateFormat = "dmy" | "mdy" | "iso";
-export type Theme = "dark" | "light" | "color" | "parchment" | "contrast";
+export type Theme = "arcade" | "dark" | "light" | "color" | "parchment" | "contrast";
 export type Autosave = "off" | "monthly" | "yearly";
 
 export interface Settings {
-  general: { autoPauseOnEvents: boolean; tutorialTips: boolean; autosave: Autosave; language: "en"; twidRate: TwidRate };
+  general: { autoPauseOnEvents: boolean; tutorialTips: boolean; autosave: Autosave; language: "en"; twidRate: TwidRate; cutscenes: boolean; achievements: boolean };
   audio: { master: number; music: number; effects: number; muteInBackground: boolean };
   visual: { theme: Theme; animatedBackground: boolean; dateFormat: DateFormat; countryNamesOnHover: boolean; labLabels: boolean; labGuides: boolean; mapColors: boolean };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  general: { autoPauseOnEvents: true, tutorialTips: true, autosave: "monthly", language: "en", twidRate: "normal" },
+  general: { autoPauseOnEvents: true, tutorialTips: true, autosave: "monthly", language: "en", twidRate: "normal", cutscenes: true, achievements: true },
   audio: { master: 80, music: 70, effects: 80, muteInBackground: true },
-  visual: { theme: "parchment", animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true, labLabels: true, labGuides: true, mapColors: true },
+  visual: { theme: "arcade", animatedBackground: true, dateFormat: "dmy", countryNamesOnHover: true, labLabels: true, labGuides: true, mapColors: true },
 };
 
-const KEY = "sis.settings.v1";
+const KEY = "sis.settings.v2";
+// v1 settings are carried over, all but the theme: this version's pixel-art look is the new default.
+const OLD_KEY = "sis.settings.v1";
 const listeners = new Set<() => void>();
 
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const saved = JSON.parse(raw) as Partial<Settings>;
+    const old = raw ? null : localStorage.getItem(OLD_KEY);
+    if (!raw && !old) return DEFAULT_SETTINGS;
+    const saved = JSON.parse((raw ?? old)!) as Partial<Settings>;
+    if (!raw && saved.visual) saved.visual = { ...saved.visual, theme: DEFAULT_SETTINGS.visual.theme };
     return {
       general: { ...DEFAULT_SETTINGS.general, ...saved.general },
       audio: { ...DEFAULT_SETTINGS.audio, ...saved.audio },

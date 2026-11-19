@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ResearcherSteps } from "./ModelsView";
+import { PixelIcon, type IconName } from "../pixel/PixelIcon";
 import { ALGORITHM_BY_ID, ALGORITHMS, BRANCH_BY_ID, FIELD_NAMES, isDoctrine, LAST_REAL_YEAR, RARITY_COLORS, type Branch, type Field, type Gate } from "../../content/algorithms";
 import { DOCTRINE_DEFS } from "../../content/doctrines";
 import { CharterPanel } from "../components/Charter";
@@ -45,6 +46,22 @@ const NODE_W = 136;
 const NODE_H = 60;
 const GAP_X = 30; // between a node and its children
 const GAP_Y = 8; // between neighbouring nodes
+
+// a pixel icon for each field of skills
+const FIELD_ICONS: Record<Field, IconName> = {
+  ml: "brain",
+  alignment: "shield",
+  data: "database",
+  security: "lock",
+  marketing: "megaphone",
+  buildings: "crane",
+  frontier: "rocket",
+  trust: "capitol",
+  market: "chart",
+  covert: "spy",
+  commons: "people",
+  science: "atom",
+};
 
 type Props = { game: GameState; update: (fn: (g: GameState) => GameState) => void };
 
@@ -208,7 +225,7 @@ export function ResearchView({ game, update }: Props) {
             onClick={() => setField(f.id)}
           >
             <span className="field-name">
-              {f.name}
+              <PixelIcon name={FIELD_ICONS[f.id]} size={22} /> {f.name}
               {isDoctrine(f.id) && game.strat.charter?.main === f.id && <span className="charter-dot" title="Your main doctrine"> ★</span>}
               {isDoctrine(f.id) && game.strat.charter?.ally === f.id && <span className="charter-dot" title="Your ally doctrine"> ☆</span>}
             </span>
@@ -232,7 +249,7 @@ export function ResearchView({ game, update }: Props) {
 
       <section className="research-main">
         <header className="research-head">
-          <h2>{FIELD_NAMES[field]}</h2>
+          <h2><PixelIcon name={FIELD_ICONS[field]} size={40} /> {FIELD_NAMES[field]}</h2>
           {researcherCount(game) > 0 && fieldOpen(game, field) && (
             <span className="field-researchers" title="Researchers on this skill earn its points (the Research operation)">
               <span className="muted small">Researchers{idleResearchers(game) > 0 ? ` · ${idleResearchers(game)} free` : ""}</span>

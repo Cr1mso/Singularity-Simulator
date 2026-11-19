@@ -149,7 +149,7 @@ function NewCampaign({ kind, game, update }: { kind: CampaignKind; game: GameSta
       <BudgetPick budgets={budgets} step={step} setStep={setStep} />
       {pickLead && <Factors kind={kind} f={campaignFactors(game, kind, plan)} budget={budget} />}
       {kind === "smear" && pickLead && <span className="muted small">{pctText(smearCaughtChance(game))} chance a month it's traced to you.</span>}
-      <button className="hq-btn" disabled={!!why} onClick={() => update((g) => startCampaign(g, kind, plan))}>
+      <button id={`start-campaign-${kind}`} className="hq-btn" disabled={!!why} onClick={() => update((g) => startCampaign(g, kind, plan))}>
         Start · {money(budget)} a month
       </button>
       {why && <span className="why small">{why}</span>}
@@ -214,7 +214,7 @@ function RunningCampaign({ c, game, update }: { c: Campaign; game: GameState; up
         <button className="hq-btn" disabled={!changed || !!why} onClick={() => update((g) => changeCampaign(g, c.kind, pickStaff, budget))}>
           Apply
         </button>
-        <button className="hq-btn" onClick={() => update((g) => stopCampaign(g, c.kind))}>
+        <button id={`stop-campaign-${c.kind}`} className="hq-btn" onClick={() => update((g) => stopCampaign(g, c.kind))}>
           Stop
         </button>
       </div>

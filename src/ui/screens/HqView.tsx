@@ -80,6 +80,21 @@ type OutputKey = Parameters<typeof outputBreakdown>[1];
 /** Every skill, in the order the Skills screen shows them; the Output card lists the ones you can see. */
 const OUTPUT_FIELDS: Field[] = ["ml", "alignment", "data", "security", "marketing", "buildings", "frontier", "trust", "market", "covert", "commons", "science"];
 import { flops, money } from "../format";
+import { PixelIcon, type IconName } from "../pixel/PixelIcon";
+
+// a pixel icon for each job
+const TASK_ICONS: Record<string, IconName> = {
+  ml: "brain",
+  data: "database",
+  training: "train",
+  alignment: "shield",
+  security: "lock",
+  pr: "megaphone",
+  fundraising: "moneybag",
+  law: "gavel",
+  recon: "spy",
+  recruiting: "hire",
+};
 
 interface Props {
   game: GameState;
@@ -690,16 +705,16 @@ function Overview({ game, costs, update, onOpenSite, onOpenHq }: { game: GameSta
           body: (
             <>
               <dl className="rate-list">
-                <div><dt>Employees</dt><dd>{game.staff.length}</dd></div>
-                {TALENT_ON && <div><dt>Talent</dt><dd>{game.elites.length}</dd></div>}
-                <div><dt>Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
-                <div><dt>Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
-                <div><dt>Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
+                <div><dt><PixelIcon name="people" size={16} /> Employees</dt><dd>{game.staff.length}</dd></div>
+                {TALENT_ON && <div><dt><PixelIcon name="talent" size={16} /> Talent</dt><dd>{game.elites.length}</dd></div>}
+                <div><dt><PixelIcon name="document" size={16} /> Desks in use</dt><dd>{game.staff.filter((p) => p.task !== "security").length + game.elites.length} / {desks(game)}</dd></div>
+                <div><dt><PixelIcon name="lock" size={16} /> Security posts in use</dt><dd>{game.staff.filter((p) => p.task === "security").length} / {posts(game)}</dd></div>
+                <div><dt><PixelIcon name="crane" size={16} /> Buildings</dt><dd>{game.buildings.filter((b) => b.daysLeft === 0).length}{game.buildings.some((b) => b.daysLeft > 0) ? ` (+${game.buildings.filter((b) => b.daysLeft > 0).length} going up)` : ""}</dd></div>
               </dl>
               <h4 className="sub-head">Who does what</h4>
               <dl className="rate-list">
                 {byTask.map(({ t, n }) => (
-                  <div key={t.id}><dt>{t.name}</dt><dd>{n}</dd></div>
+                  <div key={t.id}><dt><PixelIcon name={TASK_ICONS[t.id] ?? "person"} size={16} /> {t.name}</dt><dd>{n}</dd></div>
                 ))}
                 {idle > 0 && <div><dt>Idle</dt><dd>{idle}</dd></div>}
               </dl>

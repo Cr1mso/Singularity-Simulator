@@ -35,6 +35,10 @@ import { PlaceView, type PlaceId } from "./PlaceView";
 import { PublicModels } from "../components/PublicModels";
 import { ENVY, GSM } from "../../content/chips";
 import { GOVERNMENTS } from "../../content/governments";
+import { PixelIcon } from "../pixel/PixelIcon";
+import { useCinema } from "../cinema/director";
+import { AchievementToasts, Chronicle, CutscenePlayer, NewsToast, VisionStack, newsLook } from "../cinema/CinemaLayer";
+import { ERAS, inCollapse } from "../cinema/story";
 
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
@@ -86,9 +90,13 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const [modelsOpen, setModelsOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [chronicleOpen, setChronicleOpen] = useState(false);
   const popup = world && !human ? null : (me.popups[0] ?? null);
   const over = world ? (world.over ? { ...world.over, won: !!human && world.over.winner === human.id } : human?.state.gameOver && !keepWatching ? human.state.gameOver : null) : solo.gameOver;
-  const blocked = briefingOpen || menuOpen || settingsOpen || profileOpen || moneyOpen || modelsOpen || debugOpen || !!popup || !!over;
+  // eras, cutscenes, achievements and music: about your lab (when you're only watching, just the music, from the lab on screen)
+  const cinema = useCinema({ game: world && !human ? game : me, active: !world || !!human, resumed, ready: !briefingOpen });
+  const era = inCollapse(world && !human ? game : me) ? ERAS[5] : ERAS[Math.min(5, cinema.save.maxEra) - 1];
+  const blocked = briefingOpen || menuOpen || settingsOpen || profileOpen || moneyOpen || modelsOpen || debugOpen || chronicleOpen || !!cinema.playing || !!popup || !!over;
   const running = !paused && !blocked;
 
   // Autosave (unless turned off in Settings): after every action you take, at the start of each game
@@ -195,7 +203,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         setDebugOpen((d) => !d);
         return;
       }
-      if (settingsOpen || profileOpen || briefingOpen) return;
+      if (settingsOpen || profileOpen || briefingOpen || chronicleOpen || cinema.playing) return;
       if (e.key === "Escape") {
         if (debugOpen) setDebugOpen(false);
         else if (modelsOpen) setModelsOpen(false); // it can sit in front of the Money window
@@ -211,7 +219,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       else if (e.key === "+" || e.key === "=") setSpeed((s) => Math.min(5, s + 1));
       else if (e.key === "-") setSpeed((s) => Math.max(1, s - 1));
     },
-    [blocked, briefingOpen, settingsOpen, profileOpen, moneyOpen, modelsOpen, debugOpen],
+    [blocked, briefingOpen, settingsOpen, profileOpen, moneyOpen, modelsOpen, debugOpen, chronicleOpen, cinema.playing],
   );
 
   useEffect(() => {
@@ -238,17 +246,22 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
 
       <nav className="viewtabs" aria-label="Views">
         <button id="tab-map" className={`viewtab ${view.kind === "map" || view.kind === "rival" ? "is-active" : ""}`} onClick={() => setView({ kind: "map" })}>
-          World map{game.candidates.length ? ` (${game.candidates.length})` : ""}
+          <PixelIcon name="globe" size={22} /> World map{game.candidates.length ? ` (${game.candidates.length})` : ""}
         </button>
         <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
-          Skills
+          <PixelIcon name="brain" size={22} /> Skills
         </button>
         <button id="tab-ops" className={`viewtab ${view.kind === "ops" ? "is-active" : ""}`} onClick={() => setView({ kind: "ops" })}>
-          Operations{game.campaigns.length || game.training ? " ●" : ""}
+          <PixelIcon name="ops" size={22} /> Operations{game.campaigns.length || game.training ? " ●" : ""}
         </button>
         {rival && <span className="viewtab-crumb">Visiting {rival.name}</span>}
+        <button id="era-badge" className={`era-badge era-${era.n}`} title={`${era.tagline} Open the Chronicle: eras, achievements and cutscenes.`} onClick={() => setChronicleOpen(true)}>
+          <PixelIcon name={era.icon} size={22} />
+          <span className="era-badge-num">Era {era.numeral}</span>
+          <span className="era-badge-name">{era.name}</span>
+        </button>
         <button id="objectives" className="objective" title={objective?.hint} aria-expanded={objectivesOpen} onClick={() => setObjectivesOpen((o) => !o)}>
-          <strong>Objective</strong> {objective ? objective.text : "All done"} <span aria-hidden="true">▾</span>
+          <PixelIcon name="flag" size={18} /> <strong>Objective</strong> {objective ? objective.text : "All done"} <span aria-hidden="true">▾</span>
         </button>
       </nav>
 
@@ -307,7 +320,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         )}
         {buyIn && <BuyCampusWindow game={game} update={act} where={buyIn.where} why={buyIn.why} onClose={() => setBuyIn(null)} onBought={(id) => (setBuyIn(null), openCampus(id), window.setTimeout(() => flyTo(campusSlot(id)), 60))} />}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
-        {view.kind === "ops" && <OperationsView game={game} update={act} onOpenModels={() => setModelsOpen(true)} />}
+        {view.kind === "ops" && <OperationsView game={game} update={act} onOpenModels={() => setModelsOpen(true)} onOpenMoney={() => setMoneyOpen(true)} />}
         {view.kind === "place" && <PlaceView id={view.id} game={game} onBack={() => setView({ kind: "map" })} />}
         {rival && <RivalView rival={rival} game={game} update={act} onBack={() => setView({ kind: "map" })} />}
         {objectivesOpen && (
@@ -331,11 +344,9 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
           </section>
         )}
         {paused && !blocked && <div className="paused-banner">Paused · press Space to resume</div>}
-        {toast && (
-          <div className="toast" role="status">
-            {toast}
-          </div>
-        )}
+        {toast && <NewsToast text={toast} />}
+        <AchievementToasts toasts={cinema.toasts} />
+        <VisionStack visions={cinema.visions} onDismiss={cinema.dismissVision} />
       </div>
 
       <header className="topbar">
@@ -345,23 +356,23 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
           </button>
         )}
         <div className="tb-company">
-          <span className="tb-co">{game.companyName}</span>
+          <span className="tb-co"><PixelIcon name="campus" size={22} /> {game.companyName}</span>
           <span className="tb-founder">{game.founderName}</span>
         </div>
         <dl className="tb-stats">
           <div title={runway === Infinity ? "Cash on hand. You aren't losing money." : `Cash on hand. At this rate it lasts about ${Math.max(0, runway).toFixed(0)} more months.`}>
-            <dt>Cash</dt>
+            <dt><PixelIcon name="coin" size={14} /> Cash</dt>
             <dd className={game.cash < 0 || runway < 3 ? "bad" : runway < 6 ? "warn" : ""}>{money(game.cash)}</dd>
           </div>
           {game.cash < 0 && game.bankruptDays !== null && (
             <div id="bankrupt-clock" title="Get your cash above zero before the clock runs out, or the company goes bankrupt. Above zero, the clock stops.">
-              <dt>Bankrupt in</dt>
+              <dt><PixelIcon name="skull" size={14} /> Bankrupt in</dt>
               <dd className="bad">{game.bankruptDays} {game.bankruptDays === 1 ? "day" : "days"}</dd>
             </div>
           )}
           <div title={`Net per month at today's rate: your models earn ${money(game.revenueToday * 30)} after serving power, and monthly costs are ${money(monthlyCosts(game).total)}.`}>
             <dt>
-              Net revenue
+              <PixelIcon name="chart" size={14} /> Net revenue
               <button id="money-info" className="info-btn" aria-label="Where the money comes from and goes" onClick={() => setMoneyOpen(true)}>i</button>
             </dt>
             <dd className={monthlyNet(game) < 0 ? "bad" : monthlyNet(game) > 0 ? "good" : ""}>{monthlyNet(game) > 0 ? "+" : ""}{money(monthlyNet(game))}/mo</dd>
@@ -371,7 +382,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             return (
               <div title={best ? `${best.name} (${best.owner}${best.status === "yours" ? ", unreleased" : best.status === "spied" ? ", seen by your spies" : ""}): the smartest model you know of.` : "No models yet."}>
                 <dt>
-                  Best known model
+                  <PixelIcon name="chip" size={14} /> Best known model
                   <button id="known-info" className="info-btn" aria-label="Every known model" onClick={() => setModelsOpen(true)}>i</button>
                 </dt>
                 <dd>{best ? iqText(best.score) : "None"}</dd>
@@ -379,7 +390,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             );
           })()}
           <div title={`About ${Math.round(game.aiUsers * 1e6).toLocaleString("en-US")} people use AI.`}>
-            <dt>% of population using AI</dt>
+            <dt><PixelIcon name="people" size={14} /> % of population using AI</dt>
             <dd>{aiShareText(aiUseShare(game))}</dd>
           </div>
         </dl>
@@ -456,6 +467,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
             </section>
           ) : (
             <section className={`modal popup popup-${popup.kind}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
+              <span className="popup-icon"><PixelIcon name={popup.kind === "chip" ? "gpu" : newsLook(`${popup.title} ${popup.text}`).icon} size={44} /></span>
               <p className="eyebrow">{popup.kind === "chip" ? "Envy" : "World news"} · {longDate(game.date)}</p>
               <h2 id="popup-title">{popup.title}</h2>
               <p>{popup.text}</p>
@@ -558,9 +570,11 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {profileOpen && <ProfileModal onClose={() => setProfileOpen(false)} onRename={human || !world ? (name) => setMe((g) => renameFounder(g, name)) : undefined} />}
-      {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current, latestWorld.current)} onClose={() => setDebugOpen(false)} />}
+      {debugOpen && <DebugMenu game={game} update={act} onReload={() => onReload(latestGame.current, latestWorld.current)} onClose={() => setDebugOpen(false)} onCutscene={(id) => (setDebugOpen(false), cinema.replay(id))} />}
       {moneyOpen && <MoneyPanel game={game} update={act} goTo={(kind) => (kind === "hq" ? openCampus(0) : setView({ kind }))} onOpenModels={() => setModelsOpen(true)} onClose={() => setMoneyOpen(false)} />}
       {modelsOpen && <PublicModels game={game} update={act} onClose={() => setModelsOpen(false)} />}
+      {chronicleOpen && <Chronicle game={me} save={cinema.save} onReplay={(id) => (setChronicleOpen(false), cinema.replay(id))} onClose={() => setChronicleOpen(false)} />}
+      {cinema.playing && <CutscenePlayer key={cinema.playing.key} playing={cinema.playing} game={me} onDone={cinema.finish} />}
     </main>
   );
 }
