@@ -1,0 +1,24 @@
+; Engine configuration file.
+; Singularity Simulator, desktop version (Godot 4 + C#). The rules live in ../Engine.
+
+config_version=5
+
+[application]
+
+config/name="Singularity Simulator"
+run/main_scene="res://Scenes/Main.tscn"
+config/features=PackedStringArray("4.7", "C#")
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+
+[dotnet]
+
+project/assembly_name="SingularitySimulator"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
