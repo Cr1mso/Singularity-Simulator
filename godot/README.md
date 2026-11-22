@@ -25,6 +25,13 @@ From `godot/`:
 - `dotnet test`: build the engine and run the tests.
 - Open `Game/project.godot` in the Godot 4.7 .NET editor to run the game.
 
+## Where the rules live
+
+`Engine/Rules/` mirrors `src/engine/`: `G.*.cs` is `game.ts` (one partial class split by subject: `G.Tick.cs`
+is the daily tick), `Strategy.cs` is `strategy.ts`, `Agi.cs` is `agi.ts`, `Bot.cs` is `bot.ts`, `Arena.cs`
+is `arena.ts` and `Debug.cs` the parts of `debug.ts` the recordings use. Names are the TypeScript ones in
+PascalCase, so a function is found in both by name.
+
 ## Keeping the two versions in step
 
 The engine is ported by hand from TypeScript and kept identical to it: same random numbers (`Core/Rand.cs`),
@@ -35,8 +42,10 @@ where the C# engine differs until the same change is made here.
 
 ## Plan
 
-1. **Rules and content in C#** (now): game state and new games, the daily tick, actions, strategy,
-   after-AGI, bots and Vanilla, each checked against the recorded games.
+1. **Rules and content in C#** (done): game state and new games, the daily tick, actions, strategy,
+   after-AGI, bots and Vanilla. All nine recorded games (six story starts played by the medium bot for up
+   to two years, the AGI phase, two Vanilla worlds) replay day by day to the same state, to nine
+   significant figures (the last digits of `Math.pow`/`exp` differ between .NET and V8).
 2. **Playable shell**: menus, new game, time controls, the bottom bar, Operations, Skills, Investors and
    the core windows, in Godot UI with an Arcade-style theme; pixel icons converted to PNGs.
 3. **Map and art**: the world map (state shapes pre-processed into a data file), HQ designs, campus
