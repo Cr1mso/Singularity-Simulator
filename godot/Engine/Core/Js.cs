@@ -18,6 +18,11 @@ public static class Js
         return x - r >= 0.5 ? r + 1 : r;
     }
 
+    /// <summary><c>String(x)</c>: shortest round-trip digits, as JavaScript prints numbers in templates.</summary>
+    public static string Str(double x) =>
+        double.IsNaN(x) ? "NaN" : double.IsPositiveInfinity(x) ? "Infinity" : double.IsNegativeInfinity(x) ? "-Infinity"
+        : x.ToString("R", CultureInfo.InvariantCulture).Replace("E+", "e+").Replace("E-", "e-");
+
     /// <summary><c>Math.sign</c>.</summary>
     public static double Sign(double x) => double.IsNaN(x) ? double.NaN : x > 0 ? 1 : x < 0 ? -1 : x;
 
@@ -54,4 +59,7 @@ public static class Js
 
     /// <summary><c>x.toLocaleString("en-US")</c>: thousands separators, up to three decimals.</summary>
     public static string Locale(double x) => x.ToString("#,##0.###", Us);
+
+    /// <summary><c>x.toLocaleString("en-US", { maximumFractionDigits: digits })</c></summary>
+    public static string Locale(double x, int digits) => x.ToString("#,##0." + new string('#', digits), Us);
 }
