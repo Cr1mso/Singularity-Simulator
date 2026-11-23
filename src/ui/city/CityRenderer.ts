@@ -22,7 +22,7 @@ export interface CityCallbacks {
 }
 
 const worlds = new Map<string, CityWorld>();
-const GRID = 192, CHUNK = 1024, LOW = 0.3;
+const GRID = 192, CHUNK = 1024, LOW = 0.3, MAX_CHUNKS = 24; // about 100 MB of ground at most
 
 export class CityRenderer {
   readonly camera = new Camera();
@@ -73,6 +73,14 @@ export class CityRenderer {
     this.frame = 0;
     this.token = null;
     for (const d of this.disposers) d();
+    this.freeGround();
+  }
+  /** Let go of the cached ground pictures (their canvases are freed at once, not when collected). */
+  private freeGround() {
+    if (!this.ground) return;
+    for (const c of this.ground.chunks.values()) c.width = c.height = 0;
+    this.ground.low.width = this.ground.low.height = 0;
+    this.ground = null;
   }
 
   // ---------------------------------------------------------------- opening a city
@@ -216,6 +224,7 @@ export class CityRenderer {
     }
   }
   private buildGround() {
+    this.freeGround();
     const b = this.worldBounds!, items = this.world!.tiles.map((t) => { const a = this.assets!.get(t.kind)!; return { a, r: spriteRect(a, project(t.u, t.v)) }; });
     const buckets = new Map<string, { a: Asset; r: Rect }[]>();
     for (const it of items) {
@@ -237,7 +246,14 @@ export class CityRenderer {
   private chunk(cx: number, cy: number) {
     const k = cx + "," + cy, G = this.ground!;
     const have = G.chunks.get(k);
-    if (have) return have;
+    if (have) { G.chunks.delete(k); G.chunks.set(k, have); return have; } // most recently used last
+    // A ground chunk is 1024 x 1024 (4 MB). Panning a whole city up close used to keep every chunk it had seen
+    // (hundreds of MB; a browser tab ran out of memory in testing): only the most recent MAX_CHUNKS are kept.
+    while (G.chunks.size >= MAX_CHUNKS) {
+      const [oldest, old] = G.chunks.entries().next().value as [string, HTMLCanvasElement];
+      old.width = old.height = 0;
+      G.chunks.delete(oldest);
+    }
     const b = this.worldBounds!, c = document.createElement("canvas");
     c.width = CHUNK;
     c.height = CHUNK;
@@ -423,7 +439,7 @@ export class CityRenderer {
     sky.addColorStop(0, "#cbd2c3"); sky.addColorStop(0.55, "#a6bcaf"); sky.addColorStop(1, "#82a6a6");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cam.width, cam.height);
-    if (this.ready) {
+    if (this.ready && this.ground) {
       ctx.translate(cam.width / 2, cam.height / 2);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
