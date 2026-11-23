@@ -1,4 +1,4 @@
-// Data centers: server halls on your campus plots, built full of server racks. Fill the racks with Envy GPUs.
+// Data centers: server halls on your campus plots, built full of server racks. Fill the racks with GreenCore GPUs.
 // Each takes time to build. Data engineers work at their desks and security guards them.
 export type FarmKind = "small" | "medium" | "large" | "hyperscale" | "gigawatt";
 

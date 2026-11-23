@@ -342,7 +342,7 @@ The Race doctrine. Be first to every capability. Bigger runs, faster releases, a
 | Skill | Tier | Cost | What it does in the game |
 |---|---|---|---|
 | Hyperscale bets | 1 | 170 | pretraining runs that take more than 60 days come out 8% stronger |
-| Compute contracts | 2 | 1,100 | Envy sets aside 2.5 times as many of each new chip for you |
+| Compute contracts | 2 | 1,100 | GreenCore sets aside 2.5 times as many of each new chip for you |
 | Hyperscale data centers | 2 | 20,000 | lets you upgrade data centers to Hyperscale campuses |
 | Mixture of experts II | 2 | 20,000 | models 25% stronger, each GPU serves 2× the users, bigger models keep paying off (size limit ×10), replaces the tier below |
 | Hybrid attention | 2 | 52,000 | models 20% stronger, bigger models keep paying off (size limit ×10) |

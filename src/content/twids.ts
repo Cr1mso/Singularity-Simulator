@@ -1,9 +1,9 @@
 // Twiddle: the game's social network. People in the AI world post twids, and they turn up on the phone in the
-// corner. Every account is fictional, written in the voice of a real figure: Stan Alan (OpenIntelligence's CEO,
-// lowercase, trying to sound deep; after AGI he turns dark and chases mind uploading), President Duck (all caps and
-// exclamation marks; president until 2021, banned from Twiddle until Leon Rusk buys it, campaigning from 2023 and back
-// in office in 2025), President Coffee (folksy, "here's the deal"; president from 2021 to 2025), rooz (cryptic, says he works at
-// OpenIntelligence; really Stan Alan on a second account), Eleazar Yudin (doom), Leon Rusk (memes), Dorian Amsel
+// corner. Every account is fictional, written in the voice of a real figure: Ram Shiftman (OpenIntelligence's CEO,
+// lowercase, trying to sound deep; after AGI he turns dark and chases mind uploading), President Tump (all caps and
+// exclamation marks; president until 2021, banned from Twiddle until Melon Eusk buys it, campaigning from 2023 and back
+// in office in 2025), President Jole (folksy, "here's the deal"; president from 2021 to 2025), rooz (cryptic, says he works at
+// OpenIntelligence; really Ram Shiftman on a second account), Eleazar Yudin (doom), Melon Eusk (memes), Mario Amudhini
 // (long careful essays), Ivan Sevinchi (rare and earnest), Garth Marken (the skeptic) and the safety researchers who
 // keep leaving OpenIntelligence.
 //
@@ -21,12 +21,12 @@ export interface TwidAuthor {
 }
 
 export const TWID_AUTHORS: TwidAuthor[] = [
-  { id: "stan", name: "Stan Alan", handle: "stanalan", bio: "ceo @OpenIntelligence", color: "#10a37f", verified: true, fame: 40_000 },
-  { id: "duck", name: "President Duck", handle: "PresidentDuck", bio: "The President. The BEST President!", color: "#c0392b", verified: true, fame: 120_000 },
+  { id: "stan", name: "Ram Shiftman", handle: "ramshiftman", bio: "ceo @OpenIntelligence", color: "#10a37f", verified: true, fame: 40_000 },
+  { id: "duck", name: "Donal Tump", handle: "DonalTump", bio: "The President. The BEST President!", color: "#c0392b", verified: true, fame: 120_000 },
   { id: "rooz", name: "rooz", handle: "rooz", bio: "member of technical staff @OpenIntelligence. opinions not my own", color: "#6c7a89", fame: 6_000 },
   { id: "eleazar", name: "Eleazar Yudin", handle: "ESYudin", bio: "Decision theorist. We are not ready. We are not even close.", color: "#7d5a50", verified: true, fame: 9_000 },
-  { id: "leon", name: "Leon Rusk", handle: "leonrusk", bio: "Vantage Labs · rockets · memes", color: "#8d6cc9", verified: true, fame: 200_000 },
-  { id: "dorian", name: "Dorian Amsel", handle: "dorianamsel", bio: "CEO, Humane", color: "#d98b5f", verified: true, fame: 7_000 },
+  { id: "leon", name: "Melon Eusk", handle: "meloneusk", bio: "Vantage Labs · rockets · memes", color: "#8d6cc9", verified: true, fame: 200_000 },
+  { id: "dorian", name: "Mario Amudhini", handle: "marioamudhini", bio: "CEO, Humane", color: "#d98b5f", verified: true, fame: 7_000 },
   { id: "ivan", name: "Ivan Sevinchi", handle: "ivansevinchi", bio: "", color: "#34495e", verified: true, fame: 25_000 },
   { id: "garth", name: "Garth Marken", handle: "GarthMarken", bio: "Author, scientist. AI is not as smart as you think.", color: "#b08d3c", fame: 1_500 },
   { id: "jonas", name: "Jonas Lyke", handle: "jlyke", bio: "alignment researcher", color: "#2e86ab", fame: 8_000 },
@@ -35,20 +35,20 @@ export const TWID_AUTHORS: TwidAuthor[] = [
   { id: "brannock", name: "Miles Brannock", handle: "milesbrannock", bio: "AI policy. Ex-@OpenIntelligence", color: "#4a6fa5", fame: 2_500 },
   { id: "lindqvist", name: "Rosa Lindqvist", handle: "rosalind", bio: "Safety researcher. Ex-@OpenIntelligence", color: "#9b59b6", fame: 2_000 },
   { id: "carolyne", name: "Carolyne 🌸", handle: "carolyne_xo", bio: "living my best life ✨ she/her", color: "#c2185b", fame: 800 },
-  { id: "coffee", name: "President Coffee", handle: "PresidentCoffee", bio: "Husband, dad, grandpop. Here's the deal.", color: "#2c5aa0", verified: true, fame: 60_000 },
+  { id: "coffee", name: "Eepy Jole", handle: "EepyJole", bio: "Husband, dad, grandpop. Here's the deal.", color: "#2c5aa0", verified: true, fame: 60_000 },
   { id: "twsafety", name: "Twiddle Safety", handle: "TwiddleSafety", bio: "Keeping Twiddle safe for everyone.", color: "#1d9bf0", verified: true, fame: 30_000 },
   { id: "noname", name: "anon safety researcher", handle: "leftthelab", bio: "used to work on alignment at a frontier lab", color: "#555f61", fame: 3_000 },
 ];
 
 export const TWID_AUTHOR_BY_ID: Record<string, TwidAuthor> = Object.fromEntries(TWID_AUTHORS.map((a) => [a.id, a]));
 
-/** Who is president on a day: Duck, then Coffee from January 2021, then Duck again from January 2025. */
+/** Who is president on a day: Tump, then Jole from January 2021, then Tump again from January 2025. */
 export function presidentOn(date: string): "duck" | "coffee" {
   return date >= "2021-01-20" && date < "2025-01-20" ? "coffee" : "duck";
 }
 
-/** Can this account post on this day? Duck was suspended from Twiddle in January 2021, reinstated when Leon Rusk
- * bought it, and only came back in August 2023; Coffee's account starts with his campaign, Dorian's with Humane. */
+/** Can this account post on this day? Tump was suspended from Twiddle in January 2021, reinstated when Melon Eusk
+ * bought it, and only came back in August 2023; Jole's account starts with his campaign, Mario's with Humane. */
 export function authorActive(author: string, date: string): boolean {
   if (author === "duck") return date < "2021-01-08" || date >= "2023-08-24";
   if (author === "coffee") return date >= "2019-04-25";
@@ -77,14 +77,14 @@ export const DATED_TWIDS: DatedTwid[] = [
   { id: "duck-2020-won", date: "2020-11-07", author: "duck", text: "I WON THIS ELECTION, BY A LOT!" },
   { id: "coffee-2020-won", date: "2020-11-07", author: "coffee", text: "America, I'm honored that you have chosen me to lead our great country. The work ahead of us will be hard, but I promise you this: I will be a President for all Americans, whether you voted for me or not." },
   { id: "duck-2021-inaug", date: "2021-01-08", author: "duck", text: "To all of those who have asked, I will not be going to the Inauguration on January 20th." },
-  { id: "twsafety-2021-ban", date: "2021-01-08", author: "twsafety", text: "After close review of recent twids from the @PresidentDuck account and the context around them, we have permanently suspended the account due to the risk of further incitement of violence." },
+  { id: "twsafety-2021-ban", date: "2021-01-08", author: "twsafety", text: "After close review of recent twids from the @DonalTump account and the context around them, we have permanently suspended the account due to the risk of further incitement of violence." },
   { id: "coffee-2021-office", date: "2021-01-20", author: "coffee", text: "There is no time to waste when it comes to tackling the crises we face. That's why today, I'm heading to the Oval Office to get right to work, folks." },
   { id: "dorian-2021-humane", date: "2021-05-29", author: "dorian", text: "Today we're launching Humane, a research company focused on building AI systems that are reliable, interpretable and steerable. I'm proud of the team. We think safety is a science, and we intend to do it at the frontier." },
   { id: "ivan-2022-conscious", date: "2022-02-10", author: "ivan", text: "it may be that today's large neural networks are slightly conscious", skipIfIvanYours: true },
   { id: "garth-2022-wall", date: "2022-03-11", author: "garth", text: "Deep learning is hitting a wall. Scale alone will not get us to general intelligence. I've been saying this for years and I'll keep saying it." },
   { id: "leon-2022-hq", date: "2022-10-26", author: "leon", text: "Entering Twiddle HQ. Let that sink in!" },
   { id: "leon-2022-freed", date: "2022-10-28", author: "leon", text: "the bird is freed" },
-  { id: "leon-2022-duck", date: "2022-11-19", author: "leon", text: "The people have spoken. President Duck will be reinstated. Vox Populi, Vox Dei." },
+  { id: "leon-2022-duck", date: "2022-11-19", author: "leon", text: "The people have spoken. President Tump will be reinstated. Vox Populi, Vox Dei." },
   { id: "stan-2022-oichat", date: "2022-11-30", author: "stan", text: "today we launched OIChat. try talking with it here. it's an early demo of what's possible. it still has a lot of limitations, it's very much a research release" },
   { id: "stan-2022-million", date: "2022-12-05", author: "stan", text: "OIChat crossed 1 million users today!" },
   { id: "rooz-2022-chat", date: "2022-12-07", author: "rooz", text: "everyone is talking to the shoggoth and nobody has noticed it's wearing a smiley face mask" },
@@ -95,7 +95,7 @@ export const DATED_TWIDS: DatedTwid[] = [
   { id: "dorian-2023-ceo", date: "2023-07-25", author: "dorian", text: "I'll say it plainly: I think there's a real chance this goes badly. That's exactly why I think the most safety-focused lab has to be at the frontier." },
   { id: "duck-2023-back", date: "2023-08-24", author: "duck", text: "ELECTION INTERFERENCE! NEVER SURRENDER! I'M BACK!!!" },
   { id: "coffee-2023-eo", date: "2023-10-30", author: "coffee", text: "Today, I signed a landmark Executive Order to make sure America leads the way in seizing the promise and managing the risks of artificial intelligence. Safe, secure and trustworthy. That's the deal." },
-  { id: "duck-2023-eo", date: "2023-10-31", author: "duck", text: "Crooked Coffee's AI Executive Order is a DISASTER. WOKE AI! On DAY ONE, I will CANCEL it. Total Disgrace!" },
+  { id: "duck-2023-eo", date: "2023-10-31", author: "duck", text: "Crooked Jole's AI Executive Order is a DISASTER. WOKE AI! On DAY ONE, I will CANCEL it. Total Disgrace!" },
   { id: "stan-2023-fired", date: "2023-11-17", author: "stan", text: "i loved my time at OpenIntelligence. it was transformative for me personally, and hopefully the world a little bit. most of all i loved working with such talented people. will have more to say about what's next later." },
   { id: "ivan-2023-regret", date: "2023-11-20", author: "ivan", text: "I deeply regret my participation in the board's actions. I never intended to harm OpenIntelligence. I love everything we've built together and I will do everything I can to reunite the company.", skipIfIvanYours: true },
   { id: "stan-2023-back", date: "2023-11-22", author: "stan", text: "i love OpenIntelligence, and everything i've done over the past few days has been in service of keeping this team and its mission together. we are coming back ❤️" },
@@ -187,7 +187,7 @@ export const EVENT_TWIDS: EventTwid[] = [
   // the leading lab reaches AGI
   { event: "agiOpenintel", author: "stan", text: "we have built agi. i want to thank the team, and the gpus, and the structure of reality itself. today the sea got a little smaller and our boat got a lot bigger" },
   { event: "agiOpenintel", author: "rooz", text: "it's done. it's actually done. i'm going to go outside and look at a tree for a while" },
-  { event: "agiOpenintel", author: "leon", text: "OpenIntelligence just made the most dangerous thing in history and gave it to Stan Alan. Great" },
+  { event: "agiOpenintel", author: "leon", text: "OpenIntelligence just made the most dangerous thing in history and gave it to Ram Shiftman. Great" },
   { event: "agiHumane", author: "dorian", text: "I want to share, carefully, that our newest system meets our internal definition of AGI. We have paused all external deployment while we study it. I'll write more soon. This is a moment for humility." },
   { event: "agiHumane", author: "stan", text: "congrats to humane. sincerely. we'll see you on the other side" },
   { event: "agiMoodol", author: "rooz", text: "moodol got there first. huh. the search company. who could have guessed" },
@@ -208,7 +208,7 @@ export interface AmbientTwid {
 }
 
 export const AMBIENT_TWIDS: AmbientTwid[] = [
-  // Stan Alan: lowercase, grandiose, a little unhinged, and never quite saying what he means
+  // Ram Shiftman: lowercase, grandiose, a little unhinged, and never quite saying what he means
   { id: "s1", author: "stan", text: "near the singularity; unclear which side" , from: "2024-06-01" },
   { id: "s2", author: "stan", text: "there is no wall", from: "2023-06-01" },
   { id: "s3", author: "stan", text: "a new version of moore's law that could start soon: the amount of intelligence in the universe doubles every 18 months" },
@@ -246,41 +246,41 @@ export const AMBIENT_TWIDS: AmbientTwid[] = [
   { id: "sx7", author: "stan", text: "{founder}, there is still a place for you inside. there won't be for long", agi: true, needsCompany: true },
   { id: "sx8", author: "stan", text: "a reminder that the server you are reading this on is mine", agi: true },
 
-  // President Duck: caps, exclamation marks, nicknames, superlatives
+  // President Tump: caps, exclamation marks, nicknames, superlatives
   { id: "d1", author: "duck", text: "America is WINNING on Artificial Intelligence like never before. China is very upset. They thought they would win. NOT GOING TO HAPPEN!", office: true },
   { id: "d2", author: "duck", text: "I know more about AI than the so-called experts. A lot of people are saying it. Very smart people!" },
   { id: "d3", author: "duck", text: "Robots and Computers should be built in the USA, not in China! Big Tariffs coming on anybody who doesn't. Thank you!", office: true },
   { id: "d4", author: "duck", text: "The Fake News Media is saying AI will take your jobs. WRONG! Under my leadership, AI will create MILLIONS of beautiful new jobs. Believe me!", office: true },
-  { id: "d5", author: "duck", text: "Met with Stan Alan today. Very smart guy, nice guy. Says he will build the AI in AMERICA. That's what I like to hear!", from: "2025-01-20" },
-  { id: "d6", author: "duck", text: "Leon Rusk is a very rich man, but he doesn't know as much about AI as he thinks. I could tell you stories! Sad!", from: "2023-07-12" },
+  { id: "d5", author: "duck", text: "Met with Ram Shiftman today. Very smart guy, nice guy. Says he will build the AI in AMERICA. That's what I like to hear!", from: "2025-01-20" },
+  { id: "d6", author: "duck", text: "Melon Eusk is a very rich man, but he doesn't know as much about AI as he thinks. I could tell you stories! Sad!", from: "2023-07-12" },
   { id: "d7", author: "duck", text: "We need MORE POWER PLANTS for the great AI companies. Beautiful, clean power. Drill, baby, drill!", from: "2023-06-01" },
   { id: "d8", author: "duck", text: "Somebody asked me if AI will ever be smarter than me. I said, probably not, but it will be close!" },
   { id: "d9", author: "duck", text: "The Radical Left wants to REGULATE American AI to death, while China builds as fast as it can. Stupid! We will not let it happen!", office: true },
   { id: "d10", author: "duck", text: "Very big things happening at {company}. I'm watching them very closely, and so are a lot of people. Good or bad? We'll see!", needsCompany: true },
   { id: "d11", author: "duck", text: "Chips are the new oil. I am going to make sure America has more chips than anybody, by FAR!", office: true },
   // campaigning, 2023 and 2024
-  { id: "dc1", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "Sleepy Coffee doesn't know what AI is. He thinks it's a new kind of ice cream! In 2024 we will WIN BIG and make American AI GREAT AGAIN!" },
+  { id: "dc1", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "Sleepy Jole doesn't know what AI is. He thinks it's a new kind of ice cream! In 2024 we will WIN BIG and make American AI GREAT AGAIN!" },
   { id: "dc2", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "Our Rallies are the BIGGEST in History. Bigger than any computer can count! Thank you!" },
-  { id: "dc3", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "China is LAUGHING at Coffee on AI. They won't be laughing at me. They will be CRYING!" },
+  { id: "dc3", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "China is LAUGHING at Jole on AI. They won't be laughing at me. They will be CRYING!" },
   { id: "dc4", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "Without a strong leader, the Robots will take over. With me, the Robots will work for AMERICA! VOTE!" },
-  { id: "dc5", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "Crooked Coffee wants the Government to control your computers. I want YOU to control them. Big difference!" },
+  { id: "dc5", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "Crooked Jole wants the Government to control your computers. I want YOU to control them. Big difference!" },
   { id: "dc6", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "Just did a GREAT interview about AI. They said I understood it better than the people who build it. Not surprised!" },
   { id: "dc7", author: "duck", office: false, from: "2023-08-24", to: "2024-11-05", text: "The Fake Polls say it's close. It's NOT close. Nobody has ever seen enthusiasm like this. MAGA!" },
   // after AGI
   { id: "dx1", author: "duck", office: true, agi: true, text: "I have been told by the smartest computer in the World that I am the GREATEST President in History. It is NEVER wrong!" },
   { id: "dx2", author: "duck", office: true, agi: true, text: "Some people say the AI should run the Country. WRONG! The AI should work for ME, and I work for YOU. Very simple!" },
 
-  // President Coffee: folksy, "here's the deal", and not a fan of malarkey
+  // President Jole: folksy, "here's the deal", and not a fan of malarkey
   { id: "c1", author: "coffee", office: true, text: "Here's the deal, folks: AI can do a lot of good, but it can do a lot of harm too. We're going to make sure it's safe, secure and trustworthy. No malarkey." },
   { id: "c2", author: "coffee", office: true, text: "I've been in this game a long time. Longer than most of these AI companies have existed. Longer than most of their CEOs have been alive, frankly." },
   { id: "c3", author: "coffee", office: true, from: "2023-01-01", text: "Folks, I asked one of these AI chatbots to write my speech. It was good. Not as good as mine, but good." },
-  { id: "c4", author: "coffee", office: true, from: "2022-08-01", text: "Dark Coffee ☕😎" },
+  { id: "c4", author: "coffee", office: true, from: "2022-08-01", text: "Dark Jole ☕😎" },
   { id: "c5", author: "coffee", office: true, from: "2023-04-25", to: "2024-07-21", text: "Let's finish the job." },
   { id: "c6", author: "coffee", office: true, needsCompany: true, text: "{company} is an American success story. Built here, by American workers. That's how we grow the economy from the middle out and the bottom up." },
   { id: "c7", author: "coffee", office: true, text: "My dad used to say: Joey, a job is about a lot more than a paycheck. It's about your dignity. Any AI company that forgets that is going to hear from me." },
   { id: "c8", author: "coffee", office: true, text: "We're investing in American chips, made by American workers, in American factories. When I was a kid you couldn't say that. Now you can. Come on, man." },
 
-  // rooz: cryptic, mystical, a little too close to Stan Alan
+  // rooz: cryptic, mystical, a little too close to Ram Shiftman
   { id: "r1", author: "rooz", text: "the vibes in the office today are... something" },
   { id: "r2", author: "rooz", text: "you are not ready for what's coming. i'm not either. nobody is" },
   { id: "r3", author: "rooz", text: "the model is not a tool. the model is a mirror" },
@@ -304,12 +304,12 @@ export const AMBIENT_TWIDS: AmbientTwid[] = [
   { id: "ex1", author: "eleazar", agi: true, text: "I said it. I said it for twenty years. I take no pleasure in being right, and I would like it noted that I am right." },
   { id: "ex2", author: "eleazar", agi: true, text: "There is still time to turn it off. There was always still time to turn it off. That is what makes this so hard to watch." },
 
-  // Leon Rusk: memes and one-word replies
+  // Melon Eusk: memes and one-word replies
   { id: "l1", author: "leon", text: "AI is far more dangerous than nukes. Far." },
   { id: "l2", author: "leon", text: "Interesting" },
   { id: "l3", author: "leon", text: "OpenIntelligence was created as an open source nonprofit. Now it's closed source and maximum profit. Not what I intended at all", from: "2023-01-01" },
   { id: "l4", author: "leon", text: "The amount of compute coming online is insane 🤯", from: "2024-01-01" },
-  { id: "l5", author: "leon", text: "Stan Alan 🤡", from: "2024-01-01" },
+  { id: "l5", author: "leon", text: "Ram Shiftman 🤡", from: "2024-01-01" },
   { id: "l6", author: "leon", text: "Vantage will be the most truth-seeking AI. Others are being trained to lie", from: "2023-07-12" },
   { id: "l7", author: "leon", text: "🤣💯" },
   // after AGI: robots
@@ -319,7 +319,7 @@ export const AMBIENT_TWIDS: AmbientTwid[] = [
   { id: "lx4", author: "leon", agi: true, text: "If you're not with the robots, you're in their way" },
   { id: "lx5", author: "leon", agi: true, text: "Every home will have a robot. Every robot will have a home. The home is mine" },
 
-  // Dorian Amsel: careful and long
+  // Mario Amudhini: careful and long
   { id: "a1", author: "dorian", text: "A short thread on why I think interpretability is the most important problem in AI right now. If we can't see what a model is doing, we can't know whether it's safe. We're making progress, but the models are getting smarter faster than our tools are.", from: "2021-06-01" },
   { id: "a2", author: "dorian", text: "I think we could see AI systems that are better than almost all humans at almost everything within a few years. I'd put real probability on it. I'd also put real probability on it going badly if we're careless.", from: "2023-01-01" },
   { id: "a3", author: "dorian", text: "To be clear, export controls on advanced chips are, in my view, one of the most important national security policies of the decade.", from: "2024-06-01" },
@@ -353,7 +353,7 @@ export const AMBIENT_TWIDS: AmbientTwid[] = [
 export const TWID_CHANCE_PER_DAY = 0.018; // about one every two months at the normal rate: they have to last from 2017 to the end
 export const AMBIENT_WEIGHT: Record<string, number> = { stan: 30, duck: 26, coffee: 16, rooz: 14, eleazar: 6, leon: 7, dorian: 4, ivan: 2, garth: 4, noname: 4, kovac: 1, jonas: 2 };
 
-/** Weight of an account on a day: Duck posts much more while campaigning (from his return in August 2023 to the
+/** Weight of an account on a day: Tump posts much more while campaigning (from his return in August 2023 to the
  * 2024 election), and the CEOs post more once AGI arrives. */
 export function ambientWeight(author: string, date: string, agi: boolean): number {
   const w = AMBIENT_WEIGHT[author] ?? 1;

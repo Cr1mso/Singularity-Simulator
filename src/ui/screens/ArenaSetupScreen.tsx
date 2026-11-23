@@ -106,7 +106,7 @@ export function ArenaSetupScreen({ saved, onBack, onResume, onStart }: Props) {
         </fieldset>
 
         <p className="muted small">
-          Every lab starts on {longDate(ARENA_START.startDate)} with {money(ARENA_START.cash)}, {ARENA_START.gpus} GPUs, no model and only its founder. Envy's chips come out on their real schedule; nothing
+          Every lab starts on {longDate(ARENA_START.startDate)} with {money(ARENA_START.cash)}, {ARENA_START.gpus} GPUs, no model and only its founder. GreenCore's chips come out on their real schedule; nothing
           else from history happens. The first lab whose AI ascends wins.
         </p>
         {saved && <p className="why small">Starting a new game here replaces your saved one.</p>}

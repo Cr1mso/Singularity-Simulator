@@ -568,7 +568,7 @@ export function ComputeCard({ game, update, onOpen }: Props & { onOpen: (facilit
         to upgrade it. Open an empty plot in Campus to start.
       </p>
       <p className="muted small">
-        Envy launches a faster chip about once a year, and each GPU keeps the speed it was made with, so swapping old ones out is how you grow once your racks are full. You pay
+        GreenCore launches a faster chip about once a year, and each GPU keeps the speed it was made with, so swapping old ones out is how you grow once your racks are full. You pay
         the power bill when a run starts; a Power Plant on your campus cuts it.
       </p>
     </>

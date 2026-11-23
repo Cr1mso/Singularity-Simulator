@@ -10,7 +10,7 @@ export interface Texter {
 export const TEXTERS: Record<string, Texter> = {
   grampa: { id: "grampa", name: "Grampa", color: "#8a6d3b" },
   carolyne: { id: "carolyne", name: "Carolyne", color: "#c2185b" },
-  stan: { id: "stan", name: "Stan Alan", color: "#10a37f" },
+  stan: { id: "stan", name: "Ram Shiftman", color: "#10a37f" },
 };
 
 /** Grampa, after a release. `lead`: only when it's the smartest model in the world. {model}, {company} are filled in. */
@@ -39,7 +39,7 @@ export const EX_TWID_DAYS = 30;
 /** Grampa writes after a release, then not again for this many days. */
 export const GRAMPA_GAP_DAYS = 60;
 
-/** Stan Alan, the OpenIntelligence boss, texts you now and then, and it's always a little off. The player is
+/** Ram Shiftman, the OpenIntelligence boss, texts you now and then, and it's always a little off. The player is
  *  "mirlet" here, for fun. The first one always comes first; the rest in random order, each once. */
 export const STAN_TEXTS: string[] = [
   "hey mirlet 😉",
@@ -75,10 +75,10 @@ export const STAN_TEXTS: string[] = [
   "we're open-sourcing everything next week. for the good of humanity 😇😉",
   "i'm just a guy who wants everyone to win. especially you 😉",
 ];
-/** Chance a day that Stan texts out of nowhere: about every three weeks. */
+/** Chance a day that Ram texts out of nowhere: about every three weeks. */
 export const STAN_TEXT_CHANCE = 1 / 20;
 
-/** Stan's texts right after OpenIntelligence attacks you (or tries to): flirty teasing, denials and outright lies. */
+/** Ram's texts right after OpenIntelligence attacks you (or tries to): flirty teasing, denials and outright lies. */
 export const STAN_ATTACK_TEXTS: Record<"wipe" | "smear" | "hack" | "poach" | "steal" | "blocked", string[]> = {
   wipe: [
     "heard you lost some data 😢 that's awful. wasn't us. we were at a yoga retreat 😉",

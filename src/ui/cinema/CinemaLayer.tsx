@@ -174,7 +174,7 @@ export function newsLook(text: string): { icon: IconName; tone: "good" | "bad" |
     [/data|TB/i, "database", "neutral"],
     [/discover|research|upgrade|skill/i, "bulb", "good"],
     [/hired|joined|recruit|talent/i, "hire", "good"],
-    [/GPU|chip|Envy/i, "gpu", "neutral"],
+    [/GPU|chip|GreenCore/i, "gpu", "neutral"],
     [/caught|stopped|aligned|shut down/i, "shield", "good"],
     [/built|building|campus|data center/i, "crane", "good"],
   ];

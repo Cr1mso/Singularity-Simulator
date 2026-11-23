@@ -821,7 +821,7 @@ function drawWhiteboard(ctx: CanvasRenderingContext2D, t: number) {
   ctx.rotate(-0.05);
   ctx.fillStyle = "#2f8f6b";
   ctx.font = "italic 600 11px 'Comic Sans MS', 'Chalkboard SE', 'IBM Plex Sans', cursive";
-  ctx.fillText("Stan Alan?", 0, 0);
+  ctx.fillText("Ram Shiftman?", 0, 0);
   ctx.restore();
   // arrow from the note up to the smiley mask, with a gap after the question mark
   ctx.strokeStyle = "#2f8f6b";

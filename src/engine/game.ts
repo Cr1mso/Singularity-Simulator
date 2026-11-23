@@ -232,11 +232,11 @@ export interface Farm {
   paid?: number; // everything spent on it (estimated for old saves; see placePaid)
 }
 
-/** GPUs of one Envy generation that you own. */
+/** GPUs of one GreenCore generation that you own. */
 export interface ChipBatch {
   gen: number; // index into CHIP_GENS
   count: number;
-  boost?: number; // designed by your own AI: this many times faster than Envy's chip of the same year
+  boost?: number; // designed by your own AI: this many times faster than GreenCore's chip of the same year
   paid?: number; // what the whole batch cost (free GPUs cost nothing; launch price for old saves; see batchPaid)
 }
 
@@ -1115,8 +1115,8 @@ export interface GameState {
   ipo: { daysLeft: number; amount: number; valuation: number } | null; // roadshow in progress
   isPublic: boolean;
   farms: Farm[]; // data centers you've built
-  chips: ChipBatch[]; // GPUs installed in them, by Envy generation
-  chipsLeft: number; // Envy GPUs still on the market for you until the next launch
+  chips: ChipBatch[]; // GPUs installed in them, by GreenCore generation
+  chipsLeft: number; // GreenCore GPUs still on the market for you until the next launch
   chipShock: number; // price multiplier from supply shocks; 1 is normal
   popups: Popup[]; // boxes waiting to be shown, oldest first
   twids: Twid[]; // posts on Twiddle, newest first
@@ -3299,12 +3299,12 @@ export function describeAlgorithm(a: Algorithm): string {
 
 // ---------- Compute, training and models ----------
 
-/** Compute of the newest Envy chip on sale, where a 2017 chip is 1. */
+/** Compute of the newest GreenCore chip on sale, where a 2017 chip is 1. */
 export function gpuPower(date: string): number {
   return CHIP_GENS[chipGenAt(date)].power;
 }
 
-/** List price of the newest Envy chip. */
+/** List price of the newest GreenCore chip. */
 export function gpuPrice(date: string): number {
   return CHIP_GENS[chipGenAt(date)].price;
 }
@@ -3966,7 +3966,7 @@ function rivalCampaignMonth(state: GameState, next: GameState): void {
   for (const r of visibleRivals(state)) {
     if (!rivalModel(state, r).score) continue;
     const grudging = (state.rivalGrudge?.[r.id] ?? "") > state.date;
-    const odds = { smear: youReleased ? (grudging || r.id === STAN_LAB ? 0.6 : 0.05) : 0 }; // Stan's lab always has it in for you
+    const odds = { smear: youReleased ? (grudging || r.id === STAN_LAB ? 0.6 : 0.05) : 0 }; // Ram's lab always has it in for you
     for (const kind of ["smear"] as const) {
       if (next.rivalCampaigns.some((c) => c.rival === r.id && c.kind === kind)) continue;
       let roll: number, luck: number;
@@ -4304,7 +4304,7 @@ function spyMonth(state: GameState): Partial<GameState> {
 }
 
 // ---------- Data centers and GPUs ----------
-// Build data centers, then fill their slots with Envy chips. Your compute is every chip's power added up.
+// Build data centers, then fill their slots with GreenCore chips. Your compute is every chip's power added up.
 
 export function farmCost(_state: GameState, kind: FarmKind): number {
   return FARM_BY_KIND[kind].buildCost;
@@ -4683,14 +4683,14 @@ export function freeSlotsAt(state: GameState, facilityId: number): number {
 
 export function whyNotBuyGpus(state: GameState, count: number, facilityId?: number): string | null {
   if (count < 1) return "Pick how many.";
-  if (count > state.chipsLeft) return state.chipsLeft < 1 ? "Envy is sold out until its next chip launches." : `Only ${Math.floor(state.chipsLeft).toLocaleString("en-US")} left on the market.`;
+  if (count > state.chipsLeft) return state.chipsLeft < 1 ? "GreenCore is sold out until its next chip launches." : `Only ${Math.floor(state.chipsLeft).toLocaleString("en-US")} left on the market.`;
   const room = facilityId === undefined ? freeSlots(state) : freeSlotsAt(state, facilityId);
   if (count > room) return room === 0 ? "Its racks are full. Add a rack, or swap old GPUs for new ones." : "Not enough room in its racks.";
   if (state.cash < chipPrice(state) * count) return "Not enough cash.";
   return null;
 }
 
-/** Buy Envy's newest GPUs to fill empty slots, in one place or wherever there's room. */
+/** Buy GreenCore's newest GPUs to fill empty slots, in one place or wherever there's room. */
 export function buyGpus(state: GameState, count: number, facilityId?: number): GameState {
   if (whyNotBuyGpus(state, count, facilityId)) return state;
   const gen = CHIP_GENS[chipGenAt(state.date)];
@@ -4714,12 +4714,12 @@ export function oldChips(state: GameState): number {
 
 export function whyNotSwapGpus(state: GameState, count: number): string | null {
   if (count < 1 || oldChips(state) < count) return "No old GPUs to swap.";
-  if (count > state.chipsLeft) return "Envy doesn't have that many left to sell.";
+  if (count > state.chipsLeft) return "GreenCore doesn't have that many left to sell.";
   if (state.cash < chipPrice(state) * count) return "Not enough cash.";
   return null;
 }
 
-/** Replace your oldest GPUs with Envy's newest, slot for slot. */
+/** Replace your oldest GPUs with GreenCore's newest, slot for slot. */
 export function swapGpus(state: GameState, count: number): GameState {
   if (whyNotSwapGpus(state, count)) return state;
   const gen = chipGenAt(state.date);
@@ -5723,16 +5723,16 @@ function rivalSabotageMonth(state: GameState, next: GameState): void {
   }
 }
 
-// ---------- Stan Alan's war on you ----------
+// ---------- Ram Shiftman's war on you ----------
 
-/** Stan Alan's lab. It comes after you far more often than any other lab, and he texts you about it. */
+/** Ram Shiftman's lab. It comes after you far more often than any other lab, and he texts you about it. */
 export const STAN_LAB = "openintel";
 /** Daily chance OpenIntelligence attacks you: about once a month before your first release, every week and a half after. */
 export const STAN_ATTACK_DAY = { before: 1 / 30, after: 1 / 10 };
 export type StanOp = "wipe" | "smear" | "hack" | "poach" | "steal";
 
 /** OpenIntelligence goes after you: data wipes, planted stories, hacks, poaching and stolen research. Your security
- *  can stop it. Either way Stan texts you something sweet, and usually a lie. */
+ *  can stop it. Either way Ram texts you something sweet, and usually a lie. */
 function stanAttackDay(state: GameState, next: GameState): void {
   const r = RIVAL_BY_ID[STAN_LAB];
   if (!r || !visibleRivals(state).some((x) => x.id === STAN_LAB) || sabotageActive(state)) return;
@@ -5777,7 +5777,7 @@ function stanAttackDay(state: GameState, next: GameState): void {
   stanText(next, op);
 }
 
-/** Stan's text after an attack: a flirty tease, and very often a lie. Each line once, until he runs out of new ones. */
+/** Ram's text after an attack: a flirty tease, and very often a lie. Each line once, until he runs out of new ones. */
 function stanText(s: GameState, op: StanOp | "blocked"): void {
   const pool = STAN_ATTACK_TEXTS[op];
   const used = new Set(s.twidsUsed ?? []);
@@ -5798,8 +5798,8 @@ function stanText(s: GameState, op: StanOp | "blocked"): void {
 /** Advances the game by one day. */
 const RIVAL_ARRIVALS: Record<string, string> = {
   humane:
-    "A group of OpenIntelligence's top researchers, led by Dorian Amsel, have quit to found Humane. They say OpenIntelligence is moving too fast, and investors are already lining up behind them.",
-  farseek: "Farseek, a Hangzhou quant fund, has spun out an AI lab. It bought thousands of Envy chips before the export ban.",
+    "A group of OpenIntelligence's top researchers, led by Mario Amudhini, have quit to found Humane. They say OpenIntelligence is moving too fast, and investors are already lining up behind them.",
+  farseek: "Farseek, a Hangzhou quant fund, has spun out an AI lab. It bought thousands of GreenCore chips before the export ban.",
 };
 
 /** Once anyone has a superintelligence, AI sabotage starts. */
@@ -5956,7 +5956,7 @@ function twidEvent(s: GameState, event: TwidEvent, vars: { model?: string; lab?:
   }
 }
 
-/** Can this account post this twid today: its dates, its account (Duck's ban), whether its author is president,
+/** Can this account post this twid today: its dates, its account (Tump's ban), whether its author is president,
  * and whether the leading lab has AGI yet. */
 function twidFits(s: GameState, author: string, t: { from?: string; to?: string; office?: boolean; agi?: boolean }): boolean {
   if ((t.from && s.date < t.from) || (t.to && s.date > t.to) || !authorActive(author, s.date)) return false;
@@ -6045,7 +6045,7 @@ function grampaText(s: GameState, model: string, lead: boolean): void {
   s.grampaAfter = addDays(s.date, GRAMPA_GAP_DAYS);
 }
 
-/** Stan Alan texts now and then, always a bit too friendly. Each text once, until he's run out. */
+/** Ram Shiftman texts now and then, always a bit too friendly. Each text once, until he's run out. */
 function stanDay(s: GameState): void {
   let r: number;
   [r, s.seed] = rand(s.seed);
@@ -6259,15 +6259,15 @@ export function tick(today: GameState): GameState {
   // supply shocks fade
   if (date.endsWith("-01") && state.chipShock > 1) next.chipShock = Math.max(1, 1 + (state.chipShock - 1) * 0.92);
 
-  // Envy launches a new chip about once a year
+  // GreenCore launches a new chip about once a year
   const gen = chipGenAt(date);
   if (gen > chipGenAt(state.date)) {
     const c = CHIP_GENS[gen];
     const prev = CHIP_GENS[gen - 1];
-    const text = `Envy has released the ${c.name}: ${c.tflops.toLocaleString("en-US")} teraflops a chip, ${c.power > prev.power * 1.05 ? `${Math.round((c.power / prev.power - 1) * 100)}% faster than` : "about as fast as, but cheaper to run than,"} the ${prev.name}. It sells for ${fmtMoney(c.price * state.chipShock)} a chip.`;
+    const text = `GreenCore has released the ${c.name}: ${c.tflops.toLocaleString("en-US")} teraflops a chip, ${c.power > prev.power * 1.05 ? `${Math.round((c.power / prev.power - 1) * 100)}% faster than` : "about as fast as, but cheaper to run than,"} the ${prev.name}. It sells for ${fmtMoney(c.price * state.chipShock)} a chip.`;
     next.chipsLeft = marketShare(gen) * (state.chipShock > 1.5 ? 0.3 : 1) * (state.algorithms.includes("fr_contracts") ? 2.5 : 1); // Compute contracts
     next.popups = [...next.popups, { title: `New chip: ${c.name}`, text: `${text} About ${Math.round(next.chipsLeft).toLocaleString("en-US")} are left on the open market for you.`, kind: "chip" }];
-    next.news = addNews(next, `Envy released the ${c.name}.`);
+    next.news = addNews(next, `GreenCore released the ${c.name}.`);
   }
 
   // the IPO lists when the roadshow ends

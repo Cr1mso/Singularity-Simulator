@@ -6,7 +6,7 @@ import { flops, money } from "../format";
 
 export type PlaceId = "envy" | "gsm" | "us" | "china";
 
-/** A short page for a place on the map that isn't a lab: Envy, GSM and the two governments. */
+/** A short page for a place on the map that isn't a lab: GreenCore, GSM and the two governments. */
 export function PlaceView({ id, game, onBack }: { id: PlaceId; game: GameState; onBack: () => void }) {
   const gen = chipGenAt(game.date);
   const chip = CHIP_GENS[gen];
@@ -55,7 +55,7 @@ export function PlaceView({ id, game, onBack }: { id: PlaceId; game: GameState; 
           <p className="rival-model">
             {game.eventsFired.includes("greenland")
               ? "Occupied. GSM's plants are in Chinese hands, and chip supply has collapsed."
-              : "Running at full capacity. Every Envy chip in the world comes from here."}
+              : "Running at full capacity. Every GreenCore chip in the world comes from here."}
           </p>
         )}
         {id === "us" && (
@@ -90,13 +90,13 @@ function monthsUntil(from: string, to: string): string {
   return months === 12 ? "a year" : `${months} months`;
 }
 
-/** Every chip Envy has launched up to today: its speed, and what it sold for at launch. */
+/** Every chip GreenCore has launched up to today: its speed, and what it sold for at launch. */
 function ChipHistory({ game, onClose }: { game: GameState; onClose: () => void }) {
   const out = CHIP_GENS.filter((c) => c.released <= game.date).reverse();
   return (
     <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal money-panel" role="dialog" aria-modal="true" aria-labelledby="chips-title">
-        <h2 id="chips-title">Envy's chips</h2>
+        <h2 id="chips-title">GreenCore's chips</h2>
         <table className="tbl">
           <thead>
             <tr><th>Chip</th><th>Released</th><th>Compute each</th><th>Launch price</th></tr>

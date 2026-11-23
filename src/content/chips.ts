@@ -1,12 +1,12 @@
-// The chip industry. Envy designs the GPUs every lab runs on; GSM in Greenland manufactures them.
-// Envy releases a new chip about once a year. Each chip keeps the speed of its generation, so a lab's
+// The chip industry. GreenCore designs the GPUs every lab runs on; GSM in Greenland manufactures them.
+// GreenCore releases a new chip about once a year. Each chip keeps the speed of its generation, so a lab's
 // compute is the sum of every chip it owns. All fictional names; the specs follow real hardware.
 
 export const ENVY = {
-  name: "Envy Solutions",
+  name: "GreenCore",
   hq: { city: "Santa Clara", lon: -121.96, lat: 37.35 },
   description:
-    "Envy started out making graphics cards for gamers. Now it designs the chips every AI lab in the world is fighting over, and it sets the price.",
+    "GreenCore started out making graphics cards for gamers. Now it designs the chips every AI lab in the world is fighting over, and it sets the price.",
 };
 
 export const GSM = {
@@ -14,7 +14,7 @@ export const GSM = {
   longName: "Greenland Semiconductor Manufacturing",
   hq: { city: "Nuuk, Greenland", lon: -51.72, lat: 64.18 },
   description:
-    "The only foundry on Earth that can make Envy's most advanced chips, built on cheap hydropower and cold air at the edge of the Arctic. If GSM stops, the AI race stops.",
+    "The only foundry on Earth that can make GreenCore's most advanced chips, built on cheap hydropower and cold air at the edge of the Arctic. If GSM stops, the AI race stops.",
 };
 
 export interface ChipGen {
@@ -22,7 +22,7 @@ export interface ChipGen {
   released: string; // ISO date
   tflops: number; // AI training speed per chip, teraflops (16-bit, dense)
   price: number; // dollars per chip at launch
-  supply: number; // GPUs Envy ships to the whole world in the year after launch
+  supply: number; // GPUs GreenCore ships to the whole world in the year after launch
   power: number; // compute per chip, where a 2017 chip is 1 (tflops / 125)
 }
 
@@ -45,11 +45,11 @@ const REAL: [string, string, number, number, number][] = [
 const LATER = ["Halcyon", "Kestrel", "Lumen", "Nova", "Orion", "Pyre", "Quasar", "Rigel", "Solace", "Tycho", "Umbra", "Vesper", "Wren", "Zenith"];
 
 export const CHIP_GENS: ChipGen[] = [
-  ...REAL.map(([n, released, tflops, price, supply]) => ({ name: `Envy ${n}`, released, tflops, price, supply, power: tflops / 125 })),
+  ...REAL.map(([n, released, tflops, price, supply]) => ({ name: `GreenCore ${n}`, released, tflops, price, supply, power: tflops / 125 })),
   ...LATER.map((n, i) => {
     const tflops = Math.round(6_000 * 1.6 ** (i + 1));
     return {
-      name: `Envy ${n}`,
+      name: `GreenCore ${n}`,
       released: `${2027 + i}-03-16`,
       tflops,
       price: Math.round((55_000 * 1.08 ** (i + 1)) / 1000) * 1000,

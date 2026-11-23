@@ -66,7 +66,7 @@ export const RIVALS: Rival[] = [
     tagline: "A nonprofit that wants to build AI for everyone. For now.",
     description:
       "Founded at the end of 2015 by a group of famous investors and researchers who promised to build AI in the open, for the benefit of all humanity. It turns out that takes a lot of money, and a software giant is happy to provide it. Its chat model is the one everyone's parents have heard of.",
-    founder: "Stan Alan",
+    founder: "Ram Shiftman",
     appearsOn: "2015-12-11",
     hq: { city: "San Francisco", lon: -122.41, lat: 37.76 },
     color: "#10a37f",
@@ -208,8 +208,8 @@ export const RIVALS: Rival[] = [
     name: "Humane",
     tagline: "OpenIntelligence's safety team walked out to build AI that's safe for humans.",
     description:
-      "In 2021 a group of OpenIntelligence's top researchers decided the company was moving too fast and too carelessly, and left to start their own lab. Their leader, Dorian Amsel, is a brilliant scientist with an even better sense of where the field is going, and investors line up to fund him. Humane says it puts safety first. It also intends to win.",
-    founder: "Dorian Amsel",
+      "In 2021 a group of OpenIntelligence's top researchers decided the company was moving too fast and too carelessly, and left to start their own lab. Their leader, Mario Amudhini, is a brilliant scientist with an even better sense of where the field is going, and investors line up to fund him. Humane says it puts safety first. It also intends to win.",
+    founder: "Mario Amudhini",
     appearsOn: "2021-05-28",
     hq: { city: "San Francisco", lon: -122.42, lat: 37.77 },
     color: "#d98b5f",

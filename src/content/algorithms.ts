@@ -389,7 +389,7 @@ const BY_BRANCH: Record<string, Draft[]> = {
   ],
   fr_scale: [
     { id: "fr_hyperbets", tier: 1, year: 2019, name: "Hyperscale bets", effect: "pretraining runs that take more than 60 days come out 8% stronger" },
-    { id: "fr_contracts", parent: "fr_hyperbets", tier: 2, year: 2021, name: "Compute contracts", effect: "Envy sets aside 2.5 times as many of each new chip for you" },
+    { id: "fr_contracts", parent: "fr_hyperbets", tier: 2, year: 2021, name: "Compute contracts", effect: "GreenCore sets aside 2.5 times as many of each new chip for you" },
     { id: "farm_hyperscale", parent: "farm_large", year: 2024, name: "Hyperscale data centers", unlock: "farm:hyperscale", tier: 2 },
     { id: "moe2", parent: "moe", family: "moe", year: 2024, name: "Mixture of experts II", stage: "pre", scoreMult: 1.25, paramCap: 10, serveMult: 2, tier: 2 },
     { id: "hybrid", parent: "longctx", requires: ["flash2"], year: 2025, name: "Hybrid attention", stage: "pre", scoreMult: 1.2, paramCap: 10, tier: 2 },

@@ -31,7 +31,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     stage: "early",
     date: "2017-12-08",
     title: "Crypto mining boom",
-    text: "Coin prices are soaring and miners are buying every GPU they can find. Envy's chips are sold out for months, and what's left costs far more.",
+    text: "Coin prices are soaring and miners are buying every GPU they can find. GreenCore's chips are sold out for months, and what's left costs far more.",
     effect: { chipShock: 1.8, chipSupply: 0.5 },
   },
   {
@@ -64,7 +64,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     stage: "mid",
     date: "2022-10-07",
     title: "Chip export controls",
-    text: "Washington bans exports of advanced Envy AI chips to China and tightens the rules on who else can buy them. Envy has to vet every order, supply shrinks, and prices climb.",
+    text: "Washington bans exports of advanced GreenCore AI chips to China and tightens the rules on who else can buy them. GreenCore has to vet every order, supply shrinks, and prices climb.",
     effect: { chipShock: 1.3, chipSupply: 0.5 },
   },
   {
@@ -79,7 +79,7 @@ export const WORLD_EVENTS: WorldEvent[] = [
     id: "greenland",
     stage: "late",
     title: "China invades Greenland",
-    text: "Chinese forces have landed in Nuuk and taken GSM's chip plants. The world's supply of advanced chips has all but stopped. Envy's prices have quadrupled, and there's almost nothing left to buy.",
+    text: "Chinese forces have landed in Nuuk and taken GSM's chip plants. The world's supply of advanced chips has all but stopped. GreenCore's prices have quadrupled, and there's almost nothing left to buy.",
     effect: { chipShock: 4, chipSupply: 0.1 },
   },
   {

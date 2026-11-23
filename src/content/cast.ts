@@ -2,9 +2,10 @@
 // Looks are broad traits only (hair, glasses, clothes, build), drawn in one pixel style by src/ui/people/pixelPeople.ts.
 // No real photos are stored anywhere; nothing here is a likeness of a real person.
 //
-// NAMES ARE NOT RECONCILED. The earlier chat (docs/GAME_AND_STORY.md) and the game (twids.ts, rivals.ts, elites.ts)
-// use different fictional names for the same parody role. Each entry keeps its PDF name as `name` and lists the
-// game's name in `game`; the game keeps showing its own names until the team decides (open question in the doc).
+// NAMES. The user confirmed Ram Shiftman, Melon Eusk, Mario Amudhini, Donal Tump and Eepy Jole in the earlier chat;
+// since 23 November 2026 the whole game shows those (internal ids such as "stan" and "duck" are unchanged, so saves
+// still load; text already stored in an old save keeps the old names). For roles where the earlier chat only had an
+// assistant's proposal (Ilya Sutsikov) the game's own name (Ivan Sevinchi, in `game`) is used. See storyName.
 // status: "confirmed" = the user named this character in the PDF; "proposed" = an assistant's proposal in the PDF;
 // "new" = proposed in this merge pass, needs approval; "game" = a character only the game (singulator113) has.
 
@@ -35,7 +36,8 @@ export interface PixelLook {
 export interface CastMember {
   id: string;
   name: string;
-  game?: string; // the name the game (singulator113) uses for the same parody role, if any
+  game?: string; // the name the game uses for the same parody role, when it differs and is not resolved
+  formerly?: string; // the game's old name for this role, before the user-confirmed name replaced it (23 Nov 2026)
   role: string;
   status: "confirmed" | "proposed" | "new" | "game";
   look: PixelLook;
@@ -45,15 +47,15 @@ const C = (c: CastMember) => c;
 
 export const CAST: CastMember[] = [
   // ---- named by the user in the PDF
-  C({ id: "ram", name: "Ram Shiftman", game: "Stan Alan", role: "Founder; runs the lab the game calls OpenIntelligence", status: "confirmed",
+  C({ id: "ram", name: "Ram Shiftman", formerly: "Stan Alan", role: "Founder; runs the lab the game calls OpenIntelligence", status: "confirmed",
     look: { skin: 1, hair: "messy", hairColor: "brown", eyes: "blue", outfit: "suit", color: "navy", inner: "white", tie: "navy", mouth: "neutral", build: "slim", bg: "teal" } }),
-  C({ id: "melon", name: "Melon Eusk", game: "Leon Rusk", role: "Rockets, cars, memes; founder of the lab the game calls Vantage", status: "confirmed",
+  C({ id: "melon", name: "Melon Eusk", formerly: "Leon Rusk", role: "Rockets, cars, memes; founder of the lab the game calls Vantage", status: "confirmed",
     look: { skin: 0, hair: "swept", hairColor: "darkbrown", outfit: "blazer", color: "black", inner: "black", cap: "black", capText: "MARS", mouth: "smirk", build: "broad", bg: "slate" } }),
-  C({ id: "mario", name: "Mario Amudhini", game: "Dorian Amsel", role: "Research leader; founder of the lab the game calls Humane", status: "confirmed",
+  C({ id: "mario", name: "Mario Amudhini", formerly: "Dorian Amsel", role: "Research leader; founder of the lab the game calls Humane", status: "confirmed",
     look: { skin: 1, hair: "curly", hairColor: "darkbrown", glasses: "round", outfit: "sweater", color: "blue", inner: "white", mouth: "smile", build: "average", bg: "sand" } }),
-  C({ id: "tump", name: "Donal Tump", game: "President Duck", role: "Politician", status: "confirmed",
+  C({ id: "tump", name: "Donal Tump", formerly: "President Duck", role: "Politician", status: "confirmed",
     look: { skin: 2, hair: "pompadour", hairColor: "blond", outfit: "suit", color: "navy", inner: "white", tie: "red", mouth: "frown", build: "broad", age: "old", bg: "red" } }),
-  C({ id: "jole", name: "Eepy Jole", game: "President Coffee", role: "Politician", status: "confirmed",
+  C({ id: "jole", name: "Eepy Jole", formerly: "President Coffee", role: "Politician", status: "confirmed",
     look: { skin: 0, hair: "thin", hairColor: "white", eyes: "blue", glasses: "shades", outfit: "suit", color: "navy", inner: "white", tie: "blue", mouth: "grin", build: "slim", age: "old", bg: "blue" } }),
   // ---- proposed in the PDF (assistant drafts)
   C({ id: "veil", name: "Peter Veil", role: "Investor and connector (Veil Capital)", status: "proposed",
@@ -132,23 +134,22 @@ export const TWID_PORTRAIT: Record<string, string> = {
 export const ELITE_PORTRAIT: Record<string, string> = { ivan: "sutsikov", pond: "pond", rex: "rex" };
 
 // ---------------------------------------------------------------- names in story text
-/** Which naming set story captions use: the PDF's (Ram Shiftman, OpenMind, GreenCore) or the game's (Stan Alan,
- * OpenIntelligence, Envy Solutions). NOT DECIDED: see docs/GAME_AND_STORY.md, open questions. One line to switch. */
-export const STORY_NAMES: "pdf" | "game" = "pdf";
-/** Organisations named in story text, in both naming sets. */
-export const ORGS: Record<string, { pdf: string; game: string }> = {
-  openlab: { pdf: "OpenMind", game: "OpenIntelligence" },
-  supplier: { pdf: "GreenCore", game: "Envy Solutions" },
-  deeplab: { pdf: "DeepThought", game: "Moodol" },
-  social: { pdf: "FaceWorld", game: "Helix" },
+/** Organisations named in story text: the game's names. GreenCore (the GPU supplier) was confirmed by the user; for
+ * the others the earlier chat only had assistant proposals (OpenMind, DeepThought, FaceWorld), kept in `proposed`. */
+export const ORGS: Record<string, { name: string; proposed?: string }> = {
+  openlab: { name: "OpenIntelligence", proposed: "OpenMind" },
+  supplier: { name: "GreenCore" },
+  deeplab: { name: "Moodol", proposed: "DeepThought" },
+  social: { name: "Helix", proposed: "FaceWorld" },
 };
-/** A cast member's name in the chosen naming set. short: first name only (for name tags). */
+/** A cast member's name in story text: a user-confirmed name wins; otherwise the game's existing name for the role;
+ * otherwise the earlier chat's proposal. short: first name only (for name tags). */
 export function storyName(id: string, short = false): string {
   const c = CAST_BY_ID[id];
   if (!c) return id;
-  const full = STORY_NAMES === "game" && c.game ? c.game : c.name;
+  const full = c.status === "confirmed" ? c.name : c.game ?? c.name;
   if (!short) return full;
   const words = full.split(" ").filter((w) => !/^(Professor|Director|President|Dr\.)$/.test(w));
   return words[0] ?? full;
 }
-export function orgName(id: string): string { const o = ORGS[id]; return o ? o[STORY_NAMES] : id; }
+export function orgName(id: string): string { return ORGS[id]?.name ?? id; }

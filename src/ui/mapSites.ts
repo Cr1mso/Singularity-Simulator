@@ -28,15 +28,15 @@ interface Handlers {
 const PLACES: { id: PlaceId; label: string; sub: string; color: string; plots: PlotState[]; landmark?: string }[] = [
   {
     id: "envy",
-    label: "Envy Solutions",
+    label: "GreenCore",
     sub: "Chip maker",
     color: "#5aa86a",
     landmark: "envy",
     plots: [
-      { kind: "building", type: "chip_foundry", label: "Envy Solutions", progress: 1, color: "#a8deb0" },
-      { kind: "building", type: "office", label: "Envy offices", progress: 1, color: "#cfe8d2" },
-      { kind: "building", type: "datacenter", label: "Envy test lab", progress: 1 },
-      { kind: "building", type: "storage", label: "Envy warehouse", progress: 1, color: "#d9e9c8" },
+      { kind: "building", type: "chip_foundry", label: "GreenCore", progress: 1, color: "#a8deb0" },
+      { kind: "building", type: "office", label: "GreenCore offices", progress: 1, color: "#cfe8d2" },
+      { kind: "building", type: "datacenter", label: "GreenCore test lab", progress: 1 },
+      { kind: "building", type: "storage", label: "GreenCore warehouse", progress: 1, color: "#d9e9c8" },
     ],
   },
   {

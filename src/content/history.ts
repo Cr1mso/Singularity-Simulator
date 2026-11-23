@@ -1,6 +1,6 @@
 // What really happened in AI, with fictional names: the news on the day it happened, and how many people used AI.
 // Labs: OpenIntelligence, Moodol (the search giant), Humane, Helix Social, Vantage, Meridian, Zephyr, Farseek.
-// Envy makes the chips. After REAL_END the game extrapolates.
+// GreenCore makes the chips. After REAL_END the game extrapolates.
 
 /** Real history runs up to here. After it, rival models and AI use are extrapolated. */
 export const REAL_END = "2026-01-01";
@@ -55,7 +55,7 @@ export const HISTORY: HistoryItem[] = [
     paper: { headline: "AI cracks one of biology's grand challenges", deck: "Moodol's model predicts protein structures as well as lab experiments." },
   },
   { date: "2021-01-05", text: "OpenIntelligence shows an AI that draws pictures from a written description." },
-  { date: "2021-05-28", text: "A group of OpenIntelligence's top researchers, led by Dorian Amsel, have quit to found Humane. They say OpenIntelligence is moving too fast." },
+  { date: "2021-05-28", text: "A group of OpenIntelligence's top researchers, led by Mario Amudhini, have quit to found Humane. They say OpenIntelligence is moving too fast." },
   { date: "2021-06-29", text: "A code-hosting site launches an AI pair programmer, built on OpenIntelligence models, that writes code as you type." },
   { date: "2022-04-06", text: "OpenIntelligence's new image model makes photorealistic pictures from any description. Artists are alarmed." },
   { date: "2022-06-11", text: "A Moodol engineer says the company's chatbot has become sentient. Moodol puts him on leave." },
@@ -78,11 +78,11 @@ export const HISTORY: HistoryItem[] = [
   { date: "2023-11-01", text: "World leaders meet in England for the first global summit on AI safety." },
   {
     date: "2023-11-17",
-    text: "OpenIntelligence's board fires CEO Stan Alan without warning. Chief scientist Ivan Sevinchi, who built its models, voted with the board. Almost every employee threatens to quit.",
-    paper: { headline: "Chaos at OpenIntelligence", deck: "The board ousts Stan Alan. His own chief scientist, Ivan Sevinchi, cast a deciding vote." },
+    text: "OpenIntelligence's board fires CEO Ram Shiftman without warning. Chief scientist Ivan Sevinchi, who built its models, voted with the board. Almost every employee threatens to quit.",
+    paper: { headline: "Chaos at OpenIntelligence", deck: "The board ousts Ram Shiftman. His own chief scientist, Ivan Sevinchi, cast a deciding vote." },
   },
-  { date: "2023-11-20", text: "Ivan Sevinchi says he deeply regrets his part in Stan Alan's firing, and signs the staff letter asking for him back." },
-  { date: "2023-11-22", text: "Stan Alan is back as CEO of OpenIntelligence. Most of the board that fired him is gone, and Ivan Sevinchi is off it." },
+  { date: "2023-11-20", text: "Ivan Sevinchi says he deeply regrets his part in Ram Shiftman's firing, and signs the staff letter asking for him back." },
+  { date: "2023-11-22", text: "Ram Shiftman is back as CEO of OpenIntelligence. Most of the board that fired him is gone, and Ivan Sevinchi is off it." },
   { date: "2024-02-15", text: "OpenIntelligence shows a model that makes realistic minute-long videos from text. Hollywood takes notice." },
   { date: "2024-03-13", text: "The European Parliament passes the world's first comprehensive AI law." },
   { date: "2024-05-14", text: "Ivan Sevinchi leaves OpenIntelligence after almost a decade. He hasn't been seen in the office since November." },
@@ -94,8 +94,8 @@ export const HISTORY: HistoryItem[] = [
   { date: "2024-05-13", text: "OI-4o talks in real time with a natural voice, and can see through your phone's camera." },
   {
     date: "2024-06-18",
-    text: "Envy becomes the most valuable company in the world. Everyone needs its chips.",
-    paper: { headline: "Envy is now the world's most valuable company", deck: "The chipmaker behind the AI boom passes $3.3 trillion." },
+    text: "GreenCore becomes the most valuable company in the world. Everyone needs its chips.",
+    paper: { headline: "GreenCore is now the world's most valuable company", deck: "The chipmaker behind the AI boom passes $3.3 trillion." },
   },
   {
     date: "2024-09-12",
@@ -105,7 +105,7 @@ export const HISTORY: HistoryItem[] = [
   { date: "2024-10-09", text: "Moodol's protein team wins the Nobel Prize in Chemistry. A day earlier, two neural network pioneers won the Nobel in Physics." },
   {
     date: "2025-01-20",
-    text: "Farseek releases Tianma R1, which matches OpenIntelligence's best reasoning model for a fraction of the cost. Envy's stock falls 17% in a day.",
+    text: "Farseek releases Tianma R1, which matches OpenIntelligence's best reasoning model for a fraction of the cost. GreenCore's stock falls 17% in a day.",
     paper: { headline: "A Chinese lab shocks Silicon Valley", deck: "Farseek's Tianma R1 matches the best American models, trained for a fraction of the price." },
   },
   { date: "2025-01-21", text: "OpenIntelligence and partners announce a $500 billion plan to build AI data centers across America." },
