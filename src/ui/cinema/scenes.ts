@@ -2,7 +2,8 @@
 // Small "vision" cards show the middle 128x128 square, so every scene keeps its subject in the centre.
 // t is seconds since the scene started.
 import { Painter, rng, type Rng } from "./pixelkit";
-import { OPENING_SCENES, cinemaPlayer, drawLook, type OpeningSceneId } from "./openingScenes";
+import { OPENING_DRAWS, drawLook, type OpeningSceneId } from "./opening";
+import { cinemaPlayer } from "./castContext";
 import { HAIRS } from "../people/pixelPeople";
 
 export const SCENE_W = 256;
@@ -1045,7 +1046,7 @@ export const SCENES: Record<SceneId, Draw> = {
   ascend,
   doom,
   virus,
-  ...OPENING_SCENES,
+  ...OPENING_DRAWS,
 };
 
 /** Paint one frame of a scene; with crop, only its middle 128x128 square (for small vision cards). */
