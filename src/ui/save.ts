@@ -112,3 +112,29 @@ export function loadLastGame(): LastGame | null {
   if (solo) return { kind: "solo", game: solo };
   return world ? { kind: "arena", world } : null;
 }
+
+// ---------------------------------------------------------------- save files (export / import)
+// Everything the game keeps in local storage (the singleplayer and Vanilla saves, settings, profile, what cutscenes
+// you've seen), as one .json file. Used to move a save between the browser and the desktop app, or to back it up.
+const STORE_PREFIXES = ["sis.", "ss-"];
+export interface SaveBundle { kind: "singulator-save"; version: number; exportedAt: string; keys: Record<string, string> }
+
+export function exportSaveBundle(): SaveBundle {
+  const keys: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && STORE_PREFIXES.some((p) => k.startsWith(p))) keys[k] = localStorage.getItem(k) ?? "";
+  }
+  return { kind: "singulator-save", version: SAVE_VERSION, exportedAt: new Date().toISOString(), keys };
+}
+
+/** Write a bundle back. Returns what was imported, or throws with a reason the player can read. */
+export function importSaveBundle(text: string): { keys: number; hasGame: boolean } {
+  let b: SaveBundle;
+  try { b = JSON.parse(text); } catch { throw new Error("That file is not a save file (it isn't JSON)."); }
+  if (b?.kind !== "singulator-save" || !b.keys || typeof b.keys !== "object") throw new Error("That file is not a Singulator save file.");
+  const entries = Object.entries(b.keys).filter(([k, v]) => STORE_PREFIXES.some((p) => k.startsWith(p)) && typeof v === "string");
+  if (!entries.length) throw new Error("That save file is empty.");
+  for (const [k, v] of entries) localStorage.setItem(k, v);
+  return { keys: entries.length, hasGame: entries.some(([k]) => k === KEY || k === ARENA_KEY) };
+}

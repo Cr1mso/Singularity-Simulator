@@ -1699,3 +1699,6 @@ html[data-skin="arcade"] .campus { background: repeating-linear-gradient(45deg, 
 .pixel-portrait { image-rendering: pixelated; image-rendering: crisp-edges; }
 .twid-portrait { border-radius: 6px; padding: 0; background: none; object-fit: cover; }
 .ptext-avatar.twid-portrait { width: 28px; height: 28px; }
+
+.save-file-btns { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.save-file-btns label.secondary-btn { cursor: pointer; }

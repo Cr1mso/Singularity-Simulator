@@ -6,3 +6,4 @@ dist-artifact
 # The purchased American Blocks pack: never commit it (licence). npm run setup:assets copies it in.
 public/vendor/
 qa-shots/
+.desktop-stage/

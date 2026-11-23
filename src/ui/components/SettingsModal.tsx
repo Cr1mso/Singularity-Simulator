@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { TwidRate } from "../../content/twids";
 import { QUOTES } from "../../content/quotes";
 import { resetSettings, updateSettings, useSettings, type Autosave, type DateFormat, type Theme } from "../settings";
+import { exportSaveBundle, importSaveBundle } from "../save";
 
 const TABS = ["General", "Audio", "Visual", "Controls", "Mods", "Credits", "Debug"] as const;
 
@@ -23,6 +24,40 @@ const KEYS: [string, string][] = [
   ["Drag", "Pan the map"],
   ["Scroll / pinch", "Zoom the map"],
 ];
+
+/** Export the save to a .json file, or import one (then the game reloads so it reads it). */
+function SaveFileButtons() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const exportFile = () => {
+    const blob = new Blob([JSON.stringify(exportSaveBundle())], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `singulator-save-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setMsg("Exported.");
+  };
+  const importFile = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const r = importSaveBundle(await f.text());
+      setMsg(`Imported ${r.keys} item${r.keys === 1 ? "" : "s"}${r.hasGame ? ", including a saved game" : ""}. Reloading…`);
+      window.setTimeout(() => location.reload(), 900);
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  return (
+    <span className="save-file-btns">
+      <button id="save-export" className="secondary-btn" onClick={exportFile}>Export save</button>
+      <label className="secondary-btn" htmlFor="save-import">Import save…</label>
+      <input id="save-import" type="file" accept=".json,application/json" hidden onChange={(e) => importFile(e.target.files?.[0])} />
+      {msg && <span className="set-hint" role="status">{msg}</span>}
+    </span>
+  );
+}
 
 function Row({ label, hint, children, htmlFor }: { label: string; hint?: string; children: ReactNode; htmlFor?: string }) {
   return (
@@ -129,6 +164,9 @@ export function SettingsModal({ onClose, onShowLoading, onBrowseQuotes }: Props)
                     <option value="yearly">Every game year</option>
                     <option value="off">Off</option>
                   </select>
+                </Row>
+                <Row label="Save file" hint="Back up your save, or move it between the browser and the desktop game. Importing replaces the current save, settings and profile.">
+                  <SaveFileButtons />
                 </Row>
                 <p className="set-note">The game saves after every action you take, at the start of each game month or year, and when you quit. Events and tutorials aren't in the game yet; those choices are remembered for when they are.</p>
               </>
