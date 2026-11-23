@@ -3,6 +3,8 @@ import { TWID_AUTHOR_BY_ID } from "../../content/twids";
 import { TEXTERS } from "../../content/texts";
 import type { GameState, PhoneText, Twid } from "../../engine/game";
 import { longDate } from "../format";
+import { Portrait, accountLook } from "../people/Portrait";
+import { TWID_PORTRAIT } from "../../content/cast";
 
 const SHOW_MS = 9000;
 
@@ -28,9 +30,13 @@ export function TwidCard({ twid }: { twid: Twid }) {
   if (!a) return null;
   return (
     <article className="twid">
-      <span className="twid-avatar" style={{ background: a.color }} aria-hidden="true">
-        {initials(a.name)}
-      </span>
+      {TWID_PORTRAIT[twid.author] ? (
+        <Portrait look={accountLook(twid.author)} size={36} className="twid-avatar twid-portrait" />
+      ) : (
+        <span className="twid-avatar" style={{ background: a.color }} aria-hidden="true">
+          {initials(a.name)}
+        </span>
+      )}
       <div className="twid-body">
         <header className="twid-head">
           <strong className="twid-name">{a.name}</strong>
@@ -59,9 +65,13 @@ export function TextBubble({ text }: { text: PhoneText }) {
   return (
     <article className="ptext">
       <header className="ptext-head">
-        <span className="twid-avatar ptext-avatar" style={{ background: who?.color ?? "#555" }} aria-hidden="true">
-          {initials(who?.name ?? "?")}
-        </span>
+        {TWID_PORTRAIT[text.from] ? (
+          <Portrait look={accountLook(text.from)} size={28} className="twid-avatar ptext-avatar twid-portrait" />
+        ) : (
+          <span className="twid-avatar ptext-avatar" style={{ background: who?.color ?? "#555" }} aria-hidden="true">
+            {initials(who?.name ?? "?")}
+          </span>
+        )}
         <strong>{who?.name ?? text.from}</strong>
         <span className="twid-handle">{longDate(text.date)}</span>
       </header>

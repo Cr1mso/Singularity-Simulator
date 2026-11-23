@@ -2,6 +2,8 @@
 // Small "vision" cards show the middle 128x128 square, so every scene keeps its subject in the centre.
 // t is seconds since the scene started.
 import { Painter, rng, type Rng } from "./pixelkit";
+import { OPENING_SCENES, cinemaPlayer, drawLook, type OpeningSceneId } from "./openingScenes";
+import { HAIRS } from "../people/pixelPeople";
 
 export const SCENE_W = 256;
 export const SCENE_H = 128;
@@ -27,7 +29,8 @@ export type SceneId =
   | "upload"
   | "ascend"
   | "doom"
-  | "virus";
+  | "virus"
+  | OpeningSceneId;
 
 type Draw = (p: Painter, t: number) => void;
 
@@ -228,8 +231,9 @@ const garage: Draw = (p, t) => {
   p.rect("#1a1a22", 128, 70, 30, 30); // chair back
   p.rect("#2c4a6e", 131, 72, 26, 24);
   p.rect("#3d5a80", 133, 72, 22, 6);
-  p.circle("#2b1d14", 144, 64, 7);
-  p.rect("#2b1d14", 137, 64, 15, 6);
+  const hair = (HAIRS[cinemaPlayer().look.hairColor] ?? HAIRS.darkbrown)[1]; // your hair, from your profile
+  p.circle(hair, 144, 64, 7);
+  p.rect(hair, 137, 64, 15, 6);
   p.px("#f2c09a", 137, 66);
   p.px("#f2c09a", 151, 66);
   p.rect("#1a1a22", 141, 100, 6, 6);
@@ -638,24 +642,18 @@ const agent: Draw = (p, t) => {
   p.rect("#ffe6a0", 50, 108, 18, 1);
   p.rect("#ffe6a0", 46, 112, 26, 1);
   p.alpha(1);
-  // the agent: fedora, trench coat, a folder with your name on it
+  // the agent: a figure like the cast's, in a long coat, with a fedora and a folder with your name on it
   const ax = 74;
-  p.rect("#2a2420", ax - 9, 54, 18, 3); // brim
-  p.rect("#2a2420", ax - 5, 47, 10, 7);
-  p.rect("#4a1d18", ax - 5, 52, 10, 1);
-  p.rect("#d9a77e", ax - 4, 57, 8, 5);
-  p.rect("#5a4a38", ax - 10, 62, 20, 30); // coat
-  p.rect("#4a3c2c", ax - 1, 62, 2, 30);
-  p.rect("#5a4a38", ax - 10, 92, 8, 6);
-  p.rect("#5a4a38", ax + 2, 92, 8, 6);
-  p.rect("#15151a", ax - 8, 98, 6, 3);
-  p.rect("#15151a", ax + 2, 98, 6, 3);
-  p.rect("#c9b48a", ax + 8, 72, 9, 12); // folder
-  p.rect("#a08860", ax + 8, 72, 9, 2);
+  drawLook(p, { skin: 1, hair: "crop", hairColor: "darkbrown", outfit: "blazer", color: "brown", inner: "white", tie: "red", mouth: "frown", build: "broad", bg: "night" }, ax, 101);
+  p.rect("#2a2420", ax - 8, 59, 16, 2); // brim
+  p.rect("#2a2420", ax - 5, 53, 10, 6);
+  p.rect("#4a1d18", ax - 5, 57, 10, 1);
+  p.rect("#c9b48a", ax + 8, 76, 8, 10); // folder
+  p.rect("#a08860", ax + 8, 76, 8, 2);
   // cigarette ember
-  if (Math.floor(t * 2) % 3) p.px("#ff7a3a", ax + 5, 60);
+  if (Math.floor(t * 2) % 3) p.px("#ff7a3a", ax + 5, 66);
   for (let k = 0; k < 4; k++) {
-    const y = 58 - ((t * 6 + k * 5) % 18);
+    const y = 64 - ((t * 6 + k * 5) % 18);
     p.alpha(0.4);
     p.px("#9a9aa8", ax + 6 + Math.sin(y / 2 + k), y);
     p.alpha(1);
@@ -1047,6 +1045,7 @@ export const SCENES: Record<SceneId, Draw> = {
   ascend,
   doom,
   virus,
+  ...OPENING_SCENES,
 };
 
 /** Paint one frame of a scene; with crop, only its middle 128x128 square (for small vision cards). */

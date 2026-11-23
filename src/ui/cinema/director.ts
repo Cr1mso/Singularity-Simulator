@@ -13,6 +13,7 @@ import {
   CUTSCENES,
   ERAS,
   NEWS_RULES,
+  OPENING_CUTSCENE,
   endingCutscene,
   eraReached,
   inCollapse,
@@ -147,10 +148,11 @@ export function useCinema({ game, active, resumed, ready }: Options) {
         if (resumed) {
           // an older save, or one from before this version: everything already true counts, quietly
           for (const a of ACHIEVEMENTS) if (a.has?.(game)) s.unlocked[a.id] = game.date;
-          s.seen = ERAS.filter((e) => e.n <= era).map((e) => e.cutscene);
+          s.seen = [OPENING_CUTSCENE, ...ERAS.filter((e) => e.n <= era).map((e) => e.cutscene)];
           for (const a of ACHIEVEMENTS) if (s.unlocked[a.id] && a.cutscene) s.seen.push(a.cutscene);
         } else {
           for (const a of ACHIEVEMENTS) if (a.has?.(game)) s.unlocked[a.id] = game.date;
+          if (!game.arena) queueCut(OPENING_CUTSCENE); // the story so far, once, before the first era (not in Vanilla)
           queueCut(ERAS[era - 1].cutscene);
         }
       }

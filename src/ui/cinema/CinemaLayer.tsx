@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GameState } from "../../engine/game";
 import { PixelIcon, type IconName } from "../pixel/PixelIcon";
 import { paintScene, SCENE_H, SCENE_W, type SceneId } from "./scenes";
-import { ACHIEVEMENTS, CUTSCENES, ERAS, fillCaption, inCollapse, type Tone } from "./story";
+import { ACHIEVEMENTS, CUTSCENES, ERAS, OPENING_CUTSCENE, fillCaption, inCollapse, type Tone } from "./story";
 import type { CinemaSave, Playing, Toast, Vision } from "./director";
 import { longDate } from "../format";
 
@@ -220,6 +220,13 @@ export function Chronicle({ game, save, onReplay, onClose }: { game: GameState; 
           </button>
         </header>
         <div className="ops-window-body">
+          {!game.arena && (
+            <p className="chronicle-opening">
+              <button id="chronicle-opening" className="link-btn small" onClick={() => onReplay(OPENING_CUTSCENE)}>
+                ▶ Watch the opening: {CUTSCENES[OPENING_CUTSCENE].title}
+              </button>
+            </p>
+          )}
           <h4 className="sub-head">Eras</h4>
           <ol className="era-track">
             {ERAS.map((e) => {

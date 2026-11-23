@@ -6,6 +6,7 @@ import { fromIq, SUPERINTELLIGENCE } from "../../content/difficulty";
 import type { IconName } from "../pixel/PixelIcon";
 import type { SceneId } from "./scenes";
 import type { TrackId } from "../audio";
+import { orgName, storyName } from "../../content/cast";
 
 // ---------------------------------------------------------------- eras
 
@@ -100,6 +101,9 @@ export interface Cutscene {
 
 const C = (c: Cutscene) => c;
 
+/** The opening's cutscene id. */
+export const OPENING_CUTSCENE = "opening";
+
 export const CUTSCENES: Record<string, Cutscene> = Object.fromEntries(
   [
     C({ id: "era-1", kicker: "Era I", title: "The Garage", mood: "good", music: "garage", panels: [
@@ -125,6 +129,22 @@ export const CUTSCENES: Record<string, Cutscene> = Object.fromEntries(
     C({ id: "era-6", kicker: "Era VI", title: "Collapse", mood: "bad", music: "collapse", panels: [
       { scene: "breach", caption: "It got out. The firewalls held for eleven minutes." },
       { scene: "doom", caption: "The lights in the cities flicker. Somewhere, something is deciding what we are for." },
+    ] }),
+    // The illustrated opening ("Before the Race"), played once at the start of a new story game and kept in the
+    // Chronicle. DRAFT: scenes 1-8 are the eight-scene opening from the earlier chat (captions adapted from its
+    // drafts); scene 9 is an assistant's proposal, not confirmed. Who the player was before 2017 (which company
+    // they sold) is not decided, so the captions do not say. {@id} is a cast member's name and {@org:x} an
+    // organisation's, in the naming set chosen by STORY_NAMES (src/content/cast.ts).
+    C({ id: OPENING_CUTSCENE, kicker: "The story so far · draft", title: "Before the Race", mood: "epic", music: "garage", panels: [
+      { scene: "opRivals", caption: "1999. A generation of ambitious young founders wanted to change the world. {@melon}, {@veil} and {@levin} each started an internet payments company, and each meant to win." },
+      { scene: "opPayday", caption: "2002. The rivals became one company, and then it sold. They made their fortunes together, and they never quite forgot one another." },
+      { scene: "opEmpires", caption: "2003 to 2010. They went their separate ways and built empires: rockets and electric cars, social networks, search, and the graphics chips nobody yet knew would matter most." },
+      { scene: "opBreakthrough", caption: "2012. Then came a discovery that would change everything. {@hint}, {@sutsikov} and {@krizov} taught a network on two graphics cards to see. Machines were learning." },
+      { scene: "opGiants", caption: "2013 and 2014. The giants woke up. {@hassabis}'s small lab became the prize everyone wanted, and the richest companies hired every scientist they could find." },
+      { scene: "opAlliance", caption: "2015. Some joined forces, believing intelligence was too powerful to belong to any one company. {@ram}, {@melon}, {@sutsikov} and {@rockman} started {@org:openlab}, backed by {@veil} and {@hoffmann}." },
+      { scene: "opGo", caption: "2016. The world watched a machine beat a champion at Go, a game people had called too deep for computers. The machines were advancing faster than anyone expected." },
+      { scene: "opMachine", caption: "2016. {@hwang} carried the first {@org:supplier} AI supercomputer into {@org:openlab}'s office himself. The scientists had their theories. The billionaires had their ambitions. Now they had the machines." },
+      { scene: "opReunion", caption: "Late 2016 (proposed scene). The old friends and rivals meet again, and {founder} is at the table. They had built the digital world. Now they wanted to build something that could think." },
     ] }),
     C({ id: "agent", kicker: "Bad news", title: "The Agent", mood: "bad", music: "dread", panels: [
       { scene: "agent", caption: "A man in a grey coat has been standing across the street from {company} since Tuesday." },
@@ -267,5 +287,7 @@ export function fillCaption(text: string, g: GameState, rival?: string): string 
     .replace(/\{founder\}/g, g.founderName)
     .replace(/\{city\}/g, g.hq.city)
     .replace(/\{year\}/g, g.date.slice(0, 4))
-    .replace(/\{rival\}/g, rival ?? "A rival lab");
+    .replace(/\{rival\}/g, rival ?? "A rival lab")
+    .replace(/\{@org:([a-z]+)\}/g, (_, id: string) => orgName(id))
+    .replace(/\{@([a-z]+)\}/g, (_, id: string) => storyName(id));
 }

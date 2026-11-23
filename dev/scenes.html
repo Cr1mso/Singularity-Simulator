@@ -6,6 +6,7 @@ const q = new URLSearchParams(location.search);
 const t = Number(q.get("t") ?? 2);
 const only = q.get("only");
 for (const id of Object.keys(SCENES)) {
+  if (q.get("opening") !== null && !id.startsWith("op")) continue;
   if (only && !only.split(",").includes(id)) continue;
   const d = document.createElement("div");
   const c = document.createElement("canvas"); c.width = 256; c.height = 128;

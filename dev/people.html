@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- The cast gallery: every character's portrait (32x32, shown at 4x) and cutscene figure (shown at 4x), with
+     names and where each name comes from. Open with the dev server: http://localhost:5173/dev/people.html -->
+<html><head><meta charset="utf-8"><title>Cast</title><style>
+body{background:#1b1d26;margin:12px;font:12px system-ui,sans-serif;color:#d8d8e0}
+h1{font:600 16px system-ui;margin:0 0 4px}p{margin:0 0 12px;color:#9a9cab}
+.grid{display:flex;flex-wrap:wrap;gap:10px}
+.card{background:#262836;border:1px solid #3a3d50;border-radius:6px;padding:8px;width:236px;display:flex;gap:8px;align-items:flex-end}
+canvas{image-rendering:pixelated;display:block}
+.meta{font-size:11px;line-height:1.35}.meta b{display:block;font-size:13px;color:#fff}.st{display:inline-block;padding:0 4px;border-radius:3px;font-size:10px;margin-top:3px}
+.confirmed{background:#2f6b3f}.proposed{background:#6b5a2f}.new{background:#7a3a3a}.game{background:#34507a}
+</style></head>
+<body><h1>Cast</h1><p>Portraits 32×32 and figures for cutscenes, shown at 4×. Status: confirmed = named by the user; proposed = PDF assistant draft; new = proposed in the merge pass; game = only in the game. "game:" shows the name the game uses for the same role.</p>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { CAST } from "/src/content/cast.ts";
+import { paintPortrait, paintFigure, lookFromSeed } from "/src/ui/people/pixelPeople.ts";
+const grid = document.getElementById("grid");
+const extra = ["elite:wes", "elite:noor", "elite:daniel", "elite:godfrey", "elite:mara", "elite:hiro"].map((id) => ({ id, name: id, role: "talent drawn from its id", status: "game", look: lookFromSeed(id) }));
+for (const c of [...CAST, ...extra]) {
+  const card = document.createElement("div"); card.className = "card";
+  const p = document.createElement("canvas"); p.width = 128; p.height = 128;
+  paintPortrait(c.look).blit(p.getContext("2d"), 0, 0, 4);
+  const f = document.createElement("canvas"); f.width = 80; f.height = 168;
+  paintFigure(c.look, "stand").blit(f.getContext("2d"), 0, 0, 4);
+  const m = document.createElement("div"); m.className = "meta";
+  m.innerHTML = `<b>${c.name}</b>${c.game ? "game: " + c.game + "<br>" : ""}${c.role}<br><span class="st ${c.status}">${c.status}</span>`;
+  card.append(p, f, m); grid.append(card);
+}
+const poses = document.createElement("div"); poses.className = "card"; poses.style.width = "auto";
+for (const pose of ["stand", "wave", "point", "hold", "cheer", "sit"]) { const f = document.createElement("canvas"); f.width = 80; f.height = 168; paintFigure(CAST[0].look, pose).blit(f.getContext("2d"), 0, 0, 4); poses.append(f); }
+grid.append(poses);
+window.done = true;
+</script></body></html>

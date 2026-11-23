@@ -1,0 +1,11 @@
+{
+  "name": "singulator-renderer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs",
+    "check": "node check.mjs",
+    "compare": "node compare.mjs",
+    "export": "node export.mjs"
+  }
+}

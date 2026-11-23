@@ -21,7 +21,8 @@ const KeptMap = memo(GlobeMap, (prev, next) => !!prev.hidden && !!next.hidden);
 import { mapSites } from "../mapSites";
 import { SettingsModal } from "../components/SettingsModal";
 import { ProfileModal } from "../components/ProfileModal";
-import { Avatar } from "../components/Avatar";
+import { Avatar, pixelLookOf } from "../components/Avatar";
+import { setCinemaPlayer } from "../cinema/castContext";
 import { useProfile } from "../profile";
 import { MoneyPanel } from "../components/MoneyPanel";
 import { DebugMenu } from "../components/DebugMenu";
@@ -32,6 +33,7 @@ import { RivalView } from "./RivalView";
 import { ResearchView } from "./ResearchView";
 import { OperationsView } from "./OperationsView";
 import { PlaceView, type PlaceId } from "./PlaceView";
+import { BayView } from "../city/BayView";
 import { PublicModels } from "../components/PublicModels";
 import { ENVY, GSM } from "../../content/chips";
 import { GOVERNMENTS } from "../../content/governments";
@@ -43,7 +45,7 @@ import { ERAS, inCollapse } from "../cinema/story";
 // Milliseconds of real time per game day at speeds 1–5.
 const SPEED_MS = [1000, 500, 250, 100, 33];
 
-type View = { kind: "map" } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
+type View = { kind: "map" } | { kind: "bay" } | { kind: "research" } | { kind: "ops" } | { kind: "rival"; id: string } | { kind: "place"; id: PlaceId };
 
 interface Props {
   start: StartCondition;
@@ -69,6 +71,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const setGame = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && !watching ? updateLab(w, viewLab, fn) : w)) : setSolo(fn));
   const setMe = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && human ? updateLab(w, human.id, fn) : w)) : setSolo(fn));
   const [view, setView] = useState<View>({ kind: "map" });
+  const [bayCity, setBayCity] = useState<string | null>(null); // the Bay Area tab: the open city section, or null for the area map
   const [pick, setPick] = useState<CampusPick | null>(null); // the campus panel beside the map: what's open in it
   const [hqState, setHqState] = useState<string | undefined>(); // the US state your main campus stands in
   const [here, setHere] = useState<{ where: string; why: string | null } | null>(null); // the state whose campus is open in the panel
@@ -94,6 +97,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const popup = world && !human ? null : (me.popups[0] ?? null);
   const over = world ? (world.over ? { ...world.over, won: !!human && world.over.winner === human.id } : human?.state.gameOver && !keepWatching ? human.state.gameOver : null) : solo.gameOver;
   // eras, cutscenes, achievements and music: about your lab (when you're only watching, just the music, from the lab on screen)
+  setCinemaPlayer(pixelLookOf(profile.look), (world && !human ? game : me).founderName); // you, in cutscenes
   const cinema = useCinema({ game: world && !human ? game : me, active: !world || !!human, resumed, ready: !briefingOpen });
   const era = inCollapse(world && !human ? game : me) ? ERAS[5] : ERAS[Math.min(5, cinema.save.maxEra) - 1];
   const blocked = briefingOpen || menuOpen || settingsOpen || profileOpen || moneyOpen || modelsOpen || debugOpen || chronicleOpen || !!cinema.playing || !!popup || !!over;
@@ -248,6 +252,9 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
         <button id="tab-map" className={`viewtab ${view.kind === "map" || view.kind === "rival" ? "is-active" : ""}`} onClick={() => setView({ kind: "map" })}>
           <PixelIcon name="globe" size={22} /> World map{game.candidates.length ? ` (${game.candidates.length})` : ""}
         </button>
+        <button id="tab-bay" className={`viewtab ${view.kind === "bay" ? "is-active" : ""}`} onClick={() => setView({ kind: "bay" })} title="The Bay Area: San Francisco and Santa Clara city sections">
+          <PixelIcon name="campus" size={22} /> Bay Area
+        </button>
         <button id="tab-research" className={`viewtab ${view.kind === "research" ? "is-active" : ""}`} onClick={() => setView({ kind: "research" })}>
           <PixelIcon name="brain" size={22} /> Skills
         </button>
@@ -319,6 +326,9 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
           />
         )}
         {buyIn && <BuyCampusWindow game={game} update={act} where={buyIn.where} why={buyIn.why} onClose={() => setBuyIn(null)} onBought={(id) => (setBuyIn(null), openCampus(id), window.setTimeout(() => flyTo(campusSlot(id)), 60))} />}
+        {view.kind === "bay" && (
+          <BayView game={game} city={bayCity} onCity={setBayCity} onOpenCampus={() => (openCampus(0), window.setTimeout(() => flyTo(campusSlot(0)), 60))} onOpenRival={(id) => setView({ kind: "rival", id })} />
+        )}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
         {view.kind === "ops" && <OperationsView game={game} update={act} onOpenModels={() => setModelsOpen(true)} onOpenMoney={() => setMoneyOpen(true)} />}
         {view.kind === "place" && <PlaceView id={view.id} game={game} onBack={() => setView({ kind: "map" })} />}

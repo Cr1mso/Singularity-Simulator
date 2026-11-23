@@ -6,7 +6,8 @@
     "build": "tsc --noEmit && vite build",
     "build:artifact": "tsc --noEmit && vite build --mode artifact && node scripts/to-artifact.mjs",
     "preview": "vite preview",
-    "train:bots": "esbuild scripts/train-bots.ts --bundle --platform=node --format=esm --outfile=.train/train-bots.mjs --log-level=warning && node .train/train-bots.mjs"
+    "train:bots": "esbuild scripts/train-bots.ts --bundle --platform=node --format=esm --outfile=.train/train-bots.mjs --log-level=warning && node .train/train-bots.mjs",
+    "setup:assets": "node scripts/setup-assets.mjs"
   },
   "dependencies": {
     "@fontsource/jersey-10": "^5.3.0",

@@ -2,3 +2,7 @@ node_modules
 dist
 dist-artifact
 .train/
+
+# The purchased American Blocks pack: never commit it (licence). npm run setup:assets copies it in.
+public/vendor/
+qa-shots/
