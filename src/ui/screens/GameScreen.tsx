@@ -17,8 +17,13 @@ import { dismissPopup, logMoves, renameFounder, eliteName, aiUseShare, raceLeade
 import { GlobeMap } from "../components/GlobeMap";
 
 /** The world map, kept mounted on other tabs: hidden, it skips re-rendering on each game tick. */
-const KeptMap = memo(GlobeMap, (prev, next) => !!prev.hidden && !!next.hidden);
+// Hidden: it skips every re-render. Shown: only when something it draws changed (sites and slots keep their identity
+// while their data is the same, and its callbacks are stable; see stableSites.ts).
+const KeptMap = memo(GlobeMap, (prev, next) =>
+  (!!prev.hidden && !!next.hidden) ||
+  (prev.hidden === next.hidden && prev.seed === next.seed && prev.slots === next.slots && prev.sites === next.sites && prev.focus === next.focus && prev.fly === next.fly && prev.panelOpen === next.panelOpen));
 import { mapSites } from "../mapSites";
+import { useLatest, useStableList, useStableValue } from "../stableSites";
 import { SettingsModal } from "../components/SettingsModal";
 import { ProfileModal } from "../components/ProfileModal";
 import { Avatar, pixelLookOf } from "../components/Avatar";
@@ -34,6 +39,8 @@ import { ResearchView } from "./ResearchView";
 import { OperationsView } from "./OperationsView";
 import { PlaceView, type PlaceId } from "./PlaceView";
 import { BayView } from "../city/BayView";
+/** The Bay Area tab, kept mounted once opened: hidden, it skips every re-render. */
+const KeptBay = memo(BayView, (prev, next) => !!prev.hidden && !!next.hidden);
 import { PublicModels } from "../components/PublicModels";
 import { ENVY, GSM } from "../../content/chips";
 import { GOVERNMENTS } from "../../content/governments";
@@ -71,7 +78,8 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
   const setGame = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && !watching ? updateLab(w, viewLab, fn) : w)) : setSolo(fn));
   const setMe = (fn: (g: GameState) => GameState) => (world ? setWorld((w) => (w && human ? updateLab(w, human.id, fn) : w)) : setSolo(fn));
   const [view, setView] = useState<View>({ kind: "map" });
-  const [bayCity, setBayCity] = useState<string | null>(null); // the Bay Area tab: the open city section, or null for the area map
+  const [bayCity, setBayCity] = useState<string | null>(null);
+  const bayOpened = useRef(false); // once opened, the Bay Area tab stays mounted (hidden) so coming back is instant // the Bay Area tab: the open city section, or null for the area map
   const [pick, setPick] = useState<CampusPick | null>(null); // the campus panel beside the map: what's open in it
   const [hqState, setHqState] = useState<string | undefined>(); // the US state your main campus stands in
   const [here, setHere] = useState<{ where: string; why: string | null } | null>(null); // the state whose campus is open in the panel
@@ -243,6 +251,16 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
     openLab: (id) => setViewLab(id),
     openPlace: (id) => setView({ kind: "place", id }),
   });
+  // the map only redraws when what it shows changes (not every game day)
+  const mapSlots = useStableValue(land.slots);
+  const mapSiteList = useStableList(land.sites, (s) => s.slot);
+  const onMapPlaced = useLatest((spots: Map<string, { state?: string }>) => setHqState(spots.get(land.focus)?.state));
+  const onMapState = useLatest((name: string, mine: { campus?: number } | null, room: { count: number; capacity: number }) => {
+    const why = room.count >= room.capacity ? `${name} is full: it has room for ${room.capacity === 1 ? "one campus" : `${room.capacity} campuses`}.` : null;
+    if (mine?.campus !== undefined) (openCampus(mine.campus), setHere({ where: name, why }));
+    else if (!watching) setBuyIn({ where: name, why });
+  });
+  if (view.kind === "bay") bayOpened.current = true;
   const rival = view.kind === "rival" ? RIVAL_BY_ID[view.id] : null;
 
   return (
@@ -301,17 +319,13 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
           <KeptMap
             hidden={view.kind !== "map"}
             seed={land.seed}
-            slots={land.slots}
-            sites={land.sites}
+            slots={mapSlots}
+            sites={mapSiteList}
             focus={land.focus}
             fly={fly}
             panelOpen={!!pick}
-            onPlaced={(spots) => setHqState(spots.get(land.focus)?.state)}
-            onState={(name, mine, room) => {
-              const why = room.count >= room.capacity ? `${name} is full: it has room for ${room.capacity === 1 ? "one campus" : `${room.capacity} campuses`}.` : null;
-              if (mine?.campus !== undefined) (openCampus(mine.campus), setHere({ where: name, why }));
-              else if (!watching) setBuyIn({ where: name, why });
-            }}
+            onPlaced={onMapPlaced}
+            onState={onMapState}
           />
         )}
         {view.kind === "map" && pick && (
@@ -326,8 +340,8 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
           />
         )}
         {buyIn && <BuyCampusWindow game={game} update={act} where={buyIn.where} why={buyIn.why} onClose={() => setBuyIn(null)} onBought={(id) => (setBuyIn(null), openCampus(id), window.setTimeout(() => flyTo(campusSlot(id)), 60))} />}
-        {view.kind === "bay" && (
-          <BayView game={game} city={bayCity} onCity={setBayCity} onOpenCampus={() => (openCampus(0), window.setTimeout(() => flyTo(campusSlot(0)), 60))} onOpenRival={(id) => setView({ kind: "rival", id })} />
+        {(bayOpened.current || view.kind === "bay") && (
+          <KeptBay hidden={view.kind !== "bay"} game={game} city={bayCity} onCity={setBayCity} onOpenCampus={() => (openCampus(0), window.setTimeout(() => flyTo(campusSlot(0)), 60))} onOpenRival={(id) => setView({ kind: "rival", id })} />
         )}
         {view.kind === "research" && <ResearchView game={game} update={act} />}
         {view.kind === "ops" && <OperationsView game={game} update={act} onOpenModels={() => setModelsOpen(true)} onOpenMoney={() => setMoneyOpen(true)} />}
@@ -478,7 +492,7 @@ export function GameScreen({ start, initialGame, initialWorld, resumed, onQuit, 
           ) : (
             <section className={`modal popup popup-${popup.kind}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
               <span className="popup-icon"><PixelIcon name={popup.kind === "chip" ? "gpu" : newsLook(`${popup.title} ${popup.text}`).icon} size={44} /></span>
-              <p className="eyebrow">{popup.kind === "chip" ? "Envy" : "World news"} · {longDate(game.date)}</p>
+              <p className="eyebrow">{popup.kind === "chip" ? "GreenCore" : "World news"} · {longDate(game.date)}</p>
               <h2 id="popup-title">{popup.title}</h2>
               <p>{popup.text}</p>
               <button id="popup-ok" className="primary-btn" autoFocus onClick={() => setMe(dismissPopup)}>

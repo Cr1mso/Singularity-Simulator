@@ -1702,3 +1702,7 @@ html[data-skin="arcade"] .campus { background: repeating-linear-gradient(45deg, 
 
 .save-file-btns { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .save-file-btns label.secondary-btn { cursor: pointer; }
+.bay-view[hidden], .city-scene[hidden] { display: none; }
+#bay-map { will-change: transform; transform-origin: 0 0; }
+/* while the World Map is dragged or zoomed: no hit-testing or hover repaints on the map itself (GlobeMap.tsx) */
+.paper-map.is-moving .pm-base *, .paper-map.is-moving .pm-top * { pointer-events: none !important; }

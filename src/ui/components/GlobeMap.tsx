@@ -66,7 +66,8 @@ const NEIGHBOURS: { name: string; at: [number, number] }[] = [
 const USA = "840";
 const PANEL_W = 420; // the campus panel's width (styles.css, .map-side)
 const MILES = 3958.8;
-const SETTLE_MS = 300; // during a long drag, redraw the land and campuses at least this often
+const SETTLE_MS = 250; // during a drag or zoom, at most one redraw this often, and only when the picture needs it
+const STILL_MS = 180; // walkers and trucks start moving again this long after a drag or zoom ends
 
 /** Where the map was when you last left it. */
 let lastView: { focus: string; t: ZoomTransform; w: number; h: number } | null = null;
@@ -90,6 +91,9 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
   const [usa, setUsa] = useState<Countries | null>(null);
   const [view, setView] = useState<ZoomTransform>(() => (lastView?.focus === focus ? lastView.t : zoomIdentity));
   const [hovered, setHovered] = useState<string | null>(null);
+  // While you drag or zoom, people and trucks on the campuses stand still: the layers then only slide as pictures
+  // instead of being repainted every frame (measured: campus drags went from 10 to ~60 FPS; docs/PERFORMANCE.md).
+  const [interacting, setInteracting] = useState(false);
   const { countryNamesOnHover: showNames, labLabels, labGuides, mapColors } = useSettings().visual;
 
   useEffect(() => {
@@ -179,7 +183,21 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     if (baseRef.current) baseRef.current.style.transform = css;
     if (topRef.current) topRef.current.style.transform = css;
   };
-  useLayoutEffect(slideBase, [view]);
+  // Names, waves and pills keep their size on screen at any zoom through --ik (1 / zoom). It is set on just those
+  // elements: setting it on the wrapper made the browser restyle every campus element on every zoom step.
+  const scaledRef = useRef<HTMLElement[]>([]);
+  const ikRef = useRef(0);
+  const setIk = (k: number, force = false) => {
+    if (!force && k === ikRef.current) return; // a drag doesn't change the zoom: touch nothing
+    ikRef.current = k;
+    const v = String(1 / k);
+    for (const el of scaledRef.current) el.style.setProperty("--ik", v);
+  };
+  useLayoutEffect(() => {
+    slideBase();
+    scaledRef.current = wrapRef.current ? [...wrapRef.current.querySelectorAll<HTMLElement>(".pm-name, .pm-wave, .pm-city, .pm-pill")] : [];
+    setIk(liveRef.current.k, true);
+  });
 
   // the + and − buttons: zoom about the middle of the part of the map you can see
   const zoomBy = (f: number) => {
@@ -199,11 +217,11 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     let settled = 0;
     const apply = (t: ZoomTransform) => {
       liveRef.current = t;
-      wrapRef.current?.style.setProperty("--ik", String(1 / t.k));
+      setIk(t.k);
       slideBase();
       if (ready) lastView = { focus, t, w: size.w, h: size.h };
     };
-    let timer = 0;
+    let timer = 0, still = 0, moving = false;
     const z = zoom<HTMLDivElement, unknown>()
       .scaleExtent([1, MAX_K])
       .translateExtent([
@@ -216,14 +234,26 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
         if ((me.ctrlKey && e.type !== "wheel") || me.button) return false;
         return !(e.target as Element | null)?.closest?.("button, .pm-away, .pm-zoom-btns"); // the guides and zoom buttons are buttons, not map
       })
+      // While the map moves, nothing on it is hit-tested or hovered: hover effects (a filter, a fill) on whatever slid
+      // under the cursor repainted a whole layer on every frame. The class goes straight on the element (no React render).
+      // (only once it really moves: a plain click must still reach the building under the cursor)
+      .on("end", () => { if (!moving) return; window.clearTimeout(still); still = window.setTimeout(() => { moving = false; wrapRef.current?.classList.remove("is-moving"); setInteracting(false); }, STILL_MS); })
       .on("zoom", (e) => {
+        window.clearTimeout(still);
+        if (!moving) { moving = true; wrapRef.current?.classList.add("is-moving"); setInteracting(true); }
         apply(e.transform);
         window.clearTimeout(timer);
+        // Redrawing the map at the new view re-rasterises its whole (very large) layers: measured as the main cost of
+        // a drag. So while it moves, redraw only when the picture has slid near the edge of its margin or been
+        // stretched too far by zooming; otherwise once, just after it stops.
+        const t = e.transform as ZoomTransform, v = viewRef.current, r = t.k / v.k;
+        const slidX = Math.abs(t.x - r * v.x), slidY = Math.abs(t.y - r * v.y);
+        const needed = slidX > margin * 0.7 || slidY > margin * 0.7 || r > 2 || r < 0.5;
         const now = performance.now();
-        if (now - settled > SETTLE_MS) {
+        if (needed && now - settled > SETTLE_MS) {
           settled = now;
-          setView(e.transform);
-        } else timer = window.setTimeout(() => ((settled = performance.now()), setView(e.transform)), 80);
+          setView(t);
+        } else timer = window.setTimeout(() => ((settled = performance.now()), setView(t)), 90);
       });
     zoomRef.current = z;
     svg.call(z);
@@ -239,6 +269,8 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
     }
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(still);
+      wrapRef.current?.classList.remove("is-moving");
       svg.on(".zoom", null);
     };
     // recentre only when the map's size changes or the labs first get their places
@@ -386,6 +418,7 @@ export function GlobeMap({ seed, slots, sites, focus, fly, panelOpen, onState, o
                         stub={STUB}
                         accent={s.color}
                         animate={campusPx > 150 && inView && !hidden}
+                        still={interacting}
                         gpuCount={s.gpuCount}
                         dropPlot={s.dropPlot ?? null}
                         selected={picking ? s.selected ?? null : null}

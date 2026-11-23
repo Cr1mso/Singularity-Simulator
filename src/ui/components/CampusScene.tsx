@@ -38,6 +38,7 @@ interface Props {
   selected?: number | null;
   onSelect?: (plot: number) => void;
   animate?: boolean; // people walk (always on in the Campus view; on the map only up close)
+  still?: boolean; // people and trucks stay where they are (the map is being dragged or zoomed): nothing repaints
   labels?: boolean;
   gpuCount?: number; // a rise sends a truck
   dropPlot?: number | null; // where trucks unload; null = no trucks here
@@ -82,7 +83,7 @@ function along(path: [number, number][], s: number): { x: number; y: number; dx:
 }
 
 export const CampusScene = memo(function CampusScene(props: Props) {
-  const { cols, rows, plots, seed, selected = null, onSelect, animate = true, labels = false, gpuCount = 0, dropPlot = null, approach, stub = STUB, accent = "#3f7cc4", people, landmark, sign, terrain = "farmland", rects } = props;
+  const { cols, rows, plots, seed, selected = null, onSelect, animate = true, still = false, labels = false, gpuCount = 0, dropPlot = null, approach, stub = STUB, accent = "#3f7cc4", people, landmark, sign, terrain = "farmland", rects } = props;
   const geo = sceneGeometry(cols, rows);
   const { GW, GH } = geo;
   const ay = geo.ay;
@@ -297,7 +298,7 @@ export const CampusScene = memo(function CampusScene(props: Props) {
 
   /* ---------- the clock ---------- */
   const [now, setNow] = useState(() => performance.now() / 1000);
-  const moving = animate || trucks.current.length > 0;
+  const moving = !still && (animate || trucks.current.length > 0);
   useEffect(() => {
     if (!moving) return;
     let raf = 0;

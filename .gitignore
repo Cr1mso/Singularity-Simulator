@@ -7,3 +7,5 @@ dist-artifact
 public/vendor/
 qa-shots/
 .desktop-stage/
+.test-build/
+dist-profile/
