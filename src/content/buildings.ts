@@ -245,13 +245,18 @@ export function tierDays(type: BuildingType): number {
   return type === "hq" ? 60 : Math.round(BUILDINGS[type].buildDays * 0.75);
 }
 
-/** More campuses, once your first one is full. You own every plot as soon as you buy one. */
-export type CampusSize = "small" | "medium" | "large";
+/**
+ * More campuses, in other states. A campus now is a 4×4 grid (`lot`) where you buy one plot at a time for `PLOT_PRICE`
+ * (`CampusSite.owned`); the older sizes, owned whole, are kept for old saves.
+ */
+export type CampusSize = "small" | "medium" | "large" | "lot";
 export const CAMPUS_SIZES: Record<CampusSize, { name: string; cols: number; rows: number; cost: number }> = {
   small: { name: "Small plot", cols: 2, rows: 2, cost: 3_000_000 },
   medium: { name: "Medium plot", cols: 3, rows: 2, cost: 8_000_000 },
-  large: { name: "Standard lot", cols: 4, rows: 3, cost: 20_000_000 }, // the only size you can buy now
+  large: { name: "Standard lot", cols: 4, rows: 3, cost: 20_000_000 },
+  lot: { name: "Campus", cols: 4, rows: 4, cost: 3_000_000 }, // the only kind you can buy now: its first plot, then each more
 };
+export const PLOT_PRICE = 3_000_000;
 export const CAMPUS_CITIES = ["Austin, Texas", "Denver, Colorado", "Raleigh, North Carolina", "Pittsburgh, Pennsylvania", "Salt Lake City, Utah", "Toronto, Canada", "London, UK", "Zurich, Switzerland", "Tokyo, Japan", "Bangalore, India"];
 
 /** Buildings no longer speed work up; they add desks. Kept at 0 for old references. */
@@ -261,11 +266,9 @@ export const BUILDING_BONUS = 0;
 export const HIRE_COST = 10_000;
 export const SALARY = 12_000; // per month
 
-/** Plots on your main campus: the big headquarters block (plot 0) and, beside it, a standard 4×3 lot of 12 plots
- * (1 to 12) bought all at once for `MAIN_PLOT_PRICE`. Room beyond that means a new campus in another state, at
- * `CAMPUS_SIZES.large`. */
-export const MAX_PLOTS = 13;
-export const MAIN_PLOT_PRICE = 6_000_000;
+/** Plots on your main campus: only the big headquarters block (plot 0). Room beyond it means plots in other states
+ * (`CAMPUS_SIZES.lot`, `PLOT_PRICE` each). */
+export const MAX_PLOTS = 1;
 
 /** GPUs one server rack holds, and what an empty rack costs. */
 export const RACK_SLOTS = 32;

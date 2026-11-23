@@ -17,7 +17,7 @@ export type PlotState =
 export const CELLS = 4; // each plot is 3 cells plus a 1-cell road
 
 /** Where a plot lies on the grid, in plots: column, row, and how many it spans each way (the headquarters spans 3×3). */
-export type PlotRect = { c: number; r: number; w: number; h: number };
+export type PlotRect = { c: number; r: number; w: number; h: number; apart?: boolean }; // apart: a plot standing on its own, off the campus roads (the main campus's expansion)
 const rectOf = (rects: PlotRect[] | undefined, cols: number, i: number): PlotRect => rects?.[i] ?? { c: i % cols, r: Math.floor(i / cols), w: 1, h: 1 };
 export const RING = 3; // the band of houses around a campus
 export const STUB = 12; // how far the road out runs past the houses in the Campus view
@@ -85,13 +85,9 @@ export const CampusScene = memo(function CampusScene(props: Props) {
   const { cols, rows, plots, seed, selected = null, onSelect, animate = true, labels = false, gpuCount = 0, dropPlot = null, approach, stub = STUB, accent = "#3f7cc4", people, landmark, sign, terrain = "farmland", rects } = props;
   const geo = sceneGeometry(cols, rows);
   const { GW, GH } = geo;
-  const spans = (q: PlotRect, y: number) => q.r * CELLS <= y && (q.r + q.h) * CELLS >= y;
-  // when the headquarters stands apart from the middle street (the main campus, with its lot to the north), the road out
-  // comes in at the headquarters' middle, and a spur road runs from the lot round to it
-  const hqRect = rects && !landmark ? rects[0] : undefined;
-  const ay = hqRect && !spans(hqRect, geo.ay) ? Math.floor((hqRect.r + hqRect.h / 2) * CELLS) : geo.ay;
-  const apart = hqRect && ay !== geo.ay ? rects!.filter((q) => !spans(q, ay)) : [];
-  const spur = apart.length ? { x: Math.max(...apart.map((q) => (q.c + q.w) * CELLS)), y: Math.max(...apart.map((q) => (q.r + q.h) * CELLS)) } : null;
+  const ay = geo.ay;
+  // plots standing apart (the main campus: HQ and its expansion plot): bare ground round them, trees only along their edges
+  const islands = !!rects && !landmark && rects.some((q) => q.apart);
   const clickable = !!onSelect;
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
@@ -131,14 +127,8 @@ export const CampusScene = memo(function CampusScene(props: Props) {
       // the street the road out comes in on, from the nearest plot to the edge
       const reach = rects.reduce((m, q) => (q.r * CELLS <= ay && (q.r + q.h) * CELLS >= ay ? Math.max(m, (q.c + q.w) * CELLS) : m), 0);
       if (reach < GW - 1) roads.push(<polygon key="rin" points={quad(reach, ay, GW, ay + 1)} />);
-      if (spur) {
-        const top = Math.min(spur.y, ay), bottom = Math.max(spur.y, ay);
-        roads.push(<polygon key="spur-x" points={quad(spur.x, spur.y, GW, spur.y + 1)} />, <polygon key="spur-y" points={quad(GW - 1, top, GW, bottom + 1)} />);
-        const a = p(spur.x + 0.5, spur.y + 0.5), b = p(GW - 0.5, spur.y + 0.5), c = p(GW - 0.5, ay + 0.5);
-        dashes.push(<line key="dspx" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />, <line key="dspy" x1={b[0]} y1={b[1]} x2={c[0]} y2={c[1]} />);
-      }
       // trees on the ground no plot covers
-      for (let c = 0; c < cols; c++)
+      if (!islands) for (let c = 0; c < cols; c++)
         for (let rr = 0; rr < rows; rr++) {
           if (rects.some((q) => c >= q.c && c < q.c + q.w && rr >= q.r && rr < q.r + q.h)) continue;
           plant(c * CELLS + 1.6, rr * CELLS + 1.4, `g${c}-${rr}a`, 0.9);
@@ -166,17 +156,34 @@ export const CampusScene = memo(function CampusScene(props: Props) {
       const a = p(GW, ay + 0.5), b = p(roadEnd, ay + 0.5);
       dashes.push(<line key="dout" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />);
     }
-    ground.push(<polygon key="land" points={quad(-0.4, -0.4, GW + 0.4, GH + 0.4)} fill={TERRAIN[terrain].pad} opacity="0.7" />);
+    if (islands)
+      rects!.forEach((q, i) => ground.push(<polygon key={`land${i}`} points={quad(q.c * CELLS - 0.4, q.r * CELLS - 0.4, (q.c + q.w) * CELLS + 1.4, (q.r + q.h) * CELLS + 1.4)} fill={TERRAIN[terrain].pad} opacity="0.7" />));
+    else ground.push(<polygon key="land" points={quad(-0.4, -0.4, GW + 0.4, GH + 0.4)} fill={TERRAIN[terrain].pad} opacity="0.7" />);
     ground.push(<g key="roads" fill={LAND.road} stroke={LAND.roadEdge} strokeWidth="0.6">{roads}</g>);
     ground.push(<g key="dashes" stroke={LAND.dash} strokeWidth="1.6" strokeDasharray="7 7">{dashes}</g>);
 
     const thick = kind === "few" ? 0.25 : kind === "pine" ? 0.75 : 0.45;
     const side = -RING / 2 - 0.3;
-    for (let x = 1.2, n = 0; x < GW - 0.6; x += 2.4, n++) {
+    if (islands) {
+      // a row of trees round each plot, kept off the other plots and the road out
+      const clearOf = (x: number, y: number) =>
+        !rects!.some((q) => x > q.c * CELLS - 1 && x < (q.c + q.w) * CELLS + 2 && y > q.r * CELLS - 1 && y < (q.r + q.h) * CELLS + 2) && !(x > GW - 2 && Math.abs(y - (ay + 0.5)) < 1.7);
+      rects!.forEach((q, i) => {
+        const x0 = q.c * CELLS, y0 = q.r * CELLS, x1 = (q.c + q.w) * CELLS + 1, y1 = (q.r + q.h) * CELLS + 1;
+        for (let x = x0 + 1.2, n = 0; x < x1 - 0.6; x += 2.4, n++) {
+          if (clearOf(x, y0 + side)) plant(x, y0 + side, `i${i}n${n}`, thick);
+          if (clearOf(x, y1 - side)) plant(x, y1 - side, `i${i}s${n}`, thick);
+        }
+        for (let y = y0 + 1.2, n = 0; y < y1 - 0.6; y += 2.4, n++) {
+          if (clearOf(x0 + side, y)) plant(x0 + side, y, `i${i}w${n}`, thick);
+          if (clearOf(x1 - side, y)) plant(x1 - side, y, `i${i}e${n}`, thick);
+        }
+      });
+    } else for (let x = 1.2, n = 0; x < GW - 0.6; x += 2.4, n++) {
       plant(x, side, `n${n}`, thick);
       plant(x, GH - side, `s${n}`, thick);
     }
-    for (let y = 1.2, n = 0; y < GH - 0.6; y += 2.4, n++) {
+    if (!islands) for (let y = 1.2, n = 0; y < GH - 0.6; y += 2.4, n++) {
       plant(side, y, `w${n}`, thick);
       if (Math.abs(y - (ay + 0.5)) > 1.7) plant(GW - side, y, `e${n}`, thick);
     }
@@ -270,13 +277,13 @@ export const CampusScene = memo(function CampusScene(props: Props) {
   const [, wake] = useState(0);
   useEffect(() => {
     if (gpuCount > lastGpus.current && dropPlot !== null && dropPlot !== undefined) {
-      const q = rectOf(rects, cols, dropPlot);
+      // no road reaches a plot standing apart: its GPUs are unloaded at the headquarters
+      const q0 = rectOf(rects, cols, dropPlot);
+      const q = q0.apart && rects ? rects[0] : q0;
       const lane = ay + 0.5;
       const roadX = (q.c + q.w) * CELLS + 0.5;
       const start: [number, number][] = approach && approach.length ? approach : [[GW + RING + stub, lane]];
-      // a plot off the road in (the lot north of the headquarters) is reached by the spur road
-      const via: [number, number][] = spur && !spans(q, ay) ? [[GW - 0.5, lane], [GW - 0.5, spur.y + 0.5], [roadX, spur.y + 0.5]] : [[roadX, lane]];
-      const path: [number, number][] = [...start, [GW + RING + stub, lane], ...via, [roadX, q.r * CELLS + (q.h * CELLS) / 2 + 0.5]];
+      const path: [number, number][] = [...start, [GW + RING + stub, lane], [roadX, lane], [roadX, q.r * CELLS + (q.h * CELLS) / 2 + 0.5]];
       const clean = path.filter((q, k) => k === 0 || q[0] !== path[k - 1][0] || q[1] !== path[k - 1][1]);
       // one truck at a time is plenty; a second buy while one is on the road sends another behind it
       const t0 = performance.now() / 1000 + trucks.current.length * 2.5;

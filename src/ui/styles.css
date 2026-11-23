@@ -1334,6 +1334,21 @@ html[data-skin="contrast"] {
 .train-side .seg { flex-wrap: wrap; }
 .train-side .farm-list li { flex-wrap: wrap; }
 
+/* An operation opened from a building, in the campus side panel (OpWindow with side) */
+.op-side { display: flex; flex-direction: column; gap: 12px; }
+.op-side > .eyebrow { margin: 0; }
+.op-side-title { font-size: 20px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--brass); margin: 0 0 4px; }
+.op-side .pv-grid { grid-template-columns: 1fr; }
+.op-side .tbl { display: block; overflow-x: auto; font-size: 12px; }
+.op-side .farm-list li { flex-wrap: wrap; }
+.op-side .op-row { flex-direction: column; }
+
+/* Researchers on a skill, beside its name on the Skills page */
+.research-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.field-researchers { display: inline-flex; align-items: center; gap: 10px; }
+/* an operation's button at HQ, with what it's doing and how long is left under it */
+.hq-op { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; max-width: 220px; text-align: center; }
+.hq-ops-btns { align-items: flex-start; }
 /* =====================================================================================
    Pixel-art layer: icons, the Arcade theme, the Operations board, notifications, cutscenes
    ===================================================================================== */

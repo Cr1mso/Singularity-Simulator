@@ -1,4 +1,6 @@
 import { HoldButton } from "../components/HoldButton";
+import { createPortal } from "react-dom";
+import { OpWindow } from "../components/OpWindow";
 import { certifyCost, certifyModel, setPrice, whyNotCertify } from "../../engine/strategy";
 import { useState } from "react";
 import { TalentSlot } from "../components/TalentSlot";
@@ -96,8 +98,7 @@ import {
   whyNotTrain,
   type GameState,
   type TrainingPlan,
-  DATA_TIME_EXPONENT,
-} from "../../engine/game";
+  DATA_TIME_EXPONENT, gatherTbPerDay, setGatherers } from "../../engine/game";
 import { flops, longDate, money } from "../format";
 import { ModelInfo } from "../components/ModelInfo";
 
@@ -320,21 +321,17 @@ export function TrainWindow({ game, update, onClose, side = false }: Props & { o
 }
 
 /** The deploy window: release models to the public, and put one to work on your own research. */
-export function DeployWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+export function DeployWindow({ game, update, onClose , side = false }: Props & { onClose: () => void; side?: boolean }) {
   const [info, setInfo] = useState<InfoTarget>(null);
   const market = marketModels(game);
   const topRival = market.find((m) => !m.mine);
-  if (info) return <ModelInfo {...info} onClose={() => setInfo(null)} />;
+  // in the side panel the model's card still opens as a window over the page
+  const infoWin = info && <ModelInfo {...info} onClose={() => setInfo(null)} />;
+  if (infoWin && !side) return infoWin;
   return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="deploy-title">
-        <header className="modal-head">
-          <div>
-            <p className="eyebrow">AI models</p>
-            <h2 id="deploy-title">Deploy a model</h2>
-          </div>
-          <button id="deploy-close" className="link-btn" onClick={onClose}>Close</button>
-        </header>
+    <>
+    {infoWin && createPortal(infoWin, document.body)}
+    <OpWindow side={side} eyebrow="AI models" title="Deploy a model" titleId="deploy-title" closeId="deploy-close" wide onClose={onClose}>
         <section className="side-card">
           <h3>Release to the public</h3>
           <TalentSlot game={game} update={update} task="alignment" label="alignment (for alignment tests)" auto />
@@ -358,26 +355,37 @@ export function DeployWindow({ game, update, onClose }: Props & { onClose: () =>
             {topRival && ` The smartest rival model is ${topRival.name} from ${topRival.owner}, at intelligence ${iqText(topRival.score)}.`}
           </p>
         </section>
-      </section>
-    </div>
+      </OpWindow>
+    </>
   );
 }
 
-/** The Research operation (at Headquarters or a Research Lab): put researchers, and your own AI, on each skill. */
-export function ResearchWindow({ game, update, onClose }: Props & { onClose: () => void }) {
+/** − / + for how many researchers work on a skill or on getting data, with 0 and Max (in Research, Get data and Skills). */
+export function ResearcherSteps({ game, update, on, label }: Props & { on: AiField | "gather"; label: string }) {
+  const n = on === "gather" ? game.dataGatherers ?? 0 : game.researchSplit?.[on] ?? 0;
+  const idle = idleResearchers(game);
+  const set = (g: GameState, v: number) => (on === "gather" ? setGatherers(g, v) : setResearchers(g, on, v));
+  const cur = (g: GameState) => (on === "gather" ? g.dataGatherers ?? 0 : g.researchSplit?.[on] ?? 0);
+  return (
+    <span className="stepper">
+      <button className="step-btn step-word" aria-label={`No researchers on ${label}`} disabled={n <= 0} onClick={() => update((g) => set(g, 0))}>0</button>
+      <HoldButton id={`res-less-${on}`} aria-label={`Fewer researchers on ${label}`} disabled={n <= 0} onStep={() => update((g) => set(g, cur(g) - 1))}>−</HoldButton>
+      <span className="mono small">{n}</span>
+      <HoldButton id={`res-more-${on}`} aria-label={`More researchers on ${label}`} disabled={idle === 0} onStep={() => update((g) => set(g, cur(g) + 1))}>+</HoldButton>
+      <button className="step-btn step-word" aria-label={`Every free researcher on ${label}`} disabled={idle === 0} onClick={() => update((g) => set(g, Infinity))}>Max</button>
+    </span>
+  );
+}
+
+export const tbDay = (n: number) => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-US"));
+
+/** The Research operation (at Headquarters or a Research Lab): put researchers on each skill or on getting data, and your own AI on research. */
+export function ResearchWindow({ game, update, onClose , side = false }: Props & { onClose: () => void; side?: boolean }) {
   const total = researcherCount(game);
   const idle = idleResearchers(game);
   const FIELD_NAME: Record<AiField, string> = { ...FIELD_NAMES, ml: "Machine learning" };
   return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="research-title">
-        <header className="modal-head">
-          <div>
-            <p className="eyebrow">Operations</p>
-            <h2 id="research-title">Research</h2>
-          </div>
-          <button id="research-close" className="link-btn" onClick={onClose}>Close</button>
-        </header>
+    <OpWindow side={side} eyebrow="Operations" title="Research" titleId="research-title" closeId="research-close" wide onClose={onClose}>
         <section className="side-card" id="research-people">
           <h3>Researchers</h3>
           <p className="muted small">
@@ -396,22 +404,23 @@ export function ResearchWindow({ game, update, onClose }: Props & { onClose: () 
                       <br />
                       <span className="muted small">+{researchEffort(game, f).toFixed(1)} effort</span>
                     </span>
-                    <span className="stepper">
-                      <button className="step-btn step-word" aria-label={`No researchers on ${FIELD_NAME[f]}`} disabled={n <= 0} onClick={() => update((g) => setResearchers(g, f, 0))}>0</button>
-                      <HoldButton id={`res-less-${f}`} aria-label={`Fewer researchers on ${FIELD_NAME[f]}`} disabled={n <= 0} onStep={() => update((g) => setResearchers(g, f, (g.researchSplit?.[f] ?? 0) - 1))}>−</HoldButton>
-                      <span className="mono small">{n}</span>
-                      <HoldButton id={`res-more-${f}`} aria-label={`More researchers on ${FIELD_NAME[f]}`} disabled={idle === 0} onStep={() => update((g) => setResearchers(g, f, (g.researchSplit?.[f] ?? 0) + 1))}>+</HoldButton>
-                      <button className="step-btn step-word" aria-label={`Every free researcher on ${FIELD_NAME[f]}`} disabled={idle === 0} onClick={() => update((g) => setResearchers(g, f, Infinity))}>Max</button>
-                    </span>
+                    <ResearcherSteps game={game} update={update} on={f} label={FIELD_NAME[f]} />
                   </li>
                 );
               })}
+              <li key="gather">
+                <span>
+                  Data collection
+                  <br />
+                  <span className="muted small">+{tbDay(gatherTbPerDay(game))} TB of training data a day</span>
+                </span>
+                <ResearcherSteps game={game} update={update} on="gather" label="data collection" />
+              </li>
             </ul>
           )}
         </section>
         <ResearchUse game={game} update={update} />
-      </section>
-    </div>
+      </OpWindow>
   );
 }
 
@@ -692,7 +701,7 @@ function ModelRow({ m, game, update, onInfo }: { m: Model; game: GameState; upda
                 <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Open weights
               </label>
             )}
-            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus, open && canOpen))}>
+            <button className="hq-btn ghost" id={`release-${m.id}`} disabled={!!why} title={why ?? "Release it to the public"} onClick={() => update((g) => releaseModel(g, m.id, releaseGpus, open && canOpen, true))}>
               Release on {flops(releaseGpus)}
             </button>
           </span>

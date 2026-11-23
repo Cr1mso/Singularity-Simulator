@@ -41,7 +41,7 @@ export const LAWS: Record<LawId, LawDef> = {
   data_privacy: {
     id: "data_privacy",
     name: "Data privacy",
-    text: "Datasets cost 50% more and scraping brings in 30% less.",
+    text: "Getting data costs 50% more, and scraping and researchers on data bring in 30% less.",
     hurts: ["market", "covert"],
   },
   open_ban: {

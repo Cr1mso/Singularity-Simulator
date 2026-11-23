@@ -114,7 +114,6 @@ export const BRANCHES: Branch[] = [
   { id: "evals", field: "alignment", row: 2, name: "Evaluations", gate: { kind: "iq", iq: 7 }, why: "Testing for harm became a job when models got good enough to cause some. GPT-2 was the first model held back over misuse." },
   { id: "crawl", field: "data", row: 0, name: "Crawling" },
   { id: "quality", field: "data", row: 1, name: "Data quality" },
-  { id: "licensing", field: "data", row: 2, name: "Licensing" },
   { id: "defense", field: "security", row: 0, name: "Cyber defense" },
   { id: "counterintel", field: "security", row: 1, name: "Counterintelligence" },
   { id: "image", field: "marketing", row: 0, name: "Image" },
@@ -317,11 +316,6 @@ const BY_BRANCH: Record<string, Draft[]> = {
     { id: "filter2", parent: "filter1", family: "filter", year: 2021, name: "Quality filters II", dataMult: 1.5 },
     { id: "filter3", parent: "filter2", family: "filter", year: 2024, name: "Quality filters III", dataMult: 1.9 },
     { id: "datamix", parent: "filter1", year: 2023, name: "Data mixing", dataMult: 1.3 },
-  ],
-  licensing: [
-    { id: "license1", family: "license", year: 2018, name: "Licensing deals I", dataMult: 1.3 },
-    { id: "license2", parent: "license1", family: "license", year: 2021, name: "Licensing deals II", dataMult: 1.6 },
-    { id: "license3", parent: "license2", family: "license", year: 2024, name: "Licensing deals III", dataMult: 2.1 },
   ],
   defense: [
     { id: "defense1", family: "defense", year: 2017, name: "Network hardening I", defense: 0.15 },

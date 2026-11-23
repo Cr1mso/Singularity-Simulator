@@ -3,7 +3,7 @@
 import { ALGORITHMS } from "../content/algorithms";
 import { CHIP_GENS, chipGenAt } from "../content/chips";
 import { FARMS } from "../content/farms";
-import { BUILDINGS, MAX_PLOTS, RACK_SLOTS, type BuildingType } from "../content/buildings";
+import { BUILDINGS, CAMPUS_SIZES, MAX_PLOTS, RACK_SLOTS, type BuildingType } from "../content/buildings";
 import { ROLES } from "../content/roles";
 import { fromIq } from "../content/difficulty";
 import { buyGpus, chipPrice, elitePool, freeSlots, hireElite, hireMany, maxHire, tick, type GameState } from "./game";
@@ -121,12 +121,18 @@ export function jumpToAgi(state: GameState): GameState {
   g.points = points;
   // a real headquarters and a full campus, every building at tier III
   const buildings = g.buildings.map((b) => (b.plot === 0 && b.campus === 0 ? { ...b, type: "hq" as BuildingType, tier: 3, daysLeft: 0 } : { ...b, daysLeft: 0, tier: b.type === "power_plant" ? b.tier : 3 }));
-  // four plots stay empty for the frontier labs
+  // the main campus has room for little past HQ, so a free campus in Nevada comes too; plots stay empty there for the frontier labs
+  if (!g.campuses.length) g = { ...g, campuses: [{ id: 1, size: "large", city: "Reno, Nevada", state: "Nevada" }] };
+  const spots: [number, number][] = [
+    ...Array.from({ length: MAX_PLOTS }, (_, plot) => [0, plot] as [number, number]),
+    ...g.campuses.flatMap((c) => Array.from({ length: CAMPUS_SIZES[c.size].cols * CAMPUS_SIZES[c.size].rows }, (_, plot) => [c.id, plot] as [number, number])),
+  ];
   const want: BuildingType[] = ["ml_lab", "law_office", "recruiting_office", "marketing_pod", "power_plant"];
   let id = g.nextBuildingId;
-  for (let plot = 0, i = 0; plot < MAX_PLOTS && i < want.length; plot++) {
-    if (buildings.some((b) => b.campus === 0 && b.plot === plot) || g.farms.some((f) => f.campus === 0 && f.plot === plot)) continue;
-    buildings.push({ id: id++, type: want[i++], plot, campus: 0, daysLeft: 0, racks: 0, tier: want[i - 1] === "power_plant" ? 1 : 3, upgradeDays: 0 });
+  for (let k = 0, i = 0; k < spots.length && i < want.length; k++) {
+    const [campus, plot] = spots[k];
+    if (buildings.some((b) => (b.campus ?? 0) === campus && b.plot === plot) || g.farms.some((f) => f.campus === campus && f.plot === plot)) continue;
+    buildings.push({ id: id++, type: want[i++], plot, campus, daysLeft: 0, racks: 0, tier: want[i - 1] === "power_plant" ? 1 : 3, upgradeDays: 0 });
   }
   g = { ...g, buildings, nextBuildingId: id };
   // fill every desk and post

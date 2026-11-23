@@ -1,4 +1,5 @@
 import type React from "react";
+import { OpWindow } from "../components/OpWindow";
 import { TalentSlot } from "../components/TalentSlot";
 import { Action, Meter } from "../components/OpAction";
 import { AgiSection, agiOpen } from "./AgiSection";
@@ -107,7 +108,8 @@ import {
   whyNotRecruitEvent,
 } from "../../engine/game";
 import { longDate, money } from "../format";
-import { autoScrapeFactors, DATA_SOURCES, dataSourceCost, dataSourceTb, dataSourceVisible, dataTeamMult, getData, INVESTORS_ON, whyNotGetData } from "../../engine/game";
+import { autoScrapeFactors, gatherTbPerDay, idleResearchers, INVESTORS_ON, researcherCount } from "../../engine/game";
+import { ResearcherSteps, tbDay } from "./ModelsView";
 import { ELITE_BY_ID, TALENT_ON } from "../../content/elites";
 
 interface Props {
@@ -185,8 +187,8 @@ const TILES: Tile[] = [
     label: "Data",
     icon: "database",
     show: () => true,
-    status: (g) => `${tbText(g.data)} TB · +${tbText(autoScrapeFactors(g).tbPerDay)}/day`,
-    alert: (g) => (DATA_SOURCES.some((src) => dataSourceVisible(g, src.id) && !whyNotGetData(g, src.id)) ? "ready" : null),
+    status: (g) => `${tbText(g.data)} TB · +${tbText(autoScrapeFactors(g).tbPerDay + gatherTbPerDay(g))}/day`,
+    alert: (g) => (g.dataGatherers ? "busy" : null),
   },
   {
     id: "company",
@@ -400,35 +402,58 @@ function SpiesStation({ game, update }: Pick<Props, "game" | "update">) {
 }
 
 
-/** Training data. Nobody gathers it by themselves: every way to get it is a card here, with scraping beside them. */
+/** Training data: researchers on data collection (the Get data window) and data engineers' scrapers bring it in. */
 function DataSection({ game, update }: Pick<Props, "game" | "update">) {
-  const team = dataTeamMult(game);
-  const icon: Record<string, IconName> = { crawl: "spider", buy: "cart", synthetic: "flask", partner: "handshake" };
+  const [open, setOpen] = useState(false);
   return (
     <section className="side-card" id="data">
       <h3>Data</h3>
       <p className="muted small">
-        You have <strong>{tbText(game.data)} TB</strong> of training data. Bigger models need more of it to reach their best. Each source can be used again after a while.
-        {team > 1.001 ? ` Your data engineers add ${Math.round((team - 1) * 100)}% to every haul.` : " Data engineers on campus would add to every haul."}
-      </p>
-      <div className="data-sources">
-        {DATA_SOURCES.filter((src) => dataSourceVisible(game, src.id)).map((src) => {
-          const why = whyNotGetData(game, src.id);
-          return (
-            <button key={src.id} id={`data-${src.id}`} className="station-btn data-card" disabled={!!why} title={why ?? src.description} onClick={() => update((g) => getData(g, src.id))}>
-              <PixelIcon name={icon[src.id] ?? "database"} size={40} />
-              <strong>{src.name}</strong>
-              <span className="data-card-gain">+{tbText(dataSourceTb(game, src.id))} TB · {money(dataSourceCost(game, src.id))}</span>
-              <span className="muted small">{why ?? src.description}</span>
-            </button>
-          );
-        })}
-      </div>
-      <p className="muted small">
-        Your scrapers also bring in{" "}
+        You have <strong>{tbText(game.data)} TB</strong> of training data. Bigger models need more of it to reach their best. Your scrapers bring in{" "}
         <strong title="Scraping runs by itself: the year's base × data engineers (+10% each, up to ×3) × Data skills">{tbText(autoScrapeFactors(game).tbPerDay)} TB a day</strong> on their own; more data engineers bring in more.
+        {" "}Researchers on data collection (Get data) bring in <strong>{tbText(gatherTbPerDay(game))} TB a day</strong>.
       </p>
+      <div className="op-row">
+        <div className="op-action">
+          <button id="open-get-data" className="hq-btn" onClick={() => setOpen(true)}>Get data</button>
+          <span className="muted small">{game.dataGatherers ? `${game.dataGatherers} ${game.dataGatherers === 1 ? "researcher" : "researchers"} on data collection.` : "Nobody on data collection."}</span>
+        </div>
+      </div>
+      {open && <GetDataWindow game={game} update={update} onClose={() => setOpen(false)} />}
     </section>
+  );
+}
+
+/** Get data: put researchers on collecting training data; they bring it in every day at a rate. */
+export function GetDataWindow({ game, update, onClose, side = false }: Pick<Props, "game" | "update"> & { onClose: () => void; side?: boolean }) {
+  const total = researcherCount(game);
+  const idle = idleResearchers(game);
+  const scrape = autoScrapeFactors(game).tbPerDay;
+  return (
+    <OpWindow side={side} eyebrow="Operations · Data" title="Get data" titleId="get-data-title" closeId="get-data-close" onClose={onClose}>
+      <section className="side-card" id="data-collection">
+        <h3>Data collection</h3>
+        <p className="muted small">
+          You have <strong>{tbText(game.data)} TB</strong> of training data. Researchers on data collection bring in more every day; the web grows every year, and Data skills make
+          each of them bring in more.
+        </p>
+        {total === 0 ? (
+          <p className="muted small">No researchers yet. Hire them at your headquarters or a Research Lab.</p>
+        ) : (
+          <ul className="farm-list owned">
+            <li>
+              <span>
+                Researchers on data collection
+                <br />
+                <span className="muted small">+{tbDay(gatherTbPerDay(game))} TB a day{idle > 0 ? ` · ${idle} free` : ""}</span>
+              </span>
+              <ResearcherSteps game={game} update={update} on="gather" label="data collection" />
+            </li>
+          </ul>
+        )}
+        {scrape > 0.0005 && <p className="muted small">Your data engineers' scrapers add {tbDay(scrape)} TB a day on their own.</p>}
+      </section>
+    </OpWindow>
   );
 }
 

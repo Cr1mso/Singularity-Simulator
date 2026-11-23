@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ResearcherSteps } from "./ModelsView";
 import { PixelIcon, type IconName } from "../pixel/PixelIcon";
 import { ALGORITHM_BY_ID, ALGORITHMS, BRANCH_BY_ID, FIELD_NAMES, isDoctrine, LAST_REAL_YEAR, RARITY_COLORS, type Branch, type Field, type Gate } from "../../content/algorithms";
 import { DOCTRINE_DEFS } from "../../content/doctrines";
@@ -11,6 +12,8 @@ import {
   childrenOf,
   describeAlgorithm,
   fieldOpen,
+  idleResearchers,
+  researcherCount,
   gateText,
   fieldBreakdown,
   pointsPerDayShown,
@@ -247,6 +250,12 @@ export function ResearchView({ game, update }: Props) {
       <section className="research-main">
         <header className="research-head">
           <h2><PixelIcon name={FIELD_ICONS[field]} size={40} /> {FIELD_NAMES[field]}</h2>
+          {researcherCount(game) > 0 && fieldOpen(game, field) && (
+            <span className="field-researchers" title="Researchers on this skill earn its points (the Research operation)">
+              <span className="muted small">Researchers{idleResearchers(game) > 0 ? ` · ${idleResearchers(game)} free` : ""}</span>
+              <ResearcherSteps game={game} update={update} on={field} label={FIELD_NAMES[field]} />
+            </span>
+          )}
         </header>
         {isDoctrine(field) && <CharterPanel game={game} doctrine={field} update={update} />}
         {sel && sealedRoot(sel.id) ? (

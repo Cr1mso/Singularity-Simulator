@@ -78,8 +78,8 @@ const PLACES: { id: PlaceId; label: string; sub: string; color: string; plots: P
   },
 ];
 
-/** How much bigger a main campus (7×7 plots of ground) is on the map than a standard 4×3 one, each way. */
-const MAIN_FOOT = 1.6;
+/** How much bigger a main campus (the 3×3 headquarters block) is on the map than a standard 4×3 one, each way. */
+const MAIN_FOOT = 1;
 
 export function mapSites(game: GameState, world: World | null, viewLab: string, watching: boolean, on: Handlers): { seed: number; slots: SlotReq[]; sites: MapSite[]; focus: string } {
   const labs: { id: string; name: string; color: string; state: GameState }[] = world ? world.labs.map((l: ArenaLab) => ({ id: l.id, name: l.name, color: l.color, state: l.state })) : [{ id: "you", name: game.companyName, color: YOU_COLOR, state: game }];
@@ -93,10 +93,10 @@ export function mapSites(game: GameState, world: World | null, viewLab: string, 
     ...Object.fromEntries(GOVERNMENTS.map((g) => [g.id, [g.seat.lon, g.seat.lat] as [number, number]])),
   };
   const slots: SlotReq[] = [
-    ...labs.map((l) => ({ id: `lab:${l.id}`, size: MAIN_FOOT })), // a main campus: headquarters with its lot to the north
+    ...labs.map((l) => ({ id: `lab:${l.id}`, size: MAIN_FOOT })), // a main campus: the headquarters block
     ...PLACES.map((pl) => ({ id: `place:${pl.id}`, fixed: fixed[pl.id] })),
     ...(world ? [] : RIVALS.map((r) => ({ id: `rival:${r.id}` }))),
-    ...labs.flatMap((l) => l.state.campuses.map((c) => ({ id: `campus:${l.id}:${c.id}`, state: c.state }))),
+    ...labs.flatMap((l) => l.state.campuses.map((c) => ({ id: `campus:${l.id}:${c.id}`, state: c.state, size: CAMPUS_SIZES[c.size].rows > 3 ? 1.15 : 1 }))),
   ];
 
   const sites: MapSite[] = [];

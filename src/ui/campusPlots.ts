@@ -8,14 +8,8 @@ import type { ArtType } from "./components/BuildingArt";
 import type { PlotRect, PlotState } from "./components/CampusScene";
 import { money } from "./format";
 
-/**
- * The main campus (7×7 plots of ground): the headquarters block, 3×3 plots, and to its north, apart from it across a strip
- * of trees, the 4×3 lot you can buy (plots 1 to 12).
- */
-export const MAIN_RECTS: PlotRect[] = [
-  { c: 4, r: 4, w: 3, h: 3 },
-  ...Array.from({ length: 12 }, (_, i) => ({ c: i % 4, r: Math.floor(i / 4), w: 1, h: 1 })),
-];
+/** The main campus: only the headquarters block, 3×3 plots. */
+export const MAIN_RECTS: PlotRect[] = [{ c: 0, r: 0, w: 3, h: 3 }];
 
 /** A big headquarters at the top left of a grid `cols` wide, and `n` more plots filling the cells round it. */
 export function bigHqRects(n: number, cols: number): { rows: number; rects: PlotRect[] } {
@@ -42,7 +36,7 @@ export function campusPlots(game: GameState, campus: number, design?: number): {
       return { kind: "building", type: "server_farm", label: f.upgrade ? `${def.name} (upgrading)` : def.name, progress: f.daysLeft > 0 ? Math.max(0, 1 - f.daysLeft / def.days) : 1 };
     }
     if (i < grid.owned) return { kind: "empty" };
-    if (campus === 0 && i === game.land) return { kind: "forsale", price: money(landPrice(game)) };
+    if (campus !== 0 && i === grid.owned) return { kind: "forsale", price: money(landPrice(game)) };
     return { kind: "locked" };
   });
   return campus === 0 ? { cols: grid.cols, rows: grid.rows, plots, rects: MAIN_RECTS } : { cols: grid.cols, rows: grid.rows, plots };
