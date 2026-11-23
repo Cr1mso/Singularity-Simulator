@@ -48,14 +48,36 @@ const shot = (page, n) => page.screenshot({ path: path.join(OUT, n + ".png") });
   const dateBefore = await page.textContent(".clock-date, .tb-date").catch(() => null);
   await page.waitForTimeout(1500);
   await shot(page, "02-opening");
+  const dateAt = () => page.evaluate(() => document.body.innerText.match(/\d{1,2} \w{3} \d{4}/g)?.pop());
+  const dOpen0 = await dateAt();
+  await page.waitForTimeout(2500); // the opening is playing: the game must not move underneath it
+  const dOpen1 = await dateAt();
   await page.click(".cutscene-skip");
   for (let i = 0; i < 6; i++) { const b = await page.$("#popup-ok, .cutscene-skip"); if (!b) break; await b.click().catch(() => {}); await page.waitForTimeout(300); }
-  ok("new story game; the opening plays and Skip works");
+  const dOpen2 = await dateAt();
+  assert.equal(dOpen0, dOpen1, "the date moved during the opening");
+  assert.equal(dOpen1, dOpen2, "the date moved when the opening ended");
+  assert(await page.$(".paused-banner"), "the game should be paused after the opening");
+  ok(`new story game; the opening plays, Skip works, and the game stays paused under it (${dOpen2})`);
+  // replay from the Chronicle
+  await page.click("#era-badge");
+  await page.click("#chronicle-opening");
+  await page.waitForSelector(".cutscene[aria-label='Before the Race']", { timeout: 10000 });
+  await page.waitForTimeout(3000);
+  await shot(page, "02b-opening-replay");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(500);
+  assert(!(await page.$(".cutscene")), "Escape did not end the replay");
+  if (await page.$(".chronicle")) await page.click(".chronicle .ops-close"); // Escape may already have closed it
+  await page.waitForTimeout(300);
+  assert(!(await page.$(".modal-scrim")), "a window is still open after closing the Chronicle");
+  assert.equal(await dateAt(), dOpen2, "the date moved during the replay");
+  ok("the opening replays from the Chronicle and Escape ends it");
   // Bay Area and a city: the purchased art and our own sprites load from inside the app
   await page.click("#tab-bay");
   await page.waitForSelector("#bay-map path.bay-area");
   await page.locator('.bay-pill[data-area="san-francisco"]').click();
-  await page.waitForFunction(() => document.querySelector(".city-title span")?.textContent?.includes("addresses"), null, { timeout: 60000 });
+  await page.waitForFunction(() => document.querySelector(".city-scene:not([hidden]) .city-title span")?.textContent?.includes("addresses"), null, { timeout: 60000 });
   await page.waitForTimeout(800);
   await shot(page, "03-city-sf");
   assert(!(await page.$(".city-status.has-error")), "city art missing in the desktop build");

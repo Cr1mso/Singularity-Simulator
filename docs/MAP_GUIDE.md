@@ -13,6 +13,8 @@ The **Bay Area** tab (between World map and Skills) has two levels:
 
 Every building can be hovered and clicked: a card shows its name, address, type, description, district and access. Lab buildings show the lab in them, with **Open your campus** (flies to it on the World map) or **Visit &lt;rival&gt;** (the rival's page). Nothing in the city runs game rules.
 
+The tab stays mounted once you have opened it (hidden on other tabs, drawing nothing), and the county map stays mounted under an open city, so switching back is instant.
+
 Controls: drag to pan, scroll to zoom around the cursor, click a building; district buttons, **Whole section**, **Fit**, **Find an address**, **Names**, **Variety** (colour variants on or off), **Pause city**; the overview box recentres. Keyboard on the canvas: arrows pan, + and − zoom, Home fits, Escape closes the card and then goes back to the Bay Area. The open city is remembered while you switch tabs.
 
 ## Setup: the purchased pack is not in git
@@ -62,7 +64,7 @@ Common changes:
 
 ## Labs in the city
 
-`labSites.ts` puts your lab in Foundry Lab (San Francisco), or the Addison Avenue garage for "$10,000 and a Dream". It puts OpenIntelligence and Humane in San Francisco, and Moodol, Vantage and Bastion in Santa Clara. `occupants.ts` shows a rival's name only once `visibleRivals` includes it on the game date; before that the building keeps its map name. The lab buildings use our own sprites. All of this is provisional (GAME_AND_STORY.md, open questions).
+`labSites.ts` puts your lab in Foundry Lab (San Francisco), or the Addison Avenue garage for "$10,000 and a Dream". It puts OpenIntelligence and Humane in San Francisco, and Moodol, Vantage and Bastion in Santa Clara. `occupants.ts` shows a rival's name only once `visibleRivals` includes it on the game date; before that the building keeps its map name. Labels and Bay Area markers follow `occupancyKey` (your names plus the rivals that exist), so they change the day a rival appears or is taken over (they used to wait for the next month; `tests/occupants.test.ts`). The markers update in place without resetting your zoom. The lab buildings use our own sprites. All of this is provisional (GAME_AND_STORY.md, open questions).
 
 ## Our own buildings: the renderer
 
@@ -87,20 +89,22 @@ Current custom buildings: `sg_starter_lab`, `sg_openintel_lab`, `sg_humane_lab`,
 
 ## Drawing, speed and clicking
 
-The ground is cached in 1024 px chunks made as they come into view, plus one small copy for far zoom. Buildings, trees and props are depth-sorted once when a city opens. Each frame only what is on screen is drawn, and cars and people are slotted into that order, so they pass behind buildings without re-sorting. Clicks test the real sprite pixels (alpha ≥ 40), front to back. Measured headless at 1600 × 1000 with all of San Francisco on screen: about 3–4 ms a frame; Santa Clara about 5 ms.
+The ground is cached in 1024 px chunks made as they come into view, plus one small copy for far zoom. Buildings, trees and props are depth-sorted once when a city opens. Each frame only what is on screen is drawn, and cars and people are slotted into that order, so they pass behind buildings without re-sorting. Clicks test the real sprite pixels (alpha ≥ 40), front to back. In the desktop app at 1920 × 1080: about 59 FPS for San Francisco idle, dragging and zooming (docs/PERFORMANCE.md). The Bay Area map slides as a picture while you drag or zoom and is redrawn sharp when you stop. On narrow screens the camera keeps the selected building below the details card.
 
 ## Checks
 
 ~~~powershell
 npx tsc --noEmit; npm run build
 npm run dev -- --port 5178            # in another terminal
-node scripts/qa/smoke.cjs             # or: city | phone | opening
+node scripts/qa/smoke.cjs             # or: opening | city | narrow | phone
+npm test                              # unit tests (tests/), no server needed
 ~~~
 
 `smoke.cjs` (Playwright; Edge on Windows) starts a new story game, then:
 
 - **opening**: checks the opening plays and screenshots every panel;
 - **city**: the Bay Area tab (10 areas, 2 open), both city sections (size, unique ids), **every building clicked with the real mouse**, the lab cards, and colour variants off and on;
+- **narrow**: at 700 × 900, selecting buildings keeps them below the details card (regression for a bug where the card covered them);
 - **phone**: runs the clock fast so twids and texts arrive, then screenshots the profile, Twiddle and Messages;
 - no browser errors (one known, older warning from `CampusScene.tsx` on the World map is ignored).
 

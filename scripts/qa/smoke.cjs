@@ -77,9 +77,10 @@ const want = (k) => !only.length || only.includes(k);
       await shot("bay-overview");
       assert.equal(await page.locator("path.bay-area").count(), 10, "ten areas");
       assert.equal(await page.locator("path.bay-area.is-open").count(), 2, "two open areas");
-      for (const city of ["sf", "santa-clara"]) {
-        if (city === "sf") await page.locator('.bay-pill[data-area="san-francisco"]').click();
-        else { await page.click("#city-back"); await page.waitForSelector("#bay-map path.bay-area"); await page.locator('.bay-pill[data-area="santa-clara"]').click(); }
+      const cityList = process.env.CITIES ? process.env.CITIES.split(",") : ["sf", "santa-clara"];
+      for (const city of cityList) {
+        if (await page.$("#city-back")) { await page.click("#city-back"); await page.waitForSelector("#bay-map path.bay-area"); }
+        await page.locator(city === "sf" ? '.bay-pill[data-area="san-francisco"]' : '.bay-pill[data-area="santa-clara"]').click();
         await page.waitForFunction((id) => window.__cityQA && window.__cityQA.renderer.ready && window.__cityQA.world() && window.__cityQA.world().id === id, city, { timeout: 60000 });
         await settle(600);
         await shot(`city-${city}-overview`);
@@ -89,7 +90,9 @@ const want = (k) => !only.length || only.includes(k);
         assert.equal(new Set(info.ids).size, info.ids.length, "unique ids");
         // every building is clickable with the real mouse
         let failed = [];
+        let done = 0;
         for (const id of info.ids) {
+          if (process.env.VERBOSE) console.log("  click", id); if (++done % 40 === 0) console.log(`  ${city}: ${done}/${info.ids.length} clicked, heap ${await page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576))} MB`);
           const p = await page.evaluate((id) => { const r = window.__cityQA.renderer; r.selectedId = null; r.focus(id); return null; }, id);
           void p;
           await settle(30);
@@ -100,7 +103,7 @@ const want = (k) => !only.length || only.includes(k);
           await settle(20);
           const sel = await page.evaluate(() => window.__cityQA.renderer.selectedId);
           if (sel !== id) failed.push(id + " -> " + sel);
-          if (sel) await page.click(".city-card-close").catch(() => {});
+          if (sel) await page.click(".city-scene .city-card-close").catch(() => {});
         }
         if (failed.length) console.log("not clickable (" + failed.length + "):", failed.slice(0, 8).join(", "));
         assert.deepEqual(failed, [], "every building clickable");
@@ -116,7 +119,7 @@ const want = (k) => !only.length || only.includes(k);
           await page.mouse.click(box.x + at.x, box.y + at.y);
           await settle(250);
           await shot(`city-${city}-${id}`);
-          await page.click(".city-card-close").catch(() => {});
+          await page.click(".city-scene .city-card-close").catch(() => {});
         }
         await page.click("#city-variety");
         await settle(800);
@@ -126,6 +129,36 @@ const want = (k) => !only.length || only.includes(k);
         await page.click("#city-variety");
         await settle(800);
       }
+    }
+    if (want("narrow")) {
+      // regression: on a narrow screen the details card used to cover the building you selected
+      await page.setViewportSize({ width: 700, height: 900 });
+      await page.click("#tab-bay");
+      await page.waitForTimeout(400);
+      if (!(await page.$(".city-canvas")) || !(await page.isVisible(".city-canvas"))) {
+        await page.locator('.bay-pill[data-area="san-francisco"]').click();
+      }
+      await page.waitForFunction(() => window.__cityQA && window.__cityQA.renderer.ready && window.__cityQA.world()?.id === "sf", null, { timeout: 60000 });
+      await settle(500);
+      for (const id of ["foundry-lab", "city-hall", "openmind-lab", "ferry-hall"]) {
+        await page.evaluate((id) => { const r = window.__cityQA.renderer; r.focus(id); }, id);
+        await settle(250);
+        const box = await page.locator(".city-canvas").boundingBox();
+        const at = await page.evaluate((id) => window.__cityQA.renderer.locationScreenPoint(id), id);
+        await page.mouse.click(box.x + at.x, box.y + at.y);
+        await settle(400);
+        const card = await page.locator(".city-scene .city-card").boundingBox();
+        const rect = await page.evaluate((id) => { const r = window.__cityQA.renderer, o = r.objectFor(id).rect, p = r.camera.toScreen(o); return { x: p.x, y: p.y, w: o.width * r.camera.zoom, h: o.height * r.camera.zoom }; }, id);
+        const top = box.y + rect.y, bottom = top + rect.h;
+        await shot("narrow-" + id);
+        assert(card, "no details card for " + id);
+        assert(top >= card.y + card.height - 2, `${id}: building top ${top.toFixed(0)} is under the card (bottom ${(card.y + card.height).toFixed(0)})`);
+        assert(bottom <= box.y + box.height + 2, `${id}: building pushed off the bottom`);
+        await page.click(".city-scene .city-card-close");
+      }
+      await page.setViewportSize({ width: 1600, height: 1000 });
+      await settle(300);
+      console.log("narrow screen: the selected building stays below the details card");
     }
     if (want("phone")) {
       await page.click("#tab-map").catch(() => {});

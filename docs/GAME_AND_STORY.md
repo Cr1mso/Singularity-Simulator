@@ -43,7 +43,9 @@ The earlier game mentioned in the PDF is the ancestor of this repository (Singul
 
 At the concept level, the player starts an AI lab, competes with other labs, and pursues increasingly capable AI or superintelligence. The game should expose meaningful questions about alignment and outcomes for humanity. The city is intended to be an interactive setting where institutions, businesses, laboratories, and later events have physical places.
 
-A complete minute-to-minute loop has **not been specified**. It is not established whether the game uses turns, real time, discrete projects, card choices, a tycoon simulation, or another model. The following often sound plausible, but must not be silently treated as confirmed mechanics:
+**Update, 23 November 2026.** This section was written for the map prototype, before the merge. The game in this repository (Singularity Simulator) already has a full real-time-with-pause loop: research and skill trees, training and releasing models, money and investors, staff, GPUs from GreenCore, rival labs with their real release histories, approval and government scrutiny, Twiddle, endings, saves (see CLAUDE.md and docs/). The table below is now only a record of what the *earlier chat* left open; where the game already answers a row, its answer is the game's current behaviour, not a decision taken in the chat. Where the game and the chat disagree, see **Conflicts between the story and the mechanics** below.
+
+What the earlier chat left open:
 
 | Subject | What is known | What is missing |
 | --- | --- | --- |
@@ -60,7 +62,7 @@ A complete minute-to-minute loop has **not been specified**. It is not establish
 | Winning | Competition toward superintelligence; creator wants aligned AGI and good outcomes. | Exact win/loss states, whether coming first is necessary, endings, scoring, and post-AGI play. |
 | Time | Opening around early 2017. | Calendar progression, session length, pause policy, campaign duration. |
 | Education | Encourage proper learning about the topic through a fun game. | Reviewed learning goals, reading links, scientific review process, and how fiction is separated from evidence. |
-| Save/network | Browser play is required for this map. | Campaign saves, persistence, multiplayer, backend, accounts, sharing, and deployment. |
+| Save/network | Browser play is required for this map. | Campaign saves, persistence, multiplayer, backend, accounts, sharing, and deployment. (The game autosaves locally; the desktop app keeps saves in %APPDATA%\Singulator; Settings can export and import a save file.) |
 
 The PDF assistant suggested decisions such as prioritizing capabilities versus safety, taking investment with conditions, cooperating with rivals, and facing backlash. These are **design suggestions**, not implemented or approved rule systems.
 
@@ -145,19 +147,37 @@ The approved production approach is to assemble finished licensed American Block
 
 Earlier individual-building approval and six-representative-building approval workflows are superseded. The user approved assembling the full city after the playable block passed. Do not resume the discarded generative-art workflow without a new user request.
 
-Variation now comes from recolouring the purchased sprites (allowed by the license). The user asked about making our own renderer for new buildings; that is explained in [MAP_GUIDE.md](MAP_GUIDE.md) as an option and has **not** been started.
+Variation comes from recolouring the purchased sprites (allowed by the license). Our own building renderer **exists** (`tools/renderer`, see [MAP_GUIDE.md](MAP_GUIDE.md)) and drew the nine custom landmarks in the city sections.
 
 ## What exists now and what does not
 
-The active project is [../README.md](../README.md), with implementation details in [MAP_GUIDE.md](MAP_GUIDE.md).
+Updated 23 November 2026, for the merged game. "Completed" means it is in the game and tested; "prototype" means it works but is a draft or placeholder; "undecided" means a design decision is missing.
 
-Implemented now: a Bay Area overview map with ten areas, two of them open; a San Francisco section with 297 clickable buildings in five districts (bay, piers, civic square and obelisk) and a Santa Clara section with 238 in four districts; all 33 building designs from the pack in four rotations, with colour variants; streets, sidewalks, parks, parking lots; district navigation; camera controls; a location inspector; an overview box; ambient vehicles and pedestrians. (The first Codex pass had 60 buildings in one city.)
+| Area | Status | Notes |
+| --- | --- | --- |
+| The strategy game itself (research, models, money, staff, GPUs, rivals, approval, scrutiny, endings) | Completed (existing game) | CLAUDE.md and docs/ describe it. Not changed by the map and story work. |
+| Saves | Completed | Autosave in local storage; desktop app: %APPDATA%\Singulator; export and import in Settings. |
+| Windows desktop app | Completed | `Builds\Singulator\Singulator.exe` (Electron); README in that folder; docs/DESKTOP.md. |
+| Bay Area map (10 areas, 2 open) and the San Francisco and Santa Clara sections | Completed | 297 and 241 clickable buildings, districts, cars, people, colour variants; docs/MAP_GUIDE.md. |
+| Labs in city buildings | Prototype | Which building is whose is provisional (`labSites.ts`). |
+| Our own building renderer and nine custom landmarks | Completed (tool); landmarks are drafts | `tools/renderer`. |
+| Cast portraits and cutscene figures | Completed (style); individual looks are drafts | `src/content/cast.ts`, `/dev/people.html`. |
+| The opening, "Before the Race" (9 scenes) | Prototype (draft) | Edited in `Game development/Singulator sourcesnew`; gallery in its `previews/`. Two story variants kept for review only. |
+| Era and event cutscenes | Completed (existing game) | The garage and agent scenes now use the cast figures. |
+| Map events (a government visit or seizure on the city map), secret offices revealing themselves, interiors | Undecided | The city has event attachment points (`eventSites`) but no event system. |
+| Areas beyond San Francisco and Santa Clara, and what areas mean in play | Undecided | |
 
-Temporary adaptations: the pack's institutional buildings stand in for City Hall, court, assembly annex, supplier, university and other roles. Each city section is a fictional street grid inspired by the real place, not a geographic reconstruction; only the Bay Area overview follows real geography, and it is stylised. Roads and terrain remain flat; there are no implemented hills or true terrain elevation. The civic monument is simple runtime geometry, not a finished character statue.
+Temporary adaptations that remain: each city section is a fictional street grid inspired by the real place; roads and terrain are flat; the civic monument is simple geometry; pack buildings stand in for institutions that have no custom art yet.
 
-Not implemented: research, economy, hiring, actual GPU purchases, dialogue, cutscenes, rival AI, alignment systems, campaign state, saving, police/intervention gameplay, dynamic property seizure, secret-office discovery, interior scenes, or final landmark artwork. Ambient people and traffic are visual motion, not an economic or traffic simulation.
+### Conflicts between the story and the mechanics
 
-The source has location IDs, footprint information, separate moving entities, and two event staging/entrance records. These provide useful attachment points for later work; they are **not** a finished event system.
+Recorded, not resolved; the game's behaviour was left as it is.
+
+- **Starting resources.** The user's premise (earlier chat, User 4): several labs start from roughly the same line, "a small building or a garage and couple million dollars". The game's story starts give rival labs their real history and size (Moodol and OpenIntelligence are large incumbents in 2017); only Vanilla mode starts everyone equal.
+- **Who the player is.** The user's premise: one of the friend group who "just sold your last company". The game's starts each have their own backstory (for example "$10,000 and a Dream": a PhD dropout with no company). The opening therefore never says which company the player sold.
+- **Start date.** The user had not decided between 2016 and 2017; the game's starts begin on different dates in 2017.
+- **When Melon (Melon Eusk) has his own lab.** Undecided in the chat; in the game his lab (Vantage Labs) appears in 2023, as in real history.
+- **GreenCore.** The user said GreenCore is a supplier, not a faction: true in the game (it sells GPUs and is a landmark, not a rival).
 
 ## Decisions that changed or conflict
 
@@ -204,7 +224,7 @@ What the merge added. All of it is display and navigation; no new rules.
 - **Bay Area tab** (`src/ui/city/BayView.tsx`): the paper map of the ten counties. San Francisco and Santa Clara open into the pixel-art city sections (`CityScene.tsx`). Every building can be clicked and has a details card. Labs sit in buildings (below), and their cards link to your campus or to the rival's page. See [MAP_GUIDE.md](MAP_GUIDE.md).
 - **Our own building renderer** (`tools/renderer`, also in `Singulator/renderer`): nine custom landmarks in the pack's style (your starter lab, five rival-lab buildings, GreenCore HQ, City Hall, Mayfield University's main hall).
 - **Characters** (`src/content/cast.ts`, `src/ui/people/`): one pixel style and palette. 32x32 portraits on the phone (Twiddle, Messages), talent cards and your profile, and full figures for cutscenes. Gallery: `/dev/people.html` on the dev server.
-- **The illustrated opening**, "Before the Race" (`openingScenes.ts`, `story.ts`): nine scenes. It plays once when a new story game starts (after the briefing, before Era I; never in Vanilla) and stays in the Chronicle.
+- **The illustrated opening**, "Before the Race" (`src/ui/cinema/opening/`, generated from `Game development/Singulator sourcesnew`; `story.ts`): nine scenes. It plays once when a new story game starts (after the briefing, before Era I; never in Vanilla) and stays in the Chronicle.
 
 ### Placeholders and provisional choices made in the merge
 
@@ -215,15 +235,15 @@ These are implementation choices made to keep the work moving, not canon. Each i
 | The Bay Area is its own tab next to the World map, not a zoom level of the globe. | `GameScreen.tsx` | Cleaner than nesting a second map inside GlobeMap; it can become a zoom level later. |
 | Your lab is Foundry Lab in San Francisco for every story start. "$10,000 and a Dream" gets the Addison Avenue garage in Santa Clara. | `src/content/city/labSites.ts` | Which city and building the player starts in is not decided. |
 | OpenIntelligence takes the map's "OpenMind Lab" site, Humane "Northstar Lab", Moodol a new Shoreline Campus, Vantage Valley Research Park, and Bastion a new Page Mill Annex. A rival's name shows only once that lab exists on the game date. | `labSites.ts`, `occupants.ts` | The map placeholders and the game's labs were never reconciled. Helix, Meridian, Zephyr and Farseek have no Bay Area building (their HQs are elsewhere). |
-| Story captions use the PDF names (Ram Shiftman, OpenMind, GreenCore). | `STORY_NAMES` in `src/content/cast.ts` | See the naming conflicts below. Set it to "game" to use Stan Alan, OpenIntelligence and Envy Solutions. |
-| The rest of the game keeps its own names (twids, rivals, texts). Portraits belong to the role, so @stanalan shows Ram Shiftman's portrait under the name Stan Alan. | `TWID_PORTRAIT` in `cast.ts` | Same. |
+| Since 23 November 2026 the whole game shows the user-confirmed names: Ram Shiftman (was Stan Alan), Melon Eusk (was Leon Rusk), Mario Amudhini (was Dorian Amsel), Donal Tump (was President Duck), Eepy Jole (was President Coffee), and GreenCore (was Envy Solutions). Internal ids (`stan`, `leon`, `dorian`, `duck`, `coffee`, `ENVY`, `envy`) are unchanged, so saves load; text already stored in an old save (old twids, news) keeps the old names. | `src/content/*`, `src/engine/game.ts` strings | Confirmed names, applied consistently. |
+| Where the chat only had an assistant's proposal, the game keeps its own name: Ivan Sevinchi (proposed: Ilya Sutsikov), OpenIntelligence (proposed: OpenMind), Moodol (proposed: DeepThought), Helix (proposed: FaceWorld). | `storyName`, `ORGS` in `cast.ts` | Open: the team may still pick the proposals. |
 | The opening's 2002 photo includes you. Scene 9 (the reunion) is shown, and its caption says "proposed scene". No caption says which company you sold. | `story.ts` | The PDF left open the player's earlier company and role in each scene. |
 | "Alex Carp", a parody name for a reference photo that had no parody name yet, marked `new` in the cast. | `cast.ts` | Needs approval, a new name, or removal. |
 | The purchased American Blocks PNGs are not in git; `npm run setup:assets` copies them in. | `scripts/setup-assets.mjs`, `.gitignore` | Keeps the pack out of the repository, even if the repository is ever made public. |
 
-### Naming conflicts (not resolved)
+### Naming: confirmed names applied, proposals still open
 
-PDF names marked "user" were confirmed by the user. Every other PDF name is an assistant proposal; the game column is the game's existing name.
+PDF names marked "user" were confirmed by the user; since 23 November 2026 the game shows them (the "Game" column is the old game name they replaced). Every other PDF name is an assistant proposal, and for those the game keeps its existing name until the team decides.
 
 | Inspired by | Earlier chat (PDF) | Game (singulator113) | Notes |
 | --- | --- | --- | --- |
@@ -246,7 +266,7 @@ Game-only voices with no PDF counterpart: Eleazar Yudin, Garth Marken, rooz, Jon
 
 ### New open questions from the merge
 
-15. Which naming set wins, character by character (table above)? Until then story text uses the PDF set and the game interface its own.
+15. ~~Which naming set wins?~~ Resolved for the user-confirmed names (Ram Shiftman, Melon Eusk, Mario Amudhini, Donal Tump, Eepy Jole, GreenCore). Still open for the assistant's proposals (Ilya Sutsikov, OpenMind, DeepThought, FaceWorld): the game keeps Ivan Sevinchi, OpenIntelligence, Moodol and Helix.
 16. The player's backstory: the PDF's insider founder, or each start's own story in `starts.ts`? Should the opening play for every story start, or only some?
 17. Do rival labs start in 2017 as small, comparable labs (the PDF premise), or as the historical incumbents with real release dates (the game now)? This is the biggest design gap between the two.
 18. Which building belongs to which lab (lab sites above)? Should a rival's building show its name before that lab is founded?
