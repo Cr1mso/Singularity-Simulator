@@ -33,6 +33,7 @@ export class CityRenderer {
   labels = false;
   variety = true;
   paused = false;
+  hidden = false;
   overrides = new Map<string, LabelOverride>();
   metrics = { frameMs: 0, drawn: 0 };
   private ctx: CanvasRenderingContext2D;
@@ -288,7 +289,7 @@ export class CityRenderer {
   }
 
   // ---------------------------------------------------------------- camera helpers
-  invalidate() { if (!this.frame) this.frame = requestAnimationFrame((t) => this.draw(t)); }
+  invalidate() { if (!this.frame && !this.hidden) this.frame = requestAnimationFrame((t) => this.draw(t)); }
   private insets(): Insets { return this.cb.insets?.() ?? { top: 70, right: 24, bottom: 70, left: 24 }; }
   fit() { if (!this.ready) return; this.camera.fit(this.worldBounds!, this.insets()); this.zoomed(); }
   focusDistrict(id: string) {
@@ -457,6 +458,13 @@ export class CityRenderer {
     this.invalidate();
   }
   setPaused(on: boolean) { this.paused = on; this.lastTime = 0; this.invalidate(); }
+  /** Hidden (another tab is showing): no frames at all until shown again. */
+  setHidden(on: boolean) {
+    if (this.hidden === on) return;
+    this.hidden = on;
+    if (on) { cancelAnimationFrame(this.frame); this.frame = 0; }
+    else { this.lastTime = 0; this.resize(); this.invalidate(); }
+  }
 
   // ---------------------------------------------------------------- input
   private bindInput() {

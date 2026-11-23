@@ -8,12 +8,14 @@ import { sanFrancisco } from "../../content/city/sanFrancisco";
 import { santaClara } from "../../content/city/santaClara";
 import type { CitySpec } from "../../content/city/types";
 import { CityScene } from "./CityScene";
-import { bayMarks, cityOccupants } from "./occupants";
+import { bayMarks, cityOccupants, occupancyKey } from "./occupants";
 
 export const CITY_SPECS: Record<string, CitySpec> = { sf: sanFrancisco, "santa-clara": santaClara };
 
-export function BayView({ game, city, onCity, onOpenCampus, onOpenRival }: {
+export function BayView({ game, city, onCity, onOpenCampus, onOpenRival, hidden = false }: {
   game: GameState;
+  /** another tab is showing: kept mounted (so coming back is instant), nothing is drawn */
+  hidden?: boolean;
   /** the open city section, or null for the Bay Area map (kept by GameScreen so it survives tab switches) */
   city: string | null;
   onCity: (id: string | null) => void;
@@ -21,17 +23,19 @@ export function BayView({ game, city, onCity, onOpenCampus, onOpenRival }: {
   onOpenRival: (id: string) => void;
 }) {
   const spec = city ? CITY_SPECS[city] : null;
-  // Only recompute who is where when it can have changed (company name or the set of labs), not every game day.
-  const rivalKey = game.arena ? "" : game.date.slice(0, 7);
-  const occupants = useMemo(() => (city ? cityOccupants(game, city) : new Map()), [city, game.companyName, game.founderName, game.startId, rivalKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  return spec ? (
-    <CityScene spec={spec} occupants={occupants} onBack={() => onCity(null)} onOpenCampus={onOpenCampus} onOpenRival={onOpenRival} />
-  ) : (
-    <BayMapView game={game} onEnter={(id) => onCity(id)} marksKey={`${game.companyName}|${rivalKey}`} />
+  // Only recompute who is where when it can have changed (your names, or which rival labs exist), not every game day.
+  const key = occupancyKey(game);
+  const occupants = useMemo(() => (city ? cityOccupants(game, city) : new Map()), [city, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the county map stays mounted under an open city, so going back to it is instant too
+  return (
+    <>
+      <BayMapView game={game} onEnter={(id) => onCity(id)} marksKey={key} hidden={hidden || !!spec} />
+      {spec && <CityScene spec={spec} occupants={occupants} onBack={() => onCity(null)} onOpenCampus={onOpenCampus} onOpenRival={onOpenRival} hidden={hidden} />}
+    </>
   );
 }
 
-function BayMapView({ game, onEnter, marksKey }: { game: GameState; onEnter: (city: string) => void; marksKey: string }) {
+function BayMapView({ game, onEnter, marksKey, hidden }: { game: GameState; onEnter: (city: string) => void; marksKey: string; hidden: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
   const handle = useRef<BayMapHandle | null>(null);
   const [hover, setHover] = useState<BayArea | null>(null);
@@ -43,9 +47,16 @@ function BayMapView({ game, onEnter, marksKey }: { game: GameState; onEnter: (ci
     handle.current = h;
     return () => h.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // labs appear, are taken over or renamed: update the markers in place (keeps your zoom)
+  const firstMarks = useRef(true);
+  useEffect(() => {
+    if (firstMarks.current) { firstMarks.current = false; return; }
+    handle.current?.setMarks(bayMarks(game));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marksKey]);
   return (
-    <section className="bay-view" aria-label="The Bay Area">
+    <section className="bay-view" aria-label="The Bay Area" hidden={hidden}>
       <svg ref={svg} id="bay-map" role="group" aria-label="Map of the Bay Area. Click San Francisco or Santa Clara to open the city. Drag to pan, scroll to zoom." />
       <header className="city-head">
         <div className="city-title"><strong>The Bay Area</strong><span>10 areas · 2 open · click San Francisco or Santa Clara</span></div>

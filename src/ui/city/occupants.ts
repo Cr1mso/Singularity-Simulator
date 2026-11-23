@@ -10,6 +10,12 @@ export function playerSite(game: GameState): CitySite {
   return PLAYER_SITE_BY_START[game.startId] ?? PLAYER_SITE;
 }
 
+/** Everything the city's lab labels depend on, as one string: it changes the moment a rival appears or is taken
+ * over, or you rename your company, and not otherwise (so the city doesn't rebuild its labels every game day). */
+export function occupancyKey(game: GameState): string {
+  return [game.startId, game.companyName ?? "", game.founderName ?? "", ...visibleRivals(game).map((r) => r.id)].join("|");
+}
+
 /** building id -> occupant, for one city section ("sf" or "santa-clara"). */
 export function cityOccupants(game: GameState, city: string): Map<string, Occupant> {
   const out = new Map<string, Occupant>();

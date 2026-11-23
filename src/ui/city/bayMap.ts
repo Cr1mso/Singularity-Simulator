@@ -18,6 +18,7 @@ const PILL_TOWN: Record<string, string> = { "san-francisco": "San Francisco", "s
 
 export interface BayMapHandle {
   select: (id: string | null) => void;
+  setMarks: (marks: { area: string; label: string; mine?: boolean }[]) => void;
   activate: (id: string) => void;
   zoomBy: (f: number) => void;
   reset: () => void;
@@ -104,21 +105,26 @@ export function createBayMap({ svg, onHover, onSelect, onEnter, marks }: {
   el("path", { d: "M-58 0 L0 -6 L8 0 L0 6Z", fill: "#b7cccc" }, rose);
   el("path", { d: "M58 0 L0 -6 L-8 0 L0 6Z", fill: "#b7cccc" }, rose);
   el("text", { y: -64, class: "bay-rose-n" }, rose).textContent = "N";
-  // Lab markers: a dot and a short line of text under each open area's pill.
-  const markEls: { g: SVGGElement; at: [number, number]; dy: number }[] = [];
+  // Lab markers: a dot and a short line of text under each open area's pill. setMarks swaps them in place.
+  let markEls: { g: SVGGElement; at: [number, number]; dy: number }[] = [];
   const markGroup = el("g", { "pointer-events": "none" }, world);
-  const byArea = new Map<string, NonNullable<typeof marks>>();
-  for (const m of marks ?? []) byArea.set(m.area, [...(byArea.get(m.area) ?? []), m]);
-  for (const [id, list] of byArea) {
-    const t = G.towns.find((x) => x.name === PILL_TOWN[id]);
-    if (!t) continue;
-    list.forEach((m, i) => {
-      const g = el("g", { class: "bay-mark" + (m.mine ? " is-mine" : "") }, markGroup) as SVGGElement;
-      el("circle", { r: 4.5, cx: -6 }, g);
-      el("text", { x: 2, y: 4 }, g).textContent = m.label;
-      markEls.push({ g, at: t.at, dy: (id === "san-francisco" ? -34 : 28) + (id === "san-francisco" ? -24 - i * 16 : 24 + i * 16) });
-    });
+  function setMarks(list: NonNullable<typeof marks>) {
+    markGroup.replaceChildren();
+    markEls = [];
+    const byArea = new Map<string, NonNullable<typeof marks>>();
+    for (const m of list) byArea.set(m.area, [...(byArea.get(m.area) ?? []), m]);
+    for (const [id, items] of byArea) {
+      const t = G.towns.find((x) => x.name === PILL_TOWN[id]);
+      if (!t) continue;
+      items.forEach((m, i) => {
+        const g = el("g", { class: "bay-mark" + (m.mine ? " is-mine" : "") }, markGroup) as SVGGElement;
+        el("circle", { r: 4.5, cx: -6 }, g);
+        el("text", { x: 2, y: 4 }, g).textContent = m.label;
+        markEls.push({ g, at: t.at, dy: (id === "san-francisco" ? -34 : 28) + (id === "san-francisco" ? -24 - i * 16 : 24 + i * 16) });
+      });
+    }
   }
+  setMarks(marks ?? []);
   const pills = el("g", {}, world), pillEls: { g: SVGGElement; at: [number, number]; id: string; dy: number }[] = [];
   for (const [id, town] of Object.entries(PILL_TOWN)) {
     const t = G.towns.find((x) => x.name === town)!, m = meta.get(id)!;
@@ -128,8 +134,22 @@ export function createBayMap({ svg, onHover, onSelect, onEnter, marks }: {
     el("text", { y: 5 }, g).textContent = label;
     pillEls.push({ g, at: t.at, id, dy: id === "san-francisco" ? -34 : 28 });
   }
-  const size = () => { const r = svg.getBoundingClientRect(), s = Math.min(r.width / G.width, r.height / G.height) || 1; return { r, s, ox: (r.width - G.width * s) / 2, oy: (r.height - G.height * s) / 2 }; };
+  // (measured on the parent: while sliding, the svg itself carries a CSS transform)
+  const size = () => { const r = (svg.parentElement ?? svg).getBoundingClientRect(), s = Math.min(r.width / G.width, r.height / G.height) || 1; return { r, s, ox: (r.width - G.width * s) / 2, oy: (r.height - G.height * s) / 2 }; };
+  // While you drag or zoom, the drawn map only slides and scales as a composited picture (cheap); the SVG is redrawn at
+  // the new view when you stop (measured: Bay Area drags were 37 FPS with 300 ms stalls; docs/PERFORMANCE.md).
+  const drawn = { x: view.x, y: view.y, k: view.k };
+  let commitTimer = 0;
+  function slide() {
+    const { s, ox, oy } = size(), r = view.k / drawn.k;
+    const tx = ox + s * view.x - r * (ox + s * drawn.x), ty = oy + s * view.y - r * (oy + s * drawn.y);
+    svg.style.transform = Math.abs(r - 1) < 1e-6 && Math.abs(tx) < 0.01 && Math.abs(ty) < 0.01 ? "" : `translate(${tx}px, ${ty}px) scale(${r})`;
+  }
+  function commitSoon(ms = 140) { window.clearTimeout(commitTimer); commitTimer = window.setTimeout(apply, ms); }
   function apply() {
+    window.clearTimeout(commitTimer);
+    drawn.x = view.x; drawn.y = view.y; drawn.k = view.k;
+    svg.style.transform = "";
     world.setAttribute("transform", `translate(${view.x} ${view.y}) scale(${view.k})`);
     // Pills, towns and names keep a readable size on screen, also on a phone.
     const screen = Math.max(0.05, size().s), inv = Math.min(3, 0.69 / screen) / view.k;
@@ -148,7 +168,8 @@ export function createBayMap({ svg, onHover, onSelect, onEnter, marks }: {
     view.x = (cx - r.left - ox) / s - before.x * view.k;
     view.y = (cy - r.top - oy) / s - before.y * view.k;
     clamp();
-    apply();
+    slide();
+    commitSoon();
   }
   function setHover(id: string | null) {
     if (state.hover === id) return;
@@ -187,7 +208,7 @@ export function createBayMap({ svg, onHover, onSelect, onEnter, marks }: {
     if (d && d.id === e.pointerId) {
       const { s } = size(), dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (Math.hypot(dx, dy) > 5) d.moved = true;
-      if (d.moved) { view.x = d.vx + dx / s; view.y = d.vy + dy / s; clamp(); apply(); svg.classList.add("is-dragging"); }
+      if (d.moved) { view.x = d.vx + dx / s; view.y = d.vy + dy / s; clamp(); slide(); svg.classList.add("is-dragging"); }
       return;
     }
     setHover(areaOf(e.target)?.dataset.area ?? null);
@@ -197,9 +218,10 @@ export function createBayMap({ svg, onHover, onSelect, onEnter, marks }: {
     if (!d || d.id !== e.pointerId) return;
     state.drag = null;
     svg.classList.remove("is-dragging");
+    if (d.moved) apply(); // redraw sharp at the new place
     if (!d.moved) { const target = areaOf(document.elementFromPoint(e.clientX, e.clientY)); if (target?.dataset.area) activate(target.dataset.area); else select(null); }
   });
-  on("pointercancel", () => { state.drag = null; svg.classList.remove("is-dragging"); });
+  on("pointercancel", () => { if (state.drag?.moved) apply(); state.drag = null; svg.classList.remove("is-dragging"); });
   on("pointerleave", () => { if (!state.drag) setHover(null); });
   on("wheel", (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-Math.max(-200, Math.min(200, e.deltaY)) * 0.0022)); }, { passive: false });
   on("keydown", (e) => { const t = areaOf(e.target); if (t?.dataset.area && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); activate(t.dataset.area); } });
@@ -215,9 +237,10 @@ export function createBayMap({ svg, onHover, onSelect, onEnter, marks }: {
   reset();
   const ro = new ResizeObserver(() => apply());
   ro.observe(svg);
-  disposers.push(() => ro.disconnect(), () => cancelAnimationFrame(state.anim));
+  disposers.push(() => ro.disconnect(), () => cancelAnimationFrame(state.anim), () => window.clearTimeout(commitTimer));
   return {
     reset, select, activate, state, areas: bayAreas,
+    setMarks: (list) => { setMarks(list); apply(); },
     zoomBy: (f) => { const r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f); },
     destroy: () => disposers.forEach((d) => d()),
   };

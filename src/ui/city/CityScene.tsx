@@ -12,8 +12,9 @@ declare global {
   interface Window { __cityQA?: { renderer: CityRenderer; world: () => CityWorld | null } }
 }
 
-export function CityScene({ spec, occupants, onBack, onOpenCampus, onOpenRival }: {
+export function CityScene({ spec, occupants, onBack, onOpenCampus, onOpenRival, hidden = false }: {
   spec: CitySpec;
+  hidden?: boolean; // another tab is showing: kept mounted, but nothing is drawn
   occupants: Map<string, Occupant>;
   onBack: () => void;
   onOpenCampus?: () => void;
@@ -45,7 +46,10 @@ export function CityScene({ spec, occupants, onBack, onOpenCampus, onOpenRival }
       onZoom: setZoom,
       insets: (): { top: number; right: number; bottom: number; left: number } => {
         const narrow: boolean = r.camera.width <= 760;
-        return { top: narrow ? 96 : 92, right: !narrow && selRef.current ? 350 : 20, bottom: narrow ? 120 : 76, left: 20 };
+        // On narrow screens the details card sits across the top: keep the selected building below it.
+        let top = narrow ? 96 : 92;
+        if (narrow && selRef.current && card.current && canvas.current) top = Math.max(top, card.current.getBoundingClientRect().bottom - canvas.current.getBoundingClientRect().top + 12);
+        return { top, right: !narrow && selRef.current ? 350 : 20, bottom: narrow ? 120 : 76, left: 20 };
       },
     });
     setRenderer(r);
@@ -67,6 +71,7 @@ export function CityScene({ spec, occupants, onBack, onOpenCampus, onOpenRival }
   }, [renderer, occupants, world]);
   useEffect(() => { if (renderer) { renderer.labels = labels; renderer.invalidate(); } }, [renderer, labels]);
   useEffect(() => { renderer?.setPaused(paused); }, [renderer, paused]);
+  useEffect(() => { renderer?.setHidden(hidden); }, [renderer, hidden]);
   useEffect(() => { if (renderer && renderer.variety !== variety) void renderer.setVariety(variety); }, [renderer, variety]);
   useEffect(() => { renderer?.select(selected); }, [renderer, selected]);
 
@@ -84,7 +89,7 @@ export function CityScene({ spec, occupants, onBack, onOpenCampus, onOpenRival }
   const missing = error && /Missing (sprite|manifest)/.test(error.message);
 
   return (
-    <section className="city-scene" aria-label={`${spec.name} city section`}>
+    <section className="city-scene" aria-label={`${spec.name} city section`} hidden={hidden}>
       <canvas ref={canvas} className="city-canvas" tabIndex={0}
         aria-label={`${spec.name}. Drag to pan, scroll to zoom, click any building. Arrow keys pan, Home fits the section, Escape goes back to the Bay Area.`}
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); if (selected) setSelected(null); else onBack(); } }} />
