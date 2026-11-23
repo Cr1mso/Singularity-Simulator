@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game's rules and content, in plain C#: no Godot here, so it builds and tests on its own. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Singularity.Engine</RootNamespace>
+    <AssemblyName>Singularity.Engine</AssemblyName>
+    <LangVersion>12</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Generated from src/content by `npm run godot:content`; don't edit by hand. -->
+    <EmbeddedResource Include="Data/content.json" LogicalName="content.json" />
+  </ItemGroup>
+</Project>
